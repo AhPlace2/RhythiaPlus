@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -23,6 +23,8 @@ public class SettingsItem<[MustBeVariant] T> : ISettingsItem
     public string Description { get; set; } = "";
 
     public string Placeholder { get; set; } = "";
+
+    public bool KeyCapture { get; set; } = false;
 
     public bool LineTranslation { get; set; } = true;
     public bool ListTranslation { get; set; } = true;

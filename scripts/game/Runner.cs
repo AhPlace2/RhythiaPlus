@@ -95,6 +95,11 @@ public partial class Runner : Node3D
         delta = (now - lastFrame) / 1000000;
         lastFrame = now;
 
+        // Streamer playfield offset, shifts the rendered view without touching input
+        var displaySettings = SettingsManager.Instance.Settings;
+        Camera.HOffset = -(float)displaySettings.PlayfieldOffsetX.Value;
+        Camera.VOffset = -(float)displaySettings.PlayfieldOffsetY.Value;
+
         if (!Playing)
             return;
         if (firstFrame)

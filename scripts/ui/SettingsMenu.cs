@@ -515,11 +515,51 @@ public partial class SettingsMenu : ColorRect
             lineEdit.PlaceholderText = setting.Placeholder;
         }
 
-        lineEdit.FocusExited += applyLineEdit;
-        lineEdit.TextSubmitted += (_) =>
+        if (setting.KeyCapture)
         {
-            applyLineEdit();
-        };
+            // Keybind inputs record the next key press instead of typing; Escape cancels, Backspace restores the default
+            lineEdit.Editable = false;
+            lineEdit.SelectingEnabled = false;
+            lineEdit.FocusMode = FocusModeEnum.All;
+            lineEdit.MouseDefaultCursorShape = CursorShape.PointingHand;
+            lineEdit.FocusEntered += () => lineEdit.Text = "...";
+            lineEdit.FocusExited += () => lineEdit.Text = (string)setting.GetVariant();
+            lineEdit.GuiInput += @event =>
+            {
+                if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+                {
+                    lineEdit.GrabFocus();
+                    return;
+                }
+
+                if (!lineEdit.HasFocus() || @event is not InputEventKey { Pressed: true, Echo: false } key)
+                {
+                    return;
+                }
+
+                Key physical = key.PhysicalKeycode != Key.None ? key.PhysicalKeycode : key.Keycode;
+
+                if (physical == Key.Backspace)
+                {
+                    setting.Reset();
+                }
+                else if (physical != Key.Escape)
+                {
+                    setting.SetVariant(OS.GetKeycodeString(physical));
+                }
+
+                lineEdit.AcceptEvent();
+                lineEdit.ReleaseFocus();
+            };
+        }
+        else
+        {
+            lineEdit.FocusExited += applyLineEdit;
+            lineEdit.TextSubmitted += (_) =>
+            {
+                applyLineEdit();
+            };
+        }
 
         setting.Updated += (value) =>
         {

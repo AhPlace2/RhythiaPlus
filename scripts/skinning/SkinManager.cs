@@ -59,6 +59,7 @@ public partial class SkinManager : Node
         // Textures
 
         skin.CursorImage = loadTexture("game/cursor.png");
+        skin.CursorTrailImage = loadTexture("game/cursor_trail.png") ?? skin.CursorImage;
         skin.GridImage = loadTexture("game/grid.png");
         skin.GridGuidesImage = loadTexture("game/grid_guides.png");
         skin.VisibilityAssistImage = loadTexture("game/visibility_assist.png");

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -21,6 +21,11 @@ public interface ISettingsItem
     string Description { get; }
 
     string Placeholder { get; }
+
+    /// <summary>
+    /// The text input captures the next key press instead of typing
+    /// </summary>
+    bool KeyCapture { get; }
 
     bool LineTranslation { get; }
 

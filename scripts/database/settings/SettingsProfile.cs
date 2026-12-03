@@ -82,6 +82,18 @@ public partial class SettingsProfile
     public SettingsItem<double> CameraParallax { get; private set; }
 
     /// <summary>
+    /// Moves the playfield horizontally on screen, e.g. to make room for a stream overlay
+    /// </summary>
+    [Order]
+    public SettingsItem<double> PlayfieldOffsetX { get; private set; }
+
+    /// <summary>
+    /// Moves the playfield vertically on screen
+    /// </summary>
+    [Order]
+    public SettingsItem<double> PlayfieldOffsetY { get; private set; }
+
+    /// <summary>
     /// Adjusts the HUD parallax
     /// </summary>
     [Order]
@@ -160,6 +172,12 @@ public partial class SettingsProfile
     /// </summary>
     [Order]
     public SettingsItem<string> NoteColors { get; private set; }
+
+    /// <summary>
+    /// Opens the colorset editor
+    /// </summary>
+    [Order]
+    public SettingsItem<Variant> EditColorset { get; private set; }
 
     /// <summary>
     /// Overrides the skin's note mesh
@@ -658,6 +676,34 @@ public partial class SettingsProfile
             },
         };
 
+        PlayfieldOffsetX = new(0)
+        {
+            Id = "PlayfieldOffsetX",
+            Title = "Playfield Offset X",
+            Description = "Moves the playfield horizontally on screen, e.g. to make room for a stream overlay",
+            Section = SettingsSection.Gameplay,
+            Slider = new()
+            {
+                Step = 0.05f,
+                MinValue = -3,
+                MaxValue = 3,
+            },
+        };
+
+        PlayfieldOffsetY = new(0)
+        {
+            Id = "PlayfieldOffsetY",
+            Title = "Playfield Offset Y",
+            Description = "Moves the playfield vertically on screen",
+            Section = SettingsSection.Gameplay,
+            Slider = new()
+            {
+                Step = 0.05f,
+                MinValue = -3,
+                MaxValue = 3,
+            },
+        };
+
         HUDParallax = new(0)
         {
             Id = "HUDParallax",
@@ -841,6 +887,24 @@ public partial class SettingsProfile
                 }
             },
             List = new("skin") { Values = ["skin", "default"] },
+        };
+
+        EditColorset = new(default)
+        {
+            Id = "EditColorset",
+            Title = "Colorset Editor",
+            Description = "Create or edit a note colorset",
+            Section = SettingsSection.Notes,
+            Buttons =
+            [
+                new()
+                {
+                    Title = "Edit Colorset",
+                    Description = "Create or edit a note colorset",
+                    OnPressed = ColorsetEditor.Open,
+                },
+            ],
+            SaveToDisk = false,
         };
 
         NoteMesh = new("skin")
@@ -1371,6 +1435,8 @@ public partial class SettingsProfile
         };
 
         #endregion
+
+        initKeybinds();
 
         #region Other
 

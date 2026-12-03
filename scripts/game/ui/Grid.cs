@@ -62,7 +62,7 @@ public partial class Grid : MeshInstance3D, IUIComponent
         BufferCursor.Transparency = 1f - alpha / 4;
 
         CursorTrail ??= GetNode<MultiMeshInstance3D>("CursorTrail");
-        (CursorTrail.MaterialOverride as StandardMaterial3D).AlbedoTexture = SkinManager.Instance.Skin.CursorImage;
+        (CursorTrail.MaterialOverride as StandardMaterial3D).AlbedoTexture = SkinManager.Instance.Skin.CursorTrailImage;
 
         CursorTrail.Transparency = 1f - alpha;
 

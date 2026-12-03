@@ -7,6 +7,11 @@ public partial class SkinProfile : RefCounted
 
     public ImageTexture CursorImage { get; set; } = new();
 
+    /// <summary>
+    /// Optional game/cursor_trail.png, falls back to the cursor image
+    /// </summary>
+    public ImageTexture CursorTrailImage { get; set; } = new();
+
     public ImageTexture GridImage { get; set; } = new();
 
     public ImageTexture GridGuidesImage { get; set; } = new();

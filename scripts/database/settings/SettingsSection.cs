@@ -8,5 +8,6 @@ public enum SettingsSection
     HUD,
     Audio,
     Video,
+    Keybinds,
     Other,
 }

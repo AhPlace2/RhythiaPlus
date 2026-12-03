@@ -3,8 +3,7 @@ using Godot;
 
 public partial class PlayerInputController : Node
 {
-    // I'm not sure if it's planned that the player can change keybindings
-    // So these bindings are hardcoded (for now) -thom
+    // Keys are read from the Keybinds settings section
 
     /// <summary>
     /// Fired when the mouse moves.
@@ -44,14 +43,7 @@ public partial class PlayerInputController : Node
             case InputEventMouseButton { ButtonIndex: MouseButton.Left }:
                 handleMouseInput(@event);
                 break;
-            case InputEventKey { PhysicalKeycode: Key.Escape }:
-            case InputEventKey { PhysicalKeycode: Key.F2 }:
-            case InputEventKey { PhysicalKeycode: Key.F3 }:
-            case InputEventKey { PhysicalKeycode: Key.Space }:
-            case InputEventKey { PhysicalKeycode: Key.F }:
-            case InputEventKey { PhysicalKeycode: Key.P }:
-            case InputEventKey { PhysicalKeycode: Key.Quoteleft }:
-            case InputEventKey { PhysicalKeycode: Key.R }:
+            case InputEventKey key when isBound(key):
                 handleKeyboardInput(@event);
                 break;
         }
@@ -80,28 +72,31 @@ public partial class PlayerInputController : Node
         if (key.Echo)
             return;
 
-        switch (key)
+        Key physical = keyOf(key);
+        var settings = SettingsManager.Instance.Settings;
+
+        if (physical == SettingsProfile.ParseKey(settings.KeyQuit, Key.R))
         {
-            case { PhysicalKeycode: Key.R }:
-                if (key.Pressed)
-                {
-                    OnQuitPressed?.Invoke();
-                }
-                else
-                {
-                    OnQuitReleased?.Invoke();
-                }
-                break;
-            case { PhysicalKeycode: Key.Space }:
-                if (key.Pressed)
-                {
-                    OnPauseOrSkipPressed?.Invoke();
-                }
-                else if (!key.Pressed)
-                {
-                    OnPauseOrSkipReleased?.Invoke();
-                }
-                break;
+            if (key.Pressed)
+            {
+                OnQuitPressed?.Invoke();
+            }
+            else
+            {
+                OnQuitReleased?.Invoke();
+            }
+        }
+
+        if (physical == SettingsProfile.ParseKey(settings.KeySkip, Key.Space))
+        {
+            if (key.Pressed)
+            {
+                OnPauseOrSkipPressed?.Invoke();
+            }
+            else
+            {
+                OnPauseOrSkipReleased?.Invoke();
+            }
         }
 
         // Functionality with only pressing
@@ -109,27 +104,47 @@ public partial class PlayerInputController : Node
         if (!key.Pressed || key.Echo)
             return;
 
-        switch (key)
+        if (physical == SettingsProfile.ParseKey(settings.KeyPause, Key.Escape))
         {
-            case { PhysicalKeycode: Key.Escape }:
-                OnTogglePaused?.Invoke();
-                break;
-            case { PhysicalKeycode: Key.Quoteleft }:
-                OnRestartPressed?.Invoke();
-                break;
-            case { PhysicalKeycode: Key.F2 }:
-                OnToggleReplayViewerVisibility?.Invoke();
-                break;
-            case { PhysicalKeycode: Key.F3 }:
-                OnToggleShowOrthonogalCamera?.Invoke();
-                break;
-            case { PhysicalKeycode: Key.F }:
-                OnToggleFade?.Invoke();
-                break;
-            case { PhysicalKeycode: Key.P }:
-                OnTogglePushback?.Invoke();
-                break;
+            OnTogglePaused?.Invoke();
         }
+        if (physical == SettingsProfile.ParseKey(settings.KeyRestart, Key.Quoteleft))
+        {
+            OnRestartPressed?.Invoke();
+        }
+        if (physical == SettingsProfile.ParseKey(settings.KeyReplayViewer, Key.F2))
+        {
+            OnToggleReplayViewerVisibility?.Invoke();
+        }
+        if (physical == SettingsProfile.ParseKey(settings.KeyOrthogonalCamera, Key.F3))
+        {
+            OnToggleShowOrthonogalCamera?.Invoke();
+        }
+        if (physical == SettingsProfile.ParseKey(settings.KeyToggleFade, Key.F))
+        {
+            OnToggleFade?.Invoke();
+        }
+        if (physical == SettingsProfile.ParseKey(settings.KeyTogglePushback, Key.P))
+        {
+            OnTogglePushback?.Invoke();
+        }
+    }
+
+    private static Key keyOf(InputEventKey key) => key.PhysicalKeycode != Key.None ? key.PhysicalKeycode : key.Keycode;
+
+    private static bool isBound(InputEventKey key)
+    {
+        var settings = SettingsManager.Instance.Settings;
+        Key physical = keyOf(key);
+
+        return physical == SettingsProfile.ParseKey(settings.KeyPause, Key.Escape)
+            || physical == SettingsProfile.ParseKey(settings.KeySkip, Key.Space)
+            || physical == SettingsProfile.ParseKey(settings.KeyRestart, Key.Quoteleft)
+            || physical == SettingsProfile.ParseKey(settings.KeyQuit, Key.R)
+            || physical == SettingsProfile.ParseKey(settings.KeyReplayViewer, Key.F2)
+            || physical == SettingsProfile.ParseKey(settings.KeyOrthogonalCamera, Key.F3)
+            || physical == SettingsProfile.ParseKey(settings.KeyToggleFade, Key.F)
+            || physical == SettingsProfile.ParseKey(settings.KeyTogglePushback, Key.P);
     }
 
     public void ToggleState() => IsEnabled = !IsEnabled;

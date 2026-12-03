@@ -192,8 +192,7 @@ public partial class ReplayAnalysisOverlay : Control
 
         int frame = replay.FrameIndex;
         int frameCount = replay.Frames?.Length ?? 0;
-        double frameInterval =
-            frameCount > 1 && frame < frameCount - 1 ? replay.Frames[frame + 1].Progress - replay.Frames[frame].Progress : 0;
+        double frameInterval = frameCount > 1 && frame < frameCount - 1 ? replay.Frames[frame + 1].Progress - replay.Frames[frame].Progress : 0;
         Vector2 cursor = ReplayManager.CursorPosition;
 
         var culture = CultureInfo.InvariantCulture;
