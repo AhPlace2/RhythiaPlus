@@ -141,6 +141,9 @@ public partial class MapList : Panel, ISkinnable
 
         MapManager.MapUpdated += map => UpdateMaps();
 
+        MapFilters.Changed += UpdateMaps;
+        TreeExiting += () => MapFilters.Changed -= UpdateMaps;
+
         MapManager.MapDeleted += map =>
         {
             if (selectedMapID == map.Name)
@@ -509,6 +512,7 @@ public partial class MapList : Panel, ISkinnable
             .. MapManager.Maps.Where(x =>
                 x.PrettyTitle.Contains(SearchQuery, StringComparison.CurrentCultureIgnoreCase)
                 && x.PrettyMappers.Contains(AuthorQuery, StringComparison.CurrentCultureIgnoreCase)
+                && MapFilters.Matches(x)
             ),
         ];
         List<Map> unfavorited = [];
