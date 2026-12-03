@@ -350,20 +350,15 @@ public partial class BrowseMenu : Panel
 
         try
         {
-            var uri = new Uri(url);
+            Uri uri = checkedUri(url);
             string extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
-
-            if (uri.Scheme != Uri.UriSchemeHttps || !uri.Host.EndsWith("rhythia.com", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException("Unexpected download host");
-            }
 
             if (extension is not (".sspm" or ".rhm" or ".phxm"))
             {
                 throw new InvalidOperationException($"Unsupported map format {extension}");
             }
 
-            byte[] data = await http.GetByteArrayAsync(uri);
+            byte[] data = await getBytes(uri);
 
             string directory = Path.Combine(Path.GetTempPath(), "rhythia-downloads");
             Directory.CreateDirectory(directory);
@@ -548,7 +543,7 @@ public partial class BrowseMenu : Panel
             {
                 if (colors.Count == 0)
                 {
-                    string text = await http.GetStringAsync(checkedUri(url));
+                    string text = Encoding.UTF8.GetString(await getBytes(checkedUri(url)));
                     colors =
                     [
                         .. text.ReplaceLineEndings(",")
@@ -593,7 +588,7 @@ public partial class BrowseMenu : Panel
                     _ => throw new InvalidOperationException($"Unsupported asset type {type}"),
                 };
 
-                byte[] data = await http.GetByteArrayAsync(checkedUri(url));
+                byte[] data = await getBytes(checkedUri(url));
                 Image image = util.Misc.LoadImageFromBuffer(data) ?? throw new InvalidOperationException("Not an image");
 
                 string skinDirectory = ensureOnlineSkin();
@@ -676,7 +671,8 @@ public partial class BrowseMenu : Panel
 
     private static HttpClient createHttpClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        // Redirects are followed manually so every hop is checked against the host allowlist
+        var client = new HttpClient(new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(60) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("RhythiaClient/1.0");
 
         return client;
@@ -694,16 +690,42 @@ public partial class BrowseMenu : Panel
         return await JsonDocument.ParseAsync(stream);
     }
 
-    private static Uri checkedUri(string url)
-    {
-        var uri = new Uri(url);
+    private static Uri checkedUri(string url) => checkedUri(new Uri(url));
 
-        if (uri.Scheme != Uri.UriSchemeHttps || !uri.Host.EndsWith("rhythia.com", StringComparison.OrdinalIgnoreCase))
+    /// <summary>
+    /// Only allows https downloads from rhythia.com or its subdomains (exact host match, no lookalike domains)
+    /// </summary>
+    private static Uri checkedUri(Uri uri)
+    {
+        string host = uri.IdnHost.TrimEnd('.').ToLowerInvariant();
+
+        if (uri.Scheme != Uri.UriSchemeHttps || !(host == "rhythia.com" || host.EndsWith(".rhythia.com", StringComparison.Ordinal)))
         {
             throw new InvalidOperationException("Unexpected download host");
         }
 
         return uri;
+    }
+
+    private static async Task<byte[]> getBytes(Uri uri)
+    {
+        for (int redirects = 0; redirects <= 5; redirects++)
+        {
+            using HttpResponseMessage response = await http.GetAsync(checkedUri(uri));
+            int status = (int)response.StatusCode;
+
+            if (status is >= 300 and < 400 && response.Headers.Location != null)
+            {
+                uri = response.Headers.Location.IsAbsoluteUri ? response.Headers.Location : new Uri(uri, response.Headers.Location);
+                continue;
+            }
+
+            response.EnsureSuccessStatusCode();
+
+            return await response.Content.ReadAsByteArrayAsync();
+        }
+
+        throw new InvalidOperationException("Too many redirects");
     }
 
     private static async void loadImage(TextureRect target, string url)
@@ -715,7 +737,7 @@ public partial class BrowseMenu : Panel
 
         try
         {
-            byte[] data = await http.GetByteArrayAsync(checkedUri(url));
+            byte[] data = await getBytes(checkedUri(url));
 
             if (!IsInstanceValid(target))
             {
