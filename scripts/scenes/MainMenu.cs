@@ -143,6 +143,9 @@ public partial class MainMenu : BaseScene
 
         menuHolder.AddChild(browse);
 
+        // FindChild only matches owned nodes, so the menu button loop needs an owner to wire this menu
+        browse.Owner = this;
+
         Button template = topBarButtonsContainer.GetNode<Button>("Extras");
         var button = (Button)template.Duplicate();
 
