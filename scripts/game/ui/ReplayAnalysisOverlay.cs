@@ -26,7 +26,7 @@ public partial class ReplayAnalysisOverlay : Control
 
     public override void _Ready()
     {
-        SetAnchorsPreset(LayoutPreset.FullRect);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
 
         seek = ReplayManager.ReplayViewer.GetNode<HSlider>("Seek");

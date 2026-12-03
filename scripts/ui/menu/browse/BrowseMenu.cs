@@ -59,12 +59,12 @@ public partial class BrowseMenu : Panel
 
     public override void _Ready()
     {
-        SetAnchorsPreset(LayoutPreset.FullRect);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
         AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
 
         var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
-        margin.SetAnchorsPreset(LayoutPreset.FullRect);
+        margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         margin.AddThemeConstantOverride("margin_left", 32);
         margin.AddThemeConstantOverride("margin_right", 32);
         margin.AddThemeConstantOverride("margin_top", 80);
