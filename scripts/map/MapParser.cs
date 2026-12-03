@@ -767,6 +767,8 @@ public partial class MapParser : Node
             // temp
             metadata.TryGetValue("ArtistLink", out Variant artistLink);
             metadata.TryGetValue("ArtistPlatform", out Variant artistPlatform);
+            metadata.TryGetValue("PrettyDifficultyName", out Variant prettyDifficultyName);
+            metadata.TryGetValue("EpilepsyWarning", out Variant epilepsyWarning);
 
             byte[] hash = Misc.HashFiles([Path.Combine(path, "metadata.json"), Path.Combine(path, "objects.phxmo")]);
 
@@ -793,6 +795,8 @@ public partial class MapParser : Node
             )
             {
                 MetadataObjectHash = Convert.ToHexStringLower(hash),
+                PrettyDifficultyName = prettyDifficultyName.VariantType == Variant.Type.String ? (string)prettyDifficultyName : "",
+                EpilepsyWarning = epilepsyWarning.VariantType == Variant.Type.Bool && (bool)epilepsyWarning,
                 LastModifiedMetadata = metadataModified.ToString("O", CultureInfo.InvariantCulture),
                 LastModifiedNotes = objectsModified.ToString("O", CultureInfo.InvariantCulture),
             };

@@ -37,6 +37,8 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
     [Export]
     private VBoxContainer mainLabelParent;
+    private static readonly HashSet<string> epilepsy_warned = [];
+
     private List<Label> mainLabelLines = [];
 
     [Export]
@@ -457,6 +459,12 @@ public partial class MapInfoContainer : Panel, ISkinnable
         artistLink.Text = string.Format(CultureInfo.CurrentCulture, artistLinkFormat, map.ArtistPlatform);
 
         artistLink.UpdateLink(map.ArtistLink);
+
+        // Warn once per session for maps flagged as containing flashing lights
+        if (map.EpilepsyWarning && epilepsy_warned.Add(map.Name))
+        {
+            _ = ToastNotification.Notify("Epilepsy warning: this map contains flashing lights that may trigger seizures", 1);
+        }
 
         // Actions
 

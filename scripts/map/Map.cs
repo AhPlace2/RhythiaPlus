@@ -57,6 +57,16 @@ public partial class Map : RefCounted
 
     public string DifficultyName { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Optional BBCode-styled variant of <see cref="DifficultyName"/>, only shown when stripping its tags yields <see cref="DifficultyName"/>
+    /// </summary>
+    public string PrettyDifficultyName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Set by the mapper when the map contains flashing lights or other photosensitivity triggers
+    /// </summary>
+    public bool EpilepsyWarning { get; set; } = false;
+
     public int Difficulty { get; set; } = 0;
 
     public int Length { get; set; } = 0;
@@ -188,6 +198,21 @@ public partial class Map : RefCounted
         MapManager.Sanitize(this);
     }
 
+    /// <summary>
+    /// Difficulty name as BBCode for rich text labels, using <see cref="PrettyDifficultyName"/> when it matches the plain name
+    /// </summary>
+    public string GetDifficultyNameBBCode()
+    {
+        string pretty = util.String.SanitizeControlCharacters(PrettyDifficultyName);
+
+        if (!string.IsNullOrEmpty(pretty) && util.String.StripBBCode(pretty) == DifficultyName)
+        {
+            return util.String.SanitizeBBCodeAllowlist(pretty);
+        }
+
+        return util.String.SanitizeBBCode(DifficultyName);
+    }
+
     public string EncodeMeta()
     {
         string path = $"{MapUtil.MapsFolder}/{Name}";
@@ -203,6 +228,8 @@ public partial class Map : RefCounted
                 ["Mappers"] = Mappers,
                 ["Difficulty"] = Difficulty,
                 ["DifficultyName"] = DifficultyName,
+                ["PrettyDifficultyName"] = PrettyDifficultyName ?? "",
+                ["EpilepsyWarning"] = EpilepsyWarning,
                 ["Length"] = Length,
                 ["HasAudio"] = AudioBuffer != null && File.Exists($"{path}/audio.{AudioExt}"),
                 ["HasCover"] = CoverBuffer != null && File.Exists($"{path}/cover.png"),

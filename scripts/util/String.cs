@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Godot;
 
@@ -87,6 +89,86 @@ public class String
     public static string SanitizeBBCode(string input)
     {
         return input.Replace("[", "[lb]");
+    }
+
+    private static readonly Regex bbcode_tag_regex = new("\\[(/?)([a-z_]+)([^\\[\\]]*)\\]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    // Purely cosmetic tags; anything else (url, img, hint, etc.) is escaped so map metadata can't load resources or add links
+    private static readonly HashSet<string> allowed_bbcode_tags =
+    [
+        "b",
+        "i",
+        "u",
+        "s",
+        "color",
+        "bgcolor",
+        "fgcolor",
+        "outline_size",
+        "outline_color",
+        "wave",
+        "tornado",
+        "shake",
+        "fade",
+        "rainbow",
+        "pulse",
+    ];
+
+    /// <summary>
+    /// Removes all BBCode tags, leaving the plain text
+    /// </summary>
+    public static string StripBBCode(string input)
+    {
+        return string.IsNullOrEmpty(input) ? input : bbcode_tag_regex.Replace(input, "");
+    }
+
+    /// <summary>
+    /// Keeps allowed cosmetic BBCode tags and escapes everything else, closing any tags left open
+    /// </summary>
+    public static string SanitizeBBCodeAllowlist(string input)
+    {
+        if (string.IsNullOrEmpty(input))
+        {
+            return input;
+        }
+
+        var output = new StringBuilder();
+        var openTags = new Stack<string>();
+        int last = 0;
+
+        foreach (Match match in bbcode_tag_regex.Matches(input))
+        {
+            output.Append(SanitizeBBCode(input[last..match.Index]));
+            last = match.Index + match.Length;
+
+            bool closing = match.Groups[1].Value == "/";
+            string tag = match.Groups[2].Value.ToLowerInvariant();
+
+            if (!allowed_bbcode_tags.Contains(tag) || (closing && (openTags.Count == 0 || openTags.Peek() != tag)))
+            {
+                output.Append(SanitizeBBCode(match.Value));
+                continue;
+            }
+
+            if (closing)
+            {
+                openTags.Pop();
+                output.Append("[/").Append(tag).Append(']');
+            }
+            else
+            {
+                openTags.Push(tag);
+                output.Append('[').Append(tag).Append(match.Groups[3].Value).Append(']');
+            }
+        }
+
+        output.Append(SanitizeBBCode(input[last..]));
+
+        while (openTags.Count > 0)
+        {
+            output.Append("[/").Append(openTags.Pop()).Append(']');
+        }
+
+        return output.ToString();
     }
 
     private static string formatTimeString(

@@ -46,8 +46,7 @@ public partial class MapButtonWide : MapButton
         base.UpdateInfo(map, selected);
 
         string coloredTime = util.String.FormatTime(map.Length / 1000);
-        string coloredDiff =
-            $"[color={Constants.DIFFICULTY_COLORS[map.Difficulty].ToHtml()}]{util.String.SanitizeBBCode(map.DifficultyName)}[/color]";
+        string coloredDiff = $"[color={Constants.DIFFICULTY_COLORS[map.Difficulty].ToHtml()}]{map.GetDifficultyNameBBCode()}[/color]";
         string coloredMappers = $"[color=b0b0b0]{util.String.SanitizeBBCode(map.PrettyMappers)}[/color]";
 
         extra.Text = $"[outline_size=2][outline_color=000000][color=808080]{I18n.Tr("{0} — {1} by {2}", coloredTime, coloredDiff, coloredMappers)}";

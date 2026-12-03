@@ -288,6 +288,9 @@ msgstr "Abilita la riproduzione dell'hit sound"
 msgid "Enables menu music playback when the menu is quiet"
 msgstr "Abilita la riproduzione della musica del menu quando il menu è silenzioso"
 
+msgid "Epilepsy warning: this map contains flashing lights that may trigger seizures"
+msgstr "Avviso epilessia: questa mappa contiene luci lampeggianti che potrebbero provocare crisi epilettiche"
+
 msgid "Enables miss sound playback"
 msgstr "Abilita la riproduzione del miss sound"
 
