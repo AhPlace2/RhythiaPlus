@@ -202,10 +202,21 @@ public partial class Map : RefCounted
         VideoBuffer = videoBuffer;
         Notes = data ?? [];
         Length = length ?? Notes[^1].Millisecond;
-        Name = Path.GetFileNameWithoutExtension(FolderPath);
+        Name = NameFromPath(FolderPath);
         AudioExt = (AudioBuffer != null && Encoding.UTF8.GetString(AudioBuffer[0..4]) == "OggS") ? "ogg" : "mp3";
 
         MapManager.Sanitize(this);
+    }
+
+    /// <summary>
+    /// Map name from a map file or map folder path; folder names can contain dots (e.g. "feat. artist"), so only real map extensions are stripped
+    /// </summary>
+    public static string NameFromPath(string path)
+    {
+        string fileName = Path.GetFileName((path ?? "").TrimEnd('/', '\\'));
+        string extension = Path.GetExtension(fileName).TrimStart('.').ToLowerInvariant();
+
+        return extension != "" && MapParser.IsValidExt(extension) ? Path.GetFileNameWithoutExtension(fileName) : fileName;
     }
 
     /// <summary>

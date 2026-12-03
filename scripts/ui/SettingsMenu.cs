@@ -686,12 +686,23 @@ public partial class SettingsMenu : ColorRect
 
     public void RefreshList(ISettingsItem setting)
     {
-        OptionButton optionButton = settingPanels[setting.Id].GetNode<OptionButton>("OptionButton");
+        if (settingPanels[setting.Id].FindChild("OptionButton", true, false) is not OptionButton optionButton)
+        {
+            return;
+        }
+
         optionButton.Clear();
+
+        string current = setting.GetVariant().AsString();
 
         foreach (Variant item in setting.List.Values)
         {
             optionButton.AddItem(item.AsString());
+
+            if (item.AsString() == current)
+            {
+                optionButton.Selected = optionButton.ItemCount - 1;
+            }
         }
     }
 }

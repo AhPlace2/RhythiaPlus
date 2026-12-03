@@ -103,6 +103,11 @@ public partial class Rhythia : Node
         RegisterCameraModes();
         RegisterModifiers();
 
+        if (SmokeTestRunner.Requested())
+        {
+            AddChild(new SmokeTestRunner());
+        }
+
         GetViewport()
             .Connect(
                 "files_dropped",

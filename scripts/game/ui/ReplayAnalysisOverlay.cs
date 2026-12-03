@@ -88,6 +88,12 @@ public partial class ReplayAnalysisOverlay : Control
 
     public override void _Draw()
     {
+        // Godot draws once on entering the tree, before _Process has hidden the overlay outside replays
+        if (!isReplay())
+        {
+            return;
+        }
+
         Attempt attempt = ReplayManager.Runner.Attempt;
         Replay replay = attempt.Replays[0];
         Note[] notes = attempt.Map.Notes;

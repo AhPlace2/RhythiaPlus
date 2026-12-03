@@ -93,9 +93,19 @@ public static class MapCache
             string mapPath = BackSlashToForwardSlash(map.FolderPath);
 
             // Older entries can have mixed separators, store them normalized so path lookups match
-            if (map.FolderPath != mapPath)
+            // Names used to be cut at the first dot of the folder name ("feat. x"), which broke audio/cover paths
+            string folderName = Path.GetFileName(mapPath);
+            bool nameBroken = Directory.Exists(mapPath) && map.Name != folderName;
+
+            if (map.FolderPath != mapPath || nameBroken)
             {
                 map.FolderPath = mapPath;
+
+                if (nameBroken)
+                {
+                    map.Name = folderName;
+                }
+
                 UpdateMap(map);
             }
 

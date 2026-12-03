@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using Godot;
 using util;
@@ -171,6 +172,10 @@ public struct Replay
                         CameraMode = new CameraSpin();
                         break;
                     default:
+                        if (CreateModifier(modName) is Modifier modifier)
+                        {
+                            Modifiers.Add(modifier);
+                        }
                         break;
                 }
             }
@@ -248,6 +253,16 @@ public struct Replay
                 Skips[i] = FileBuffer.GetFloat();
             }
         }
+    }
+
+    /// <summary>
+    /// Creates a fresh instance of the registered modifier with this name, or null if none matches
+    /// </summary>
+    public static Modifier CreateModifier(string name)
+    {
+        Modifier registered = Rhythia.Modifiers.FirstOrDefault(mod => mod.Name == name);
+
+        return registered == null ? null : (Modifier)Activator.CreateInstance(registered.GetType());
     }
 
     public override readonly string ToString() => ID;

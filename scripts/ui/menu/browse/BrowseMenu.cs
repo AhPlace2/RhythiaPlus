@@ -68,7 +68,8 @@ public partial class BrowseMenu : Panel
         margin.AddThemeConstantOverride("margin_left", 32);
         margin.AddThemeConstantOverride("margin_right", 32);
         margin.AddThemeConstantOverride("margin_top", 80);
-        margin.AddThemeConstantOverride("margin_bottom", 32);
+        // Leave room for the 72px jukebox bar at the bottom of the main menu, which would cover the page buttons
+        margin.AddThemeConstantOverride("margin_bottom", 88);
         AddChild(margin);
 
         var container = new PanelContainer();
