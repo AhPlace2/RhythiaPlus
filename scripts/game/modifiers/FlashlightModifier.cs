@@ -22,7 +22,8 @@ public class FlashlightModifier : Modifier, IModifier, IHudObjectModifier
     public float GetFlashlightSize(Attempt attempt)
     {
         bool cameraLock = attempt.CameraMode is CameraLock;
-        long minFlashlightCombo = attempt.Map.Notes.Length / 100 * 25;
+        // Combo needed to fully shrink the flashlight (25% of the map), at least 1 to avoid dividing by zero on short maps
+        long minFlashlightCombo = Math.Max(1, attempt.Map.Notes.Length * 25L / 100);
 
         return cameraLock
             ? maxFlashlightSize - ((maxFlashlightSize - minFlashlightSize) / minFlashlightCombo * Math.Min(attempt.Combo, minFlashlightCombo))
