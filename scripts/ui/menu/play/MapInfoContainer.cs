@@ -437,13 +437,13 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
         var difficultyColor = Constants.DIFFICULTY_COLORS[Math.Clamp(map.Difficulty, 0, Constants.DIFFICULTY_COLORS.Length - 1)];
 
-        mainLabelLines[0].Text = util.String.SanitizeBBCode(map.PrettyTitle);
+        mainLabelLines[0].Text = map.PrettyTitle;
 
-        mainLabelLines[1].Text = util.String.SanitizeBBCode(map.DifficultyName);
+        mainLabelLines[1].Text = map.DifficultyName;
         mainLabelLines[1].SelfModulate = difficultyColor;
 
-        mainLabelLines[2].Text = I18n.TrF(CultureInfo.CurrentCulture, mainLabelLines[2].Text, util.String.SanitizeBBCode(map.PrettyMappers));
-        mainLabelLines[3].Text = util.String.SanitizeBBCode(map.Name);
+        mainLabelLines[2].Text = I18n.TrF(CultureInfo.CurrentCulture, mainLabelLines[2].Text, map.PrettyMappers);
+        mainLabelLines[3].Text = map.Name;
 
         extraLabelLines[0].Text = util.String.FormatTime(map.Length / 1000);
         extraLabelLines[1].Text = I18n.TrF(CultureInfo.CurrentCulture, extraLabelLines[1].Text, map.Notes.Length);
