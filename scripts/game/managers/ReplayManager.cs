@@ -173,6 +173,8 @@ public partial class ReplayManager : Node
         seekerTimeline = ReplayViewer.GetNode<HSlider>("Seek");
         CursorManager ??= GetNode<CursorManager>("CursorManager");
 
+        ReplayViewer.GetParent().CallDeferred(Node.MethodName.AddChild, new ReplayAnalysisOverlay { ReplayManager = this });
+
         SeekerPause.Pressed += TogglePause;
 
         seekerTimeline.ValueChanged += value =>
