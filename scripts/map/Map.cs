@@ -170,7 +170,7 @@ public partial class Map : RefCounted
         Title = (title ?? "").StripEscapes();
         PrettyTitle = Artist != "" ? $"{Artist} - {Title}" : Title;
         Rating = rating;
-        Mappers = mappers ?? ["N/A"];
+        Mappers = mappers?.Select(util.String.SanitizeControlCharacters).ToArray() ?? ["N/A"];
         PrettyMappers = "N/A";
         CachedMappers = "N/A";
         PrettyMappers = Mappers.Join();

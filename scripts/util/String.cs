@@ -63,6 +63,27 @@ public class String
         return zalgoSpamRegex.Replace(input, "$1");
     }
 
+    private static readonly Regex ansi_escape_regex = new("\u001B(?:\\[[0-?]*[ -/]*[@-~]|[@-Z\\\\-_])", RegexOptions.Compiled);
+    private static readonly Regex line_break_regex = new("[\\r\\n\\t\\v\\f]+", RegexOptions.Compiled);
+    private static readonly Regex control_char_regex = new("\\p{Cc}", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Removes ANSI escape sequences and control characters (line breaks become spaces) so text renders on a single line
+    /// </summary>
+    public static string SanitizeControlCharacters(string input)
+    {
+        if (string.IsNullOrEmpty(input))
+        {
+            return input;
+        }
+
+        string output = ansi_escape_regex.Replace(input, "");
+        output = line_break_regex.Replace(output, " ");
+        output = control_char_regex.Replace(output, "");
+
+        return output.Trim();
+    }
+
     public static string SanitizeBBCode(string input)
     {
         return input.Replace("[", "[lb]");

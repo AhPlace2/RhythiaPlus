@@ -132,15 +132,26 @@ public partial class MapManager : Node
 
     public static void Sanitize(Map map)
     {
-        string sanitizedTitle = util.String.SanitizeZalgo(map.PrettyTitle);
-        string sanitizedMappers = util.String.SanitizeZalgo(map.PrettyMappers);
-        string sanitizedDiffName = util.String.SanitizeZalgo(map.DifficultyName);
+        static string sanitize(string text) => util.String.SanitizeZalgo(util.String.SanitizeControlCharacters(text ?? ""));
 
-        bool updated = sanitizedTitle != map.PrettyTitle || sanitizedMappers != map.PrettyMappers || sanitizedDiffName != map.DifficultyName;
+        string sanitizedArtist = sanitize(map.Artist);
+        string sanitizedTitle = sanitize(map.Title);
+        string sanitizedPrettyTitle = sanitize(map.PrettyTitle);
+        string sanitizedMappers = sanitize(map.PrettyMappers);
+        string sanitizedDiffName = sanitize(map.DifficultyName);
+
+        bool updated =
+            sanitizedArtist != map.Artist
+            || sanitizedTitle != map.Title
+            || sanitizedPrettyTitle != map.PrettyTitle
+            || sanitizedMappers != map.PrettyMappers
+            || sanitizedDiffName != map.DifficultyName;
 
         if (updated)
         {
-            map.PrettyTitle = sanitizedTitle;
+            map.Artist = sanitizedArtist;
+            map.Title = sanitizedTitle;
+            map.PrettyTitle = sanitizedPrettyTitle;
             map.PrettyMappers = sanitizedMappers;
             map.DifficultyName = sanitizedDiffName;
 
