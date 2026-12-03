@@ -49,6 +49,11 @@ public partial class Attempt : RefCounted
     public Vector3 CameraRotation { get; set; } = Vector3.Zero;
     public Vector3 CameraBasisZ { get; set; } = new();
 
+    /// <summary>
+    /// Global local offset plus the map's own offset, in milliseconds
+    /// </summary>
+    public double AudioOffset => Settings.LocalOffset + Map.LocalOffset;
+
     public Vector2 CursorPosition = Vector2.Zero;
     public Vector2 RawCursorPosition = Vector2.Zero;
     public Vector2 BufferCursorPosition = Vector2.Zero;

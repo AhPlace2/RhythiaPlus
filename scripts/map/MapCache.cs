@@ -297,11 +297,17 @@ public static class MapCache
     }
 
     /// <summary>
-    /// Carries user-owned data (favorite, play count) over when a cached map entry is replaced by a freshly parsed one
+    /// Carries user-owned data (favorite, play count, offset, collection) over when a cached map entry is replaced by a freshly parsed one
     /// </summary>
     private static void copyUserState(Map from, Map to)
     {
         to.Favorite = from.Favorite;
+        to.LocalOffset = from.LocalOffset;
+
+        if (string.IsNullOrEmpty(to.Collection))
+        {
+            to.Collection = from.Collection;
+        }
         to.PlayCount = Math.Max(to.PlayCount, from.PlayCount);
     }
 

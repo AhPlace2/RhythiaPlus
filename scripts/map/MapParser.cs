@@ -96,6 +96,14 @@ public partial class MapParser : Node
         string originalName = map.Name;
         string destination = Path.Combine(mapsDirectory, originalName);
 
+        // Maps found in nested folders keep that folder as their collection (#196)
+        string relativeFolder = Path.GetRelativePath(mapsDirectory, Path.GetDirectoryName(sourcePath) ?? mapsDirectory).Replace('\\', '/');
+
+        if (relativeFolder != "." && !relativeFolder.StartsWith("..", StringComparison.Ordinal))
+        {
+            map.Collection = relativeFolder;
+        }
+
         lock (destinationLock)
         {
             for (int suffix = 2; Directory.Exists(destination) || File.Exists(destination); suffix++)
@@ -769,6 +777,7 @@ public partial class MapParser : Node
             metadata.TryGetValue("ArtistPlatform", out Variant artistPlatform);
             metadata.TryGetValue("PrettyDifficultyName", out Variant prettyDifficultyName);
             metadata.TryGetValue("EpilepsyWarning", out Variant epilepsyWarning);
+            metadata.TryGetValue("Explicit", out Variant isExplicit);
 
             byte[] hash = Misc.HashFiles([Path.Combine(path, "metadata.json"), Path.Combine(path, "objects.phxmo")]);
 
@@ -797,6 +806,7 @@ public partial class MapParser : Node
                 MetadataObjectHash = Convert.ToHexStringLower(hash),
                 PrettyDifficultyName = prettyDifficultyName.VariantType == Variant.Type.String ? (string)prettyDifficultyName : "",
                 EpilepsyWarning = epilepsyWarning.VariantType == Variant.Type.Bool && (bool)epilepsyWarning,
+                Explicit = isExplicit.VariantType == Variant.Type.Bool && (bool)isExplicit,
                 LastModifiedMetadata = metadataModified.ToString("O", CultureInfo.InvariantCulture),
                 LastModifiedNotes = objectsModified.ToString("O", CultureInfo.InvariantCulture),
             };

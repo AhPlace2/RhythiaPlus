@@ -67,6 +67,16 @@ public partial class Map : RefCounted
     /// </summary>
     public bool EpilepsyWarning { get; set; } = false;
 
+    /// <summary>
+    /// Map contains explicit content (lyrics, imagery), can be hidden with map filters
+    /// </summary>
+    public bool Explicit { get; set; } = false;
+
+    /// <summary>
+    /// Per-map audio offset in milliseconds, added on top of the global local offset
+    /// </summary>
+    public int LocalOffset { get; set; } = 0;
+
     public int Difficulty { get; set; } = 0;
 
     public int Length { get; set; } = 0;
@@ -230,6 +240,7 @@ public partial class Map : RefCounted
                 ["DifficultyName"] = DifficultyName,
                 ["PrettyDifficultyName"] = PrettyDifficultyName ?? "",
                 ["EpilepsyWarning"] = EpilepsyWarning,
+                ["Explicit"] = Explicit,
                 ["Length"] = Length,
                 ["HasAudio"] = AudioBuffer != null && File.Exists($"{path}/audio.{AudioExt}"),
                 ["HasCover"] = CoverBuffer != null && File.Exists($"{path}/cover.png"),

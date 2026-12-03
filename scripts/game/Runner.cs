@@ -110,7 +110,7 @@ public partial class Runner : Node3D
         if (Attempt.Progress > 0 && Attempt.Progress < Attempt.Length && !Attempt.Stopped)
         {
             double audioDelay =
-                Attempt.Progress - settings.LocalOffset - (1000 * (SoundManager.Song.GetPlaybackPosition() + AudioServer.GetTimeSinceLastMix()));
+                Attempt.Progress - Attempt.AudioOffset - (1000 * (SoundManager.Song.GetPlaybackPosition() + AudioServer.GetTimeSinceLastMix()));
 
             // if de-sync is over 40 milliseconds, then slightly adjust the speed of the song until under 40 milliseconds
             if (Math.Abs(audioDelay / Speed) > Math.Max(40, delta))
@@ -148,7 +148,7 @@ public partial class Runner : Node3D
 
         if (Attempt.Map.AudioBuffer != null)
         {
-            double offsetProgress = Attempt.Progress - settings.LocalOffset;
+            double offsetProgress = Attempt.Progress - Attempt.AudioOffset;
             double songEnd = SoundManager.Song.Stream.GetLength() * 1000;
 
             if (!SoundManager.Song.Playing && offsetProgress >= 0 && offsetProgress < songEnd)
@@ -767,7 +767,7 @@ public partial class Runner : Node3D
                 SoundManager.Song.Play();
             }
 
-            SoundManager.Song.Seek((float)(Attempt.Progress - Attempt.Settings.LocalOffset) / 1000);
+            SoundManager.Song.Seek((float)(Attempt.Progress - Attempt.AudioOffset) / 1000);
             // VideoStreamPlayer.StreamPosition = (float)Attempt.Progress / 1000;
         }
     }

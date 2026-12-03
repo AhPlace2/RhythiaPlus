@@ -230,6 +230,16 @@ public partial class SoundManager : Node, ISkinnable
         if (@event is InputEventMouseButton eventMouseButton && eventMouseButton.Pressed)
         {
             if (
+                eventMouseButton.ShiftPressed
+                && eventMouseButton.AltPressed
+                && (eventMouseButton.ButtonIndex == MouseButton.WheelUp || eventMouseButton.ButtonIndex == MouseButton.WheelDown)
+            )
+            {
+                adjustMapOffset(eventMouseButton.ButtonIndex == MouseButton.WheelUp ? 1 : -1);
+                return;
+            }
+
+            if (
                 (eventMouseButton.CtrlPressed || eventMouseButton.AltPressed)
                 && (eventMouseButton.ButtonIndex == MouseButton.WheelUp || eventMouseButton.ButtonIndex == MouseButton.WheelDown)
             )
@@ -282,6 +292,31 @@ public partial class SoundManager : Node, ISkinnable
                 lastOffsetChange = Time.GetTicksMsec();
             }
         }
+    }
+
+    /// <summary>
+    /// Shift+Alt+scroll nudges the offset of the map being played or selected
+    /// </summary>
+    private static void adjustMapOffset(int step)
+    {
+        Map map = Game.Attempt?.Map != null && SceneManager.Scene is Game ? Game.Attempt.Map : Lobby.Map;
+
+        if (map == null || map.Ephemeral)
+        {
+            return;
+        }
+
+        map.LocalOffset = Math.Clamp(map.LocalOffset + step, -500, 500);
+        MapManager.Update(map);
+
+        Label label = SceneManager.OffsetPanel.GetNode<Label>("Label");
+        label.Text = I18n.Tr("Map Offset: {0}ms", map.LocalOffset);
+
+        Tween tween = SceneManager.OffsetPanel.CreateTween().SetTrans(Tween.TransitionType.Quad).SetParallel();
+        tween.TweenProperty(SceneManager.OffsetPanel, "modulate", Color.FromHtml("ffffffff"), 0.25);
+
+        offsetPopupShown = true;
+        lastOffsetChange = Time.GetTicksMsec();
     }
 
     public static void PlayJukebox(Map map, bool setRichPresence = true)
