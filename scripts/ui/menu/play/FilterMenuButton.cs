@@ -275,7 +275,7 @@ public partial class FilterMenuButton : Button
 
         if (map == null || map.Ephemeral)
         {
-            ToastNotification.Notify("Select a map first", 1);
+            _ = ToastNotification.Notify("Select a map first", 1);
             return;
         }
 
@@ -286,11 +286,11 @@ public partial class FilterMenuButton : Button
 
         if (name == "")
         {
-            ToastNotification.Notify("Removed map from its collection");
+            _ = ToastNotification.Notify("Removed map from its collection");
         }
         else
         {
-            ToastNotification.Notify(string.Format(util.I18n.LocaleCulture, util.I18n.Tr("Added map to {0}"), name), 0, true, false);
+            _ = ToastNotification.Notify(string.Format(util.I18n.LocaleCulture, util.I18n.Tr("Added map to {0}"), name), 0, true, false);
         }
 
         refresh();

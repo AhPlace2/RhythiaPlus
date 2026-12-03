@@ -116,7 +116,7 @@ public partial class ColorsetEditor : PopupPanel
 
         if (name == "" || name == "skin")
         {
-            ToastNotification.Notify("Enter a colorset name", 1);
+            _ = ToastNotification.Notify("Enter a colorset name", 1);
             return;
         }
 
@@ -127,7 +127,7 @@ public partial class ColorsetEditor : PopupPanel
 
         if (colors.Count == 0)
         {
-            ToastNotification.Notify("Add at least one color", 1);
+            _ = ToastNotification.Notify("Add at least one color", 1);
             return;
         }
 
@@ -152,7 +152,7 @@ public partial class ColorsetEditor : PopupPanel
             settings.NoteColors.Value = name;
         }
 
-        ToastNotification.Notify(string.Format(util.I18n.LocaleCulture, util.I18n.Tr("Saved colorset {0}"), name), 0, true, false);
+        _ = ToastNotification.Notify(string.Format(util.I18n.LocaleCulture, util.I18n.Tr("Saved colorset {0}"), name), 0, true, false);
         Hide();
     }
 

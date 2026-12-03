@@ -37,6 +37,8 @@ public partial class MainMenu : BaseScene
 
         Input.MouseMode = SettingsManager.Instance.Settings.UseCursorInMenus ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
 
+        addBrowseMenu();
+
         List<Node> menuButtons = [];
         menuButtons.AddRange(topBarButtonsContainer.GetChildren());
 
@@ -120,6 +122,36 @@ public partial class MainMenu : BaseScene
         {
             SoundManager.Song.VolumeDb = Mathf.Lerp(SoundManager.Song.VolumeDb, -80f, (float)delta * 2);
         }
+    }
+
+    /// <summary>
+    /// Adds the rhythia.com browser menu and its top bar button
+    /// </summary>
+    private void addBrowseMenu()
+    {
+        var browse = new BrowseMenu
+        {
+            Name = "Browse",
+            Visible = false,
+            Modulate = new(1, 1, 1, 0),
+        };
+
+        if (menuHolder.GetNodeOrNull<Control>("Extras/Background") is Control background)
+        {
+            browse.AddChild(background.Duplicate());
+        }
+
+        menuHolder.AddChild(browse);
+
+        Button template = topBarButtonsContainer.GetNode<Button>("Extras");
+        var button = (Button)template.Duplicate();
+
+        button.Name = "Browse";
+        button.Text = "Browse";
+        button.Disabled = false;
+
+        topBarButtonsContainer.AddChild(button);
+        topBarButtonsContainer.MoveChild(button, template.GetIndex());
     }
 
     public new void Transition(Panel menu, bool instant = false)
