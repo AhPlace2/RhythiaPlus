@@ -153,6 +153,7 @@ public static class MapCache
 
                 newMap.Id = map.Id;
                 newMap.MetadataObjectHash = checksum;
+                copyUserState(map, newMap);
 
                 DatabaseService.Connection.Update(newMap);
                 Logger.Log($"Updated cached map: {newMap.Name}");
@@ -265,6 +266,7 @@ public static class MapCache
             if (updated != null && existing != null)
             {
                 map.Id = updated.Id;
+                copyUserState(updated, map);
                 UpdateMap(map);
                 return map.Id;
             }
@@ -292,6 +294,15 @@ public static class MapCache
 
             return -1;
         }
+    }
+
+    /// <summary>
+    /// Carries user-owned data (favorite, play count) over when a cached map entry is replaced by a freshly parsed one
+    /// </summary>
+    private static void copyUserState(Map from, Map to)
+    {
+        to.Favorite = from.Favorite;
+        to.PlayCount = Math.Max(to.PlayCount, from.PlayCount);
     }
 
     public static void UpdateMap(Map map)
