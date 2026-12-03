@@ -54,6 +54,9 @@ public class Misc
             case "Hardrock":
                 tex = skin.ModHardrockImage;
                 break;
+            case "SuddenDeath":
+                tex = skin.ModSuddenDeathImage;
+                break;
             default:
                 tex = new PlaceholderTexture2D() { Size = Vector2.One * 32 };
                 break;

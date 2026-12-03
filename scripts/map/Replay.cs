@@ -164,6 +164,9 @@ public struct Replay
                     case "Hardrock":
                         Modifiers.Add(new HardrockModifier());
                         break;
+                    case "SuddenDeath":
+                        Modifiers.Add(new SuddenDeathModifier());
+                        break;
                     case "Spin":
                         CameraMode = new CameraSpin();
                         break;

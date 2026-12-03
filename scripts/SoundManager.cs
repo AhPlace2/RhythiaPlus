@@ -40,6 +40,51 @@ public partial class SoundManager : Node, ISkinnable
     private static bool offsetPopupShown = false;
     private static ulong lastOffsetChange = 0;
 
+    private const string song_bus_name = "Song";
+    private static AudioEffectPitchShift songPitchShift;
+    private static int songBusIndex = -1;
+
+    /// <summary>
+    /// Routes the song through its own bus so a pitch shift can undo the pitch change from playback speed
+    /// </summary>
+    private static void setupSongBus()
+    {
+        songBusIndex = AudioServer.GetBusIndex(song_bus_name);
+
+        if (songBusIndex == -1)
+        {
+            AudioServer.AddBus();
+            songBusIndex = AudioServer.BusCount - 1;
+            AudioServer.SetBusName(songBusIndex, song_bus_name);
+            AudioServer.SetBusSend(songBusIndex, "Master");
+        }
+
+        songPitchShift = new AudioEffectPitchShift { PitchScale = 1, Oversampling = 4 };
+        AudioServer.AddBusEffect(songBusIndex, songPitchShift);
+        AudioServer.SetBusEffectEnabled(songBusIndex, 0, false);
+    }
+
+    private static void updatePitchLock()
+    {
+        if (songPitchShift == null || Song == null)
+        {
+            return;
+        }
+
+        float speed = Song.PitchScale;
+        bool enabled = SettingsManager.Instance.Settings.PitchLock && Math.Abs(speed - 1) > 0.001f;
+
+        if (AudioServer.IsBusEffectEnabled(songBusIndex, 0) != enabled)
+        {
+            AudioServer.SetBusEffectEnabled(songBusIndex, 0, enabled);
+        }
+
+        if (enabled)
+        {
+            songPitchShift.PitchScale = Math.Clamp(1 / speed, 0.01f, 16f);
+        }
+    }
+
     public override void _Ready()
     {
         Instance = this;
@@ -52,6 +97,9 @@ public partial class SoundManager : Node, ISkinnable
 
         HitSound.MaxPolyphony = 16;
         MissSound.MaxPolyphony = 16;
+
+        setupSongBus();
+        Song.Bus = song_bus_name;
 
         AddChild(HitSound);
         AddChild(MissSound);
@@ -153,6 +201,7 @@ public partial class SoundManager : Node, ISkinnable
 
     public override void _Process(double delta)
     {
+        updatePitchLock();
         RefreshMenuMusicPlayback();
         printSongPlaybackState();
 

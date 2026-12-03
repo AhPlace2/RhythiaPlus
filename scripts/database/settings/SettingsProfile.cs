@@ -369,6 +369,12 @@ public partial class SettingsProfile
     public SettingsItem<double> VolumeMenuMusic { get; private set; }
 
     /// <summary>
+    /// Keeps the song's pitch unchanged when playing at a different speed
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> PitchLock { get; private set; }
+
+    /// <summary>
     /// Toggles hit sound to always play
     /// </summary>
     [Order]
@@ -1189,6 +1195,14 @@ public partial class SettingsProfile
                 MinValue = -500,
                 MaxValue = 500,
             },
+        };
+
+        PitchLock = new(false)
+        {
+            Id = "PitchLock",
+            Title = "Pitch Lock",
+            Description = "Keeps the song's pitch unchanged when playing at a different speed",
+            Section = SettingsSection.Audio,
         };
 
         AlwaysPlayHitSound = new(false)

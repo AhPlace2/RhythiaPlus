@@ -123,6 +123,8 @@ public partial class SkinProfile : RefCounted
 
     public ImageTexture ModFlashlightImage { get; set; } = new();
 
+    public ImageTexture ModSuddenDeathImage { get; set; } = new();
+
     public ImageTexture ModChaosImage { get; set; } = new();
 
     public ImageTexture ModVortexImage { get; set; } = new();

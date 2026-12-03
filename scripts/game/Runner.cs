@@ -689,6 +689,20 @@ public partial class Runner : Node3D
 
     private void updateHealth(bool hit)
     {
+        // Sudden Death drains all health on the first miss so the usual fail flow (fail sound, auto restart, results) applies
+        if (!hit && Attempt.Modifiers.FirstOrDefault(mod => mod is SuddenDeathModifier) is Modifier suddenDeath)
+        {
+            Attempt.Health = 0;
+
+            if (!suddenDeath.Active)
+            {
+                suddenDeath.Activate(Attempt);
+                HudManager.DisplayModifier(suddenDeath);
+            }
+
+            return;
+        }
+
         if (Attempt.HasHealthModifier)
         {
             foreach (var mod in Attempt.Modifiers.Where(mod => mod is IHealthModifier))

@@ -144,6 +144,10 @@ public partial class Lobby : Node
 
         if (active)
         {
+            // Drop any selected modifier that can't be combined with the new one
+            Modifiers.RemoveAll(other =>
+                mod.IncompatibleMods.Contains(other.GetType()) || other.IncompatibleMods.Contains(mod.GetType())
+            );
             Modifiers.Add(mod);
         }
         else

@@ -201,6 +201,7 @@ public partial class Rhythia : Node
             new HorizontalFlipModifier(),
             new VerticalFlipModifier(),
             new HardrockModifier(),
+            new SuddenDeathModifier(),
         ];
     }
 

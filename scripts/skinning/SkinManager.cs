@@ -127,6 +127,7 @@ public partial class SkinManager : Node
         skin.ModFlickerImage = loadTexture("modifiers/flicker.png");
         skin.ModFlashlightImage = loadTexture("modifiers/flashlight.png");
         skin.ModChaosImage = loadTexture("modifiers/chaos.png");
+        skin.ModSuddenDeathImage = loadTexture("modifiers/sudden_death.png");
         skin.ModVortexImage = loadTexture("modifiers/vortex.png");
         skin.ModEarthquakeImage = loadTexture("modifiers/earthquake.png");
         skin.ModHFlipImage = loadTexture("modifiers/hflip.png");
