@@ -169,7 +169,7 @@ public partial class Rhythia : Node
                             }
 
                             Game.Play(
-                                MapParser.Decode(matching[0].MapFilePath),
+                                new Map { FolderPath = matching[0].MapFilePath },
                                 matching[0].Speed,
                                 matching[0].StartFrom,
                                 matching[0].CameraMode,

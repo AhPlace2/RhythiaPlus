@@ -167,7 +167,8 @@ public partial class MapList : Panel, ISkinnable
                 .CallDeferred();
         };
 
-        Task.Run(() => UpdateMaps());
+        // Runs on the main thread: UpdateMaps rebuilds the lists and frees buttons that _Process reads
+        UpdateMaps();
 
         UpdateLayout(Layout);
         UpdateSkin();

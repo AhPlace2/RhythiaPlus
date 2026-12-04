@@ -44,18 +44,30 @@ public class SettingsProfileConverter
 
     public static void Deserialize(string path, SettingsProfile profile)
     {
-        try
+        Variant parsed = Json.ParseString(File.ReadAllText(path));
+
+        // Bad JSON parses to null, which would cast to an empty dictionary and silently reset every setting
+        if (parsed.VariantType != Variant.Type.Dictionary)
         {
-            Dictionary data = (Dictionary)Json.ParseString(File.ReadAllText(path));
+            throw new InvalidDataException($"Settings file is not a JSON object ({path})");
+        }
 
-            foreach (var property in typeof(SettingsProfile).GetProperties())
+        Dictionary data = (Dictionary)parsed;
+
+        foreach (var property in typeof(SettingsProfile).GetProperties())
+        {
+            object value = property.GetValue(profile);
+
+            if (value is not ISettingsItem { SaveToDisk: true } item)
             {
-                object value = property.GetValue(profile);
+                continue;
+            }
 
-                if (value is not ISettingsItem { SaveToDisk: true } item)
-                {
-                    continue;
-                }
+            // Setting a value runs its side effects (skin reloads, window mode...). One of them throwing
+            // must not stop the rest of the profile from loading, or the profile ends up a mix of the
+            // previous profile's values and this one's, which the next save would then write to disk
+            try
+            {
                 if (data.ContainsKey(property.Name))
                 {
                     item.SetVariant(data[property.Name]);
@@ -65,10 +77,10 @@ public class SettingsProfileConverter
                     item.Reset();
                 }
             }
-        }
-        catch (Exception)
-        {
-            throw;
+            catch (Exception exception)
+            {
+                Logger.Log($"Could not apply setting {property.Name}: {exception.Message}", true);
+            }
         }
     }
 }

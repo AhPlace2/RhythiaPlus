@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 public partial class Game : BaseScene
@@ -311,9 +313,40 @@ public partial class Game : BaseScene
         if (StartQueued)
             return;
 
+        if (replays != null && replays.Any(replay => !replay.Valid))
+        {
+            _ = ToastNotification.Notify("Invalid replay", 2);
+            return;
+        }
+
+        Map parsedMap;
+
+        try
+        {
+            parsedMap = MapParser.Decode(map.FolderPath, Rhythia.AudioFilePath);
+        }
+        catch (Exception exception)
+        {
+            Logger.Error($"Could not start map ({map.FolderPath}): {exception.Message}");
+            parsedMap = null;
+        }
+
+        if (parsedMap == null)
+        {
+            _ = ToastNotification.Notify("Could not load map", 2);
+            return;
+        }
+
+        // Replays index their per-note data by the map's note index; a re-imported map with a
+        // different note count would read past the replay's arrays during playback
+        if (replays != null && replays.Any(replay => replay.MapNoteCount != (ulong)parsedMap.Notes.Length))
+        {
+            _ = ToastNotification.Notify("Replay was recorded on a different version of this map", 2);
+            return;
+        }
+
         StartQueued = true;
 
-        var parsedMap = MapParser.Decode(map.FolderPath, Rhythia.AudioFilePath);
         Map libraryMap = map.Id != 0 ? MapManager.GetMapById(map.Id) ?? map : null;
 
         parsedMap.LocalOffset = libraryMap?.LocalOffset ?? map.LocalOffset;

@@ -52,14 +52,15 @@ public partial class Vortex : BaseSpace
         base._Process(delta);
 
         // nasty temporary
-        if (Game.Instance.Runner.Attempt.LastHitColour != lastHitColors[0])
+        // Vortex can be the menu space, where no game (or attempt) exists yet
+        if (Playing && Game.Instance?.Runner?.Attempt is Attempt attempt && attempt.LastHitColour != lastHitColors[0])
         {
             for (int i = lastHitColors.Length - 1; i > 0; i--)
             {
                 lastHitColors[i] = lastHitColors[i - 1];
             }
 
-            lastHitColors[0] = Game.Instance.Runner.Attempt.LastHitColour;
+            lastHitColors[0] = attempt.LastHitColour;
         }
         //
 

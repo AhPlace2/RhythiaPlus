@@ -11,12 +11,7 @@ public class Audio
 
         if (buffer == null || buffer.Length < 4)
         {
-            FileAccess file = FileAccess.Open("res://sounds/quiet.mp3", FileAccess.ModeFlags.Read);
-            byte[] quietBuffer = file.GetBuffer((long)file.GetLength());
-
-            file.Close();
-
-            return new AudioStreamMP3() { Data = quietBuffer };
+            return Quiet();
         }
 
         if (Encoding.UTF8.GetString(buffer[0..4]) == "OggS")
@@ -57,6 +52,12 @@ public class Audio
         return stream != null && stream.GetLength() > 0;
     }
 
+    /// <summary>
+    /// A silent stream. Loaded as an imported resource: exported builds only pack the imported
+    /// version of res://sounds/quiet.mp3, so opening the raw file returns null there
+    /// </summary>
+    public static AudioStream Quiet() => (AudioStream)GD.Load<AudioStream>("res://sounds/quiet.mp3").Duplicate();
+
     private static bool isWav(byte[] buffer) =>
         buffer.Length >= 12 && Encoding.UTF8.GetString(buffer[0..4]) == "RIFF" && Encoding.UTF8.GetString(buffer[8..12]) == "WAVE";
 
@@ -66,7 +67,7 @@ public class Audio
 
         if (!System.IO.File.Exists(path))
         {
-            AudioStreamMP3.LoadFromFile("res://sounds/quiet.mp3");
+            return Quiet();
         }
 
         string ext = System.IO.Path.GetExtension(path);
@@ -75,7 +76,8 @@ public class Audio
         {
             ".mp3" => AudioStreamMP3.LoadFromFile(path),
             ".ogg" => AudioStreamOggVorbis.LoadFromFile(path),
-            _ => AudioStreamMP3.LoadFromFile("res://sounds/quiet.mp3"),
+            ".wav" => AudioStreamWav.LoadFromFile(path),
+            _ => Quiet(),
         };
 
         return stream;

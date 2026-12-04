@@ -23,11 +23,26 @@ public class Releases
 
     public static async Task<bool> CheckForUpdatesAsync() => await MANAGER.CheckForUpdatesAsync();
 
-    public static async void UpdateToLatest()
+    /// <returns>False when the download or install failed, so the caller can carry on without updating</returns>
+    public static async Task<bool> UpdateToLatest()
     {
-        var release = await DownloadReleaseAsync();
+        try
+        {
+            var asset = await DownloadReleaseAsync();
 
-        await InstallUpdateAsync(release);
+            if (asset == null || !asset.FileExists)
+            {
+                Logger.Log("Update download failed: no asset was downloaded", true);
+                return false;
+            }
+
+            return await InstallUpdateAsync(asset);
+        }
+        catch (Exception exception)
+        {
+            Logger.Log($"Update failed: {exception.Message}", true);
+            return false;
+        }
     }
 
     public static async Task<UpdatumDownloadedAsset> DownloadReleaseAsync(Release release = null)

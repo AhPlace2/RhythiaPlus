@@ -230,6 +230,21 @@ public partial class MapParser : Node
         if (!Directory.Exists(mapFolderPath))
             Directory.CreateDirectory(mapFolderPath);
 
+        // Re-encoding over an existing folder must not leave the old map's audio, cover or video behind
+        foreach (string asset in Directory.GetFiles(mapFolderPath))
+        {
+            string assetName = Path.GetFileName(asset);
+
+            bool staleAudio = assetName.StartsWith("audio.", StringComparison.OrdinalIgnoreCase) && assetName != $"audio.{map.AudioExt}";
+            bool staleCover = assetName == "cover.png" && map.CoverBuffer == null;
+            bool staleVideo = assetName == "video.mp4" && map.VideoBuffer == null;
+
+            if (staleAudio || staleCover || staleVideo)
+            {
+                File.Delete(asset);
+            }
+        }
+
         /*
             uint32; ms
             1 byte; quantum
@@ -831,16 +846,34 @@ public partial class MapParser : Node
         string extractedFolderName = Path.GetFileNameWithoutExtension(path);
         string extractedFolderPath = Path.Combine(mapDirectory, extractedFolderName);
 
-        // If the map you are extacting already exists
-        if (Directory.Exists(extractedFolderPath))
-        {
-            Directory.Delete(extractedFolderPath, true);
-            string cachedFolderPath = MapCache.BackSlashToForwardSlash(extractedFolderPath);
-            Map existingMap = DatabaseService.Connection.Table<Map>().FirstOrDefault(x => x.FolderPath == cachedFolderPath);
-            MapCache.RemoveMap(existingMap);
-        }
+        // Extract next to the target first, so a corrupt or truncated .phxm can't destroy an installed
+        // copy of the same map. The cache row is kept: re-encoding updates it with the user's
+        // favorite, offset and play count intact
+        string stagingFolderPath = Path.Combine(mapDirectory, $".importing-{Guid.NewGuid():N}");
 
-        ZipFile.ExtractToDirectory(path, extractedFolderPath);
+        try
+        {
+            ZipFile.ExtractToDirectory(path, stagingFolderPath);
+
+            if (!File.Exists(Path.Combine(stagingFolderPath, "metadata.json")) || !File.Exists(Path.Combine(stagingFolderPath, "objects.phxmo")))
+            {
+                throw new InvalidDataException($"{path} is missing metadata.json or objects.phxmo");
+            }
+
+            if (Directory.Exists(extractedFolderPath))
+            {
+                Directory.Delete(extractedFolderPath, true);
+            }
+
+            Directory.Move(stagingFolderPath, extractedFolderPath);
+        }
+        finally
+        {
+            if (Directory.Exists(stagingFolderPath))
+            {
+                Directory.Delete(stagingFolderPath, true);
+            }
+        }
 
         string fullPath = Path.GetFullPath(path);
         string fullMapDirectory = Path.GetFullPath(mapDirectory);

@@ -92,6 +92,19 @@ public static class MapCache
         {
             string mapPath = BackSlashToForwardSlash(map.FolderPath);
 
+            // Entries from another user folder (a Rhythia import, or a moved user folder) keep absolute paths
+            // into the old location. Re-point them at the same map folder here instead of deleting the row,
+            // which would lose the map's favorite, collection, offset and play count
+            if (!mapsHashSet.Contains(mapPath))
+            {
+                string relocatedPath = BackSlashToForwardSlash(Path.Combine(MapUtil.MapsFolder, Path.GetFileName(mapPath)));
+
+                if (mapsHashSet.Contains(relocatedPath))
+                {
+                    mapPath = relocatedPath;
+                }
+            }
+
             // Older entries can have mixed separators, store them normalized so path lookups match
             // Names used to be cut at the first dot of the folder name ("feat. x"), which broke audio/cover paths
             string folderName = Path.GetFileName(mapPath);
@@ -273,7 +286,9 @@ public static class MapCache
 
         try
         {
-            if (updated != null && existing != null)
+            // A map with the same name lives in the same folder, which Encode has just overwritten, so it is
+            // the same library entry even when the content changed; inserting would duplicate the row
+            if (updated != null)
             {
                 map.Id = updated.Id;
                 copyUserState(updated, map);

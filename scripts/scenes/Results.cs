@@ -115,7 +115,7 @@ public partial class Results : BaseScene
                 Replay replay = new(path);
                 SoundManager.Song.Stop();
 
-                Game.Play(MapParser.Decode(replay.MapFilePath), replay.Speed, replay.StartFrom, replay.CameraMode, replay.Modifiers, null, [replay]);
+                Game.Play(new Map { FolderPath = replay.MapFilePath }, replay.Speed, replay.StartFrom, replay.CameraMode, replay.Modifiers, null, [replay]);
             }
         };
     }
@@ -178,6 +178,10 @@ public partial class Results : BaseScene
 
         Map map = MapParser.Decode(attempt.Map.FolderPath);
         map.Ephemeral = attempt.Map.Ephemeral;
+        // Decode gives a fresh map with no database id or offset; carry them over so the
+        // retry uses the per-map offset and counts the play on the library entry
+        map.Id = attempt.LibraryMap?.Id ?? 0;
+        map.LocalOffset = attempt.Map.LocalOffset;
         SoundManager.Song.Stop();
 
         Game.Play(map, attempt.Speed, attempt.StartFrom, attempt.CameraMode, attempt.Modifiers);

@@ -111,20 +111,39 @@ public partial class Loading : BaseScene
             );
     }
 
-    private void updateStep()
+    private async void updateStep()
     {
         enter();
 
         progressLabel.Text = I18n.Tr("Downloading {0} %", Releases.MANAGER.DownloadedPercentage);
 
         Releases.MANAGER.PropertyChanged += updateDownloadBar;
-        Releases.MANAGER.DownloadCompleted += (_, _) =>
+        Releases.MANAGER.DownloadCompleted += onDownloadCompleted;
+
+        bool installed = await Releases.UpdateToLatest();
+
+        Releases.MANAGER.PropertyChanged -= updateDownloadBar;
+        Releases.MANAGER.DownloadCompleted -= onDownloadCompleted;
+
+        if (!installed && IsInsideTree())
         {
-            Releases.MANAGER.PropertyChanged -= updateDownloadBar;
-            progressLabel.Text = I18n.Tr("Installing");
-        };
-        Releases.UpdateToLatest();
+            // Don't leave the player stuck on the download screen; continue into the game
+            _ = ToastNotification.Notify("Could not install the update", 2);
+            mapInitializeStep();
+        }
     }
+
+    // Updatum raises this on a thread-pool thread, so hop to the main thread before touching nodes
+    private void onDownloadCompleted(object sender, UpdatumDownloadedAsset asset) =>
+        Callable
+            .From(() =>
+            {
+                if (IsInstanceValid(progressLabel))
+                {
+                    progressLabel.Text = I18n.Tr("Installing");
+                }
+            })
+            .CallDeferred();
 
     private void mapInitializeStep()
     {
@@ -138,9 +157,15 @@ public partial class Loading : BaseScene
         }
         else
         {
-            MapCache.FilesSynced.ValueChanged += (_, _) =>
+            // The map cache counts from a worker thread: only flag the change there and draw it on the
+            // main thread, once per frame at most
+            bool updateQueued = false;
+
+            void drawProgress()
             {
-                if (allSynced)
+                updateQueued = false;
+
+                if (allSynced || !IsInstanceValid(this) || !IsInsideTree())
                 {
                     return;
                 }
@@ -156,6 +181,17 @@ public partial class Loading : BaseScene
                     allSynced = true;
                     progressLabel.Text = "Done!";
                 }
+            }
+
+            MapCache.FilesSynced.ValueChanged += (_, _) =>
+            {
+                if (allSynced || updateQueued)
+                {
+                    return;
+                }
+
+                updateQueued = true;
+                Callable.From(drawProgress).CallDeferred();
             };
         }
 

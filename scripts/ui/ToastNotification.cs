@@ -27,6 +27,14 @@ public partial class ToastNotification : Node
     /// <param name="onClick">Makes the toast clickable: clicking it runs this and dismisses the toast</param>
     public static async Task Notify(string message, int severity = 0, bool multilineWrap = true, bool autoTraslate = true, Action onClick = null)
     {
+        // Imports and the map cache report from worker threads; toasts add nodes and share static
+        // lists with the main thread, so run them there
+        if (OS.GetThreadCallerId() != OS.GetMainThreadId())
+        {
+            Callable.From(() => _ = Notify(message, severity, multilineWrap, autoTraslate, onClick)).CallDeferred();
+            return;
+        }
+
         if (SceneManager.Scene == null)
         {
             return;

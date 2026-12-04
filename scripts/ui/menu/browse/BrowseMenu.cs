@@ -1214,6 +1214,10 @@ public partial class BrowseMenu : Panel
     /// </summary>
     private static Map findLibraryMap(string title, string owner)
     {
+        // Mappers is not stored in the database, so maps loaded from the cache only carry CachedMappers
+        static string[] libraryMappers(Map map) =>
+            map.Mappers is { Length: > 0 } mappers ? mappers : (map.CachedMappers ?? string.Empty).Split("_");
+
         if (string.IsNullOrWhiteSpace(title) || MapManager.Maps == null)
         {
             return null;
@@ -1223,7 +1227,7 @@ public partial class BrowseMenu : Panel
             string.Equals(map.PrettyTitle?.Trim(), title.Trim(), StringComparison.OrdinalIgnoreCase)
             && (
                 string.IsNullOrEmpty(owner)
-                || (map.Mappers ?? []).Any(mapper => string.Equals(mapper?.Trim(), owner.Trim(), StringComparison.OrdinalIgnoreCase))
+                || libraryMappers(map).Any(mapper => string.Equals(mapper?.Trim(), owner.Trim(), StringComparison.OrdinalIgnoreCase))
             )
         );
     }

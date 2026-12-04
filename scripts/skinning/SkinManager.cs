@@ -92,9 +92,15 @@ public partial class SkinManager : Node
         {
             skin.Config = config;
         }
-        else if (Toml.TryFromModel(skin.Config, out string toml, out _))
+        else if (
+            !File.Exists(configFile)
+            && Directory.Exists($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}")
+            && Toml.TryFromModel(skin.Config, out string toml, out _)
+        )
         {
-            File.WriteAllText($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/config.toml", toml);
+            // Only create a missing config: overwriting one that failed to parse would wipe the user's
+            // choices over a single typo, and the skin folder may not exist mid profile switch
+            File.WriteAllText(configFile, toml);
         }
 
         // Textures

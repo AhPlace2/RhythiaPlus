@@ -88,7 +88,8 @@ public partial class ReplayManager : Node
 
         void storeSizedString(string data)
         {
-            file.Store32((uint)data.Length);
+            // StoreString writes UTF-8, so the prefix must be the UTF-8 byte count, not the char count
+            file.Store32((uint)System.Text.Encoding.UTF8.GetByteCount(data));
             file.StoreString(data);
         }
 

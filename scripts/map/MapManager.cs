@@ -25,12 +25,28 @@ public partial class MapManager : Node
         MapCache.Initialize();
         Task.Run(() =>
         {
-            MapCache.Load(true);
-
-            if (!Initialized)
+            try
             {
-                Initialized = true;
-                MapsInitialized?.Invoke(Maps);
+                MapCache.Load(true);
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(exception);
+            }
+            finally
+            {
+                // Subscribers (sound, menus, the loading screen) touch nodes, so announce on the main thread.
+                // This also makes the loading screen's "initialized yet?" check race-free
+                Callable
+                    .From(() =>
+                    {
+                        if (!Initialized)
+                        {
+                            Initialized = true;
+                            MapsInitialized?.Invoke(Maps ?? []);
+                        }
+                    })
+                    .CallDeferred();
             }
         });
     }

@@ -90,7 +90,8 @@ public partial class OptionPopup : Control
         button.Visible = true;
         button.Pressed += () =>
         {
-            Hide();
+            // Choosing an option is not a cancel, so close without emitting Canceled
+            Show(false, false);
             callback.Call();
         };
 
@@ -98,8 +99,11 @@ public partial class OptionPopup : Control
         Options[text] = button;
     }
 
-    public void Show(bool show = true)
+    public void Show(bool show = true) => Show(show, true);
+
+    private void Show(bool show, bool emitCanceled)
     {
+        bool wasShown = Shown;
         Shown = show;
 
         MoveToFront();
@@ -108,7 +112,7 @@ public partial class OptionPopup : Control
         {
             Visible = true;
         }
-        else
+        else if (emitCanceled && wasShown)
         {
             EmitSignal(SignalName.Canceled);
         }

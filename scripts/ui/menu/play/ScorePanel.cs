@@ -89,7 +89,7 @@ public partial class ScorePanel : Panel
         if (File.Exists(replayPath))
         {
             Replay replay = new(replayPath);
-            var map = MapParser.Decode(replay.MapFilePath);
+            var map = new Map { FolderPath = replay.MapFilePath };
 
             Game.Play(map, replay.Speed, replay.StartFrom, replay.CameraMode, replay.Modifiers, null, [replay]);
         }
