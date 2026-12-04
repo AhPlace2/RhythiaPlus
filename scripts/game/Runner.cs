@@ -54,9 +54,14 @@ public partial class Runner : Node3D
     private const float background_distance = 2000;
     private MeshInstance3D backgroundImage;
 
-    // The game's own HUD fonts, to put back when the next skin has no font of its own
+    // The game's own HUD fonts and label looks, to put back when the next skin does not change them
     private readonly Dictionary<Label, Font> originalLabelFonts = [];
+    private readonly Dictionary<Label, LabelSettings> originalLabelSettings = [];
     private readonly Dictionary<Label3D, Font> originalLabel3DFonts = [];
+    private readonly Dictionary<Label3D, Color> originalLabel3DColors = [];
+
+    // HUD parts a skin hid that the game does not show again by itself
+    private readonly List<Node3D> hiddenBySkin = [];
 
     [Export]
     public Godot.Collections.Array<Renderer> Renderers;
@@ -97,11 +102,13 @@ public partial class Runner : Node3D
     }
 
     /// <summary>
-    /// Uses the skin's font for every text in the HUD, or the game's own fonts when the skin has none
+    /// Uses the skin's font for every text in the HUD, or the game's own fonts when the skin has none, and the skin's
+    /// text color on the side panels
     /// </summary>
     private void applyHudFont()
     {
         FontFile font = SkinManager.Instance.Skin.HudFont;
+        Color? textColor = SkinStyle.ParseColor(SkinManager.Instance.Skin.Style.TextColor);
 
         foreach (Node node in HudManager.FindChildren("*", "", true, false))
         {
@@ -110,9 +117,41 @@ public partial class Runner : Node3D
                 if (!originalLabelFonts.ContainsKey(label))
                 {
                     originalLabelFonts[label] = label.GetThemeFont("font");
+                    originalLabelSettings[label] = label.LabelSettings;
                 }
 
                 label.AddThemeFontOverride("font", font ?? originalLabelFonts[label]);
+
+                // Label settings carry their own font, which wins over the theme's
+                LabelSettings original = originalLabelSettings[label];
+                bool panelText = label.GetParent() is SubViewport viewport && viewport.Name.ToString().StartsWith("Panel", StringComparison.Ordinal);
+                Color? color = panelText ? textColor : null;
+
+                if (original != null && (font != null || color != null))
+                {
+                    var labelSettings = (LabelSettings)original.Duplicate();
+                    labelSettings.Font = font ?? original.Font;
+
+                    if (color is Color rgb)
+                    {
+                        labelSettings.FontColor = new Color(rgb, original.FontColor.A);
+                    }
+
+                    label.LabelSettings = labelSettings;
+                }
+                else
+                {
+                    label.LabelSettings = original;
+
+                    if (color is Color rgb)
+                    {
+                        label.AddThemeColorOverride("font_color", rgb);
+                    }
+                    else
+                    {
+                        label.RemoveThemeColorOverride("font_color");
+                    }
+                }
             }
             else if (node is Label3D label3D)
             {
@@ -122,6 +161,68 @@ public partial class Runner : Node3D
                 }
 
                 label3D.Font = font ?? originalLabel3DFonts[label3D];
+            }
+        }
+    }
+
+    /// <summary>
+    /// Hides the HUD parts the skin turns off, and sets its combo color and panel opacity
+    /// </summary>
+    private void applyHudStyle()
+    {
+        SkinStyle style = SkinManager.Instance.Skin.Style;
+
+        foreach (Node3D node in hiddenBySkin)
+        {
+            if (IsInstanceValid(node))
+            {
+                node.Visible = true;
+            }
+        }
+
+        hiddenBySkin.Clear();
+
+        foreach (string part in style.Hidden)
+        {
+            if (!SkinStyle.PARTS.TryGetValue(part, out string[] paths))
+            {
+                continue;
+            }
+
+            foreach (string path in paths)
+            {
+                Node node = HudManager.GetNodeOrNull(path);
+
+                if (node is Node3D node3D)
+                {
+                    node3D.Visible = false;
+                    hiddenBySkin.Add(node3D);
+                }
+                else if (node is CanvasItem item)
+                {
+                    // Panel texts are shown again by their panel every game
+                    item.Visible = false;
+                }
+            }
+        }
+
+        if (HudManager.GetNodeOrNull("Combo/Label") is Label3D combo)
+        {
+            if (!originalLabel3DColors.ContainsKey(combo))
+            {
+                originalLabel3DColors[combo] = combo.Modulate;
+            }
+
+            combo.Modulate = SkinStyle.ParseColor(style.ComboColor) ?? originalLabel3DColors[combo];
+        }
+
+        float panelTransparency = 1 - (float)Math.Clamp(style.PanelOpacity ?? 1, 0, 1);
+
+        foreach (string panel in new[] { "PanelLeft", "PanelRight" })
+        {
+            if (HudManager.GetNodeOrNull(panel) is GeometryInstance3D geometry)
+            {
+                geometry.Transparency = panelTransparency;
             }
         }
     }
@@ -477,6 +578,7 @@ public partial class Runner : Node3D
         Camera.Fov = (float)(double)settings.FoV;
         applyBackgroundImage();
         applyHudFont();
+        applyHudStyle();
 
         // temp until skinning support
         (Renderers[0] as NoteRenderer)

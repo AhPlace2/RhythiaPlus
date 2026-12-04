@@ -82,6 +82,7 @@ public partial class TrailRenderer : Node
     private void updateTrailRendering(ulong now)
     {
         float size = ((Vector2)cursor.Mesh.Get("size")).X;
+        bool shrink = SkinManager.Instance.Skin.Style.TrailShrink;
         cursorTrail.Multimesh.InstanceCount = activeTrailsData.Count;
 
         for (int j = 0; j < activeTrailsData.Count; j++)
@@ -107,6 +108,13 @@ public partial class TrailRenderer : Node
             float elapsed = (now - trail.Time) / 1_000_000f;
             float step = (float)Math.Clamp(elapsed / SettingsManager.Instance.Settings.TrailTime.Value, 0f, 1f);
             float alpha = Mathf.Lerp(1, 0, step);
+
+            // Some skins have the trail get smaller as it fades
+            if (shrink)
+            {
+                transform.Basis = transform.Basis.Scaled(Vector3.One * (1 - step));
+            }
+
             cursorTrail.Multimesh.SetInstanceTransform(j, transform);
             cursorTrail.Multimesh.SetInstanceColor(j, new Color(1, 1, 1, alpha));
         }

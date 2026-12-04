@@ -22,6 +22,11 @@ public partial class SkinProfile : RefCounted
     /// </summary>
     public FontFile HudFont { get; set; }
 
+    /// <summary>
+    /// How the skin changes the HUD beyond its images
+    /// </summary>
+    public SkinStyle Style { get; set; } = new();
+
     public ImageTexture GridImage { get; set; } = new();
 
     public ImageTexture GridGuidesImage { get; set; } = new();

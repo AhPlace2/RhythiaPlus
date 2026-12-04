@@ -29,6 +29,11 @@ public partial class SkinManager : Node
     /// </summary>
     public const string FONT_FILE = "game/font";
 
+    /// <summary>
+    /// HUD style of a skin: see <see cref="SkinStyle"/>
+    /// </summary>
+    public const string STYLE_FILE = "game/style.json";
+
     public SkinProfile Skin { get; set; } = new SkinProfile();
 
     public override void _Ready()
@@ -77,6 +82,7 @@ public partial class SkinManager : Node
         skin.CursorTrailImage = loadTexture("game/cursor_trail.png") ?? skin.CursorImage;
         skin.GridImage = loadTexture("game/grid.png");
         skin.HudFont = loadFont($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{FONT_FILE}");
+        skin.Style = SkinStyle.Load($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{STYLE_FILE}");
         skin.BackgroundImage = File.Exists($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{BACKGROUND_IMAGE}")
             ? loadTexture(BACKGROUND_IMAGE)
             : null;

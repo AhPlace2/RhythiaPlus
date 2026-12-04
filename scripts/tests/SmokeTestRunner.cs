@@ -599,7 +599,17 @@ public partial class SmokeTestRunner : Node
 
                 add(
                     "config",
-                    """{"ApproachRate":{"Value":42},"FadeLength":{"Value":0.3},"NoteScale":{"Value":1},"PushBack":{"Value":false},"Parallax":{"Value":2}}"""u8.ToArray()
+                    """
+                    {"ApproachRate":{"Value":42},"FadeLength":{"Value":0.3},"NoteScale":{"Value":1},"PushBack":{"Value":false},
+                    "Parallax":{"Value":2},"HalfGhost":{"Value":true},
+                    "BackgroundRed":{"Value":0},"BackgroundGreen":{"Value":0},"BackgroundBlue":{"Value":255},
+                    "BackgroundAccentFromHitNote":{"Value":false},"BackgroundTunnelEnabled":{"Value":true},
+                    "CursorColorRed":{"Value":255},"CursorColorGreen":{"Value":0},"CursorColorBlue":{"Value":0},
+                    "HealthBarEnabled":{"Value":false},"RightPanelScoreEnabled":{"Value":false},"RightPanelPointsEnabled":{"Value":false},
+                    "InterfaceTextColorRed":{"Value":0},"InterfaceTextColorGreen":{"Value":255},"InterfaceTextColorBlue":{"Value":0},
+                    "PlayfieldComboTextColorRed":{"Value":255},"PlayfieldComboTextColorGreen":{"Value":255},"PlayfieldComboTextColorBlue":{"Value":0},
+                    "PlayfieldComboTextOpacity":{"Value":0.5},"PanelOpacity":{"Value":0.5},"CursorTrailShrinkOverTime":{"Value":true}}
+                    """u8.ToArray()
                 );
                 add("interfaceFont/font.ttf", Godot.FileAccess.GetFileAsBytes("res://fonts/Comfortaa/Comfortaa-Bold.ttf"));
                 add("noteSkin/note.png", image.SavePngToBuffer());
@@ -633,16 +643,37 @@ public partial class SmokeTestRunner : Node
             );
             check(File.Exists($"{folder}/{SkinManager.FONT_FILE}.ttf"), "the pack's font was not saved");
             check(!contents.HasVideoBackground, "an image background was taken for a video");
+            check(
+                contents.Style.Hidden.Contains("Health") && contents.Style.Hidden.Contains("Score") && !contents.Style.Hidden.Contains("Misses"),
+                $"hidden HUD parts are {string.Join(", ", contents.Style.Hidden)}"
+            );
+            check(File.Exists($"{folder}/{SkinManager.STYLE_FILE}"), "the HUD style was not saved");
+            check(
+                File.ReadAllText($"{folder}/config.toml").Contains("game_space = \"tunnel\"", StringComparison.Ordinal),
+                "the space is not the tunnel"
+            );
+
+            Image cursorImage = Image.LoadFromFile($"{folder}/game/cursor.png");
+            check(cursorImage.GetPixel(8, 8).IsEqualApprox(Colors.Red), $"the cursor is {cursorImage.GetPixel(8, 8)}, not tinted red");
 
             // Settings: applied to the profile, then put back so the test leaves the player's settings alone
             double rateBefore = settings.ApproachRate.Value;
             double fadeBefore = settings.FadeIn.Value;
             double sizeBefore = settings.NoteSize.Value;
             bool pushbackBefore = settings.Pushback.Value;
+            double parallaxBefore = settings.CameraParallax.Value;
+            Color spaceColorBefore = settings.SpaceColor.Value;
+            bool customSpaceBefore = settings.CustomSpaceColor.Value;
+            bool hitEffectsBefore = settings.SpaceHitEffects.Value;
+            string spaceBefore = settings.GameSpace.Value;
 
             try
             {
-                check(RhsSkin.ApplySettings(contents, settings) == 4, "the pack's settings were not all applied");
+                int applied = RhsSkin.ApplySettings(contents, settings);
+                check(applied == 7, $"{applied} of the pack's 7 settings were applied");
+                check(Math.Abs(settings.CameraParallax.Value - 0.05) < 0.001, $"parallax is {settings.CameraParallax.Value}");
+                check(settings.CustomSpaceColor.Value && settings.SpaceColor.Value.IsEqualApprox(Colors.Blue), "the background color was not used");
+                check(settings.GameSpace.Value == "skin", "the space does not follow the skin");
                 check(settings.ApproachRate.Value == 42, $"approach rate is {settings.ApproachRate.Value}");
                 check(Math.Abs(settings.FadeIn.Value - 30) < 0.001, $"fade in is {settings.FadeIn.Value}");
                 check(Math.Abs(settings.NoteSize.Value - 0.875) < 0.001, $"note size is {settings.NoteSize.Value}");
@@ -654,6 +685,11 @@ public partial class SmokeTestRunner : Node
                 settings.FadeIn.Value = fadeBefore;
                 settings.NoteSize.Value = sizeBefore;
                 settings.Pushback.Value = pushbackBefore;
+                settings.CameraParallax.Value = parallaxBefore;
+                settings.SpaceColor.Value = spaceColorBefore;
+                settings.CustomSpaceColor.Value = customSpaceBefore;
+                settings.SpaceHitEffects.Value = hitEffectsBefore;
+                settings.GameSpace.Value = spaceBefore;
             }
 
             byte[] videoPack;
@@ -703,12 +739,40 @@ public partial class SmokeTestRunner : Node
             check((grid.Cursor.GetActiveMaterial(0) as StandardMaterial3D)?.AlbedoTexture == skin.CursorImage, "the game still shows the old cursor");
             check((grid.GetActiveMaterial(0) as StandardMaterial3D)?.AlbedoTexture == skin.GridImage, "the game still shows the old border");
             check((runner.Renderers[0] as NoteRenderer).NoteMultiMesh.Multimesh.Mesh == skin.NoteMesh, "the game still shows the old notes");
+            Label score = runner.HudManager.GetNode<Label>("PanelLeft/PanelLeftViewport/Score");
+            Label accuracy = runner.HudManager.GetNode<Label>("PanelRight/PanelRightViewport/Accuracy");
+            check(accuracy.LabelSettings?.Font == skin.HudFont, "the panel texts do not use the pack's font");
             check(
-                descendants<Label>(runner.HudManager).Any(label => label.GetThemeFont("font") == skin.HudFont),
-                "the HUD does not use the pack's font"
+                accuracy.LabelSettings.FontColor.IsEqualApprox(new Color(0, 1, 0, accuracy.LabelSettings.FontColor.A)),
+                "the panel texts are not green"
+            );
+            check(!runner.HudManager.GetNode<Node3D>("Health").Visible && !score.Visible, "the health bar or score is still shown");
+            check(accuracy.Visible || settings.SimpleHUD, "the accuracy was hidden");
+            Color comboColor = runner.HudManager.GetNode<Label3D>("Combo/Label").Modulate;
+            check(
+                comboColor.R == 1 && comboColor.G == 1 && comboColor.B == 0 && Math.Abs(comboColor.A - 0.5f) < 0.01,
+                $"the combo color is {comboColor}, not the pack's"
+            );
+            check(
+                Math.Abs(runner.HudManager.GetNode<GeometryInstance3D>("PanelLeft").Transparency - 0.5f) < 0.01,
+                "the panel opacity is not the pack's"
             );
             GetViewport().GetTexture().GetImage().SavePng($"{OS.GetUserDataDir()}/smoke/rhs-game.png");
             await leaveGame();
+
+            // The next skin without a style gets the game's own HUD back
+            FontFile packFont = skin.HudFont;
+            settings.Skin.Value = skinBefore;
+            await play(pickMap(), 1, [new AutoplayModifier()]);
+            await waitUntil(() => runner.Playing && Game.Attempt.Hits > 0, 30, "the map did not start again");
+            check(runner.HudManager.GetNode<Node3D>("Health").Visible, "the health bar stayed hidden after changing skins");
+            check(Math.Abs(runner.HudManager.GetNode<GeometryInstance3D>("PanelLeft").Transparency) < 0.01, "the panels stayed see-through");
+            check(
+                runner.HudManager.GetNode<Label>("PanelRight/PanelRightViewport/Accuracy").LabelSettings?.Font != packFont,
+                "the pack's font stayed after changing skins"
+            );
+            await leaveGame();
+            settings.Skin.Value = name;
 
             settings.NoteMesh.Value = "squircle";
             check(

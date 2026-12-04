@@ -10,9 +10,11 @@ using Godot;
 
 /// <summary>
 /// Turns a Steam Rhythia skin pack (.rhs) into a Rhythia Plus skin. An .rhs file is a zip with a settings file and
-/// folders for the cursor, cursor trail, border, note image, colorset, font and backgrounds. All of them are carried over,
-/// and the settings Rhythia Plus has too can be applied. Not possible: video backgrounds (the engine only plays Ogg
-/// Theora) and borders or colorsets built into Steam Rhythia, which the file only names.
+/// folders for the cursor, cursor trail, border, note image, colorset, font and backgrounds. All of them are carried over.
+/// From the settings, colors and opacities are baked into the skin's images, HUD parts to hide and text colors go into its
+/// style, and gameplay settings Rhythia Plus has too can be applied to a profile. Not possible: video backgrounds (the
+/// engine only plays Ogg Theora), borders or colorsets built into Steam Rhythia, which the file only names, and settings
+/// without a counterpart (hit effects, half ghost, chevron and ray backgrounds, panel layout, text sizes).
 /// </summary>
 public static partial class RhsSkin
 {
@@ -32,6 +34,8 @@ public static partial class RhsSkin
     private static readonly (string Pack, Func<SettingsProfile, SettingsItem<double>> Setting, double Factor)[] number_settings =
     [
         ("ApproachRate", settings => settings.ApproachRate, 1),
+        // Same scale as the parallax of Rhythia Nightly, which the Nightly profile import converts the same way
+        ("Parallax", settings => settings.CameraParallax, 0.025),
         ("SpawnDistance", settings => settings.ApproachDistance, 1),
         ("CameraFov", settings => settings.FoV, 1),
         // Steam's note scale 1 is the size of a default note, which is 0.875 here
@@ -79,8 +83,25 @@ public static partial class RhsSkin
         /// </summary>
         public bool HasVideoBackground;
 
+        /// <summary>
+        /// HUD parts to hide, text colors and the like, from the pack's settings
+        /// </summary>
+        public SkinStyle Style = new();
+
+        /// <summary>
+        /// The space closest to the pack's background effect, or null when the pack has none set
+        /// </summary>
+        public string GameSpace;
+
         public bool IsEmpty =>
-            Cursor == null && Border == null && Note == null && CursorTrail == null && Background == null && Colors.Count == 0 && Font == null;
+            Cursor == null
+            && Border == null
+            && Note == null
+            && CursorTrail == null
+            && Background == null
+            && Colors.Count == 0
+            && Font == null
+            && Settings.Count == 0;
     }
 
     /// <summary>
@@ -127,6 +148,8 @@ public static partial class RhsSkin
         contents.HasVideoBackground =
             contents.Background == null && entriesIn(archive, "backgrounds/").Any(entry => !hasExtension(entry, image_extensions));
         contents.Settings = readSettings(archive.GetEntry("config"));
+        contents.Style = readStyle(contents.Settings);
+        contents.GameSpace = readGameSpace(contents.Settings);
 
         return contents;
     }
@@ -169,6 +192,13 @@ public static partial class RhsSkin
             File.WriteAllBytes($"{target}/{SkinManager.FONT_FILE}{contents.FontExtension}", contents.Font);
         }
 
+        tintImages(target, contents.Settings);
+
+        if (!contents.Style.IsEmpty)
+        {
+            contents.Style.Save($"{target}/{SkinManager.STYLE_FILE}");
+        }
+
         string config = File.Exists($"{skins}/default/config.toml") ? File.ReadAllText($"{skins}/default/config.toml") : "";
 
         if (contents.Colors.Count > 0)
@@ -177,8 +207,12 @@ public static partial class RhsSkin
             Directory.CreateDirectory(colorsets);
             File.WriteAllText($"{colorsets}/{skinName}.txt", string.Join(",", contents.Colors.Select(color => color.ToHtml(false))));
 
-            string line = $"note_colors = \"{skinName.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"";
-            config = noteColorsLine().IsMatch(config) ? noteColorsLine().Replace(config, line) : $"{config.TrimEnd()}\n{line}\n".TrimStart();
+            config = setConfigLine(config, "note_colors", skinName);
+        }
+
+        if (contents.GameSpace != null)
+        {
+            config = setConfigLine(config, "game_space", contents.GameSpace);
         }
 
         if (config != "")
@@ -220,11 +254,31 @@ public static partial class RhsSkin
 
         foreach ((string key, Func<SettingsProfile, SettingsItem<bool>> setting) in flag_settings)
         {
-            if (contents.Settings.TryGetValue(key, out JsonElement value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            if (flag(contents.Settings, key) is bool value)
             {
-                setting(settings).Value = value.GetBoolean();
+                setting(settings).Value = value;
                 applied++;
             }
+        }
+
+        // The background either lights up in the hit note's color or keeps its own color
+        if (flag(contents.Settings, "BackgroundAccentFromHitNote") == true)
+        {
+            settings.CustomSpaceColor.Value = false;
+            settings.SpaceHitEffects.Value = true;
+            applied++;
+        }
+        else if (rgb(contents.Settings, "Background") is Color background)
+        {
+            settings.SpaceColor.Value = background;
+            settings.CustomSpaceColor.Value = true;
+            applied++;
+        }
+
+        if (contents.GameSpace != null)
+        {
+            settings.GameSpace.Value = "skin";
+            applied++;
         }
 
         return applied;
@@ -297,6 +351,218 @@ public static partial class RhsSkin
         return name == "" || name.Equals("default", StringComparison.OrdinalIgnoreCase) || name.Equals("legacy", StringComparison.OrdinalIgnoreCase)
             ? $"rhs {name}".Trim()
             : name;
+    }
+
+    /// <summary>
+    /// HUD parts the pack turns off, its text and combo colors, panel opacity and trail shrinking
+    /// </summary>
+    private static SkinStyle readStyle(Dictionary<string, JsonElement> settings)
+    {
+        var style = new SkinStyle();
+
+        void hideWhenOff(string key, params string[] parts)
+        {
+            if (flag(settings, key) == false)
+            {
+                style.Hidden.AddRange(parts);
+            }
+        }
+
+        hideWhenOff("HealthBarEnabled", "Health");
+        hideWhenOff("SongProgressBarEnabled", "ProgressBar");
+        hideWhenOff("SongInfoEnabled", "Title", "Time");
+        hideWhenOff("LeftPanelComboRingEnabled", "ComboRing");
+        hideWhenOff("LeftPanelAccuracyEnabled", "Accuracy");
+        hideWhenOff("RightPanelMissesEnabled", "Misses");
+        hideWhenOff("RightPanelNotesEnabled", "Hits", "Notes");
+
+        // Score and points are the same number here, so it only goes when the pack turns off both
+        if (flag(settings, "RightPanelScoreEnabled") == false && flag(settings, "RightPanelPointsEnabled") != true)
+        {
+            style.Hidden.Add("Score");
+        }
+
+        if (flag(settings, "GameSceneDisableGui") == true)
+        {
+            style.Hidden.AddRange(["PanelLeft", "PanelRight", "Health", "ProgressBar", "Time", "Title", "Combo"]);
+        }
+
+        style.Hidden = [.. style.Hidden.Distinct()];
+        style.TextColor = rgb(settings, "InterfaceTextColor")?.ToHtml(false);
+
+        if (rgb(settings, "PlayfieldComboTextColor") is Color combo)
+        {
+            combo.A = (float)Math.Clamp(number(settings, "PlayfieldComboTextOpacity") ?? 1, 0, 1);
+            style.ComboColor = combo.ToHtml(true);
+        }
+
+        if (number(settings, "PanelOpacity") is double panelOpacity)
+        {
+            style.PanelOpacity = Math.Clamp(panelOpacity, 0, 1);
+        }
+
+        style.TrailShrink = flag(settings, "CursorTrailShrinkOverTime") == true;
+
+        return style;
+    }
+
+    /// <summary>
+    /// The space that looks most like the pack's background effect: tunnel, grid, waves for the sine wave, or a
+    /// plain color when it has none on. Chevrons and rays have no counterpart and also give a plain color.
+    /// </summary>
+    private static string readGameSpace(Dictionary<string, JsonElement> settings)
+    {
+        if (flag(settings, "BackgroundTunnelEnabled") == true)
+        {
+            return "tunnel";
+        }
+
+        if (flag(settings, "BackgroundGridEnabled") == true)
+        {
+            return "grid";
+        }
+
+        if (flag(settings, "BackgroundSineEnabled") == true)
+        {
+            return "waves";
+        }
+
+        return settings.ContainsKey("BackgroundTunnelEnabled") ? "solid" : null;
+    }
+
+    /// <summary>
+    /// Colors the skin's images the way the pack colors them: cursor, trail, border, background, health and progress
+    /// bars, panel backgrounds and the miss effect
+    /// </summary>
+    private static void tintImages(string skin, Dictionary<string, JsonElement> settings)
+    {
+        string game = $"{skin}/game";
+        Color? cursor = rgb(settings, "CursorColor");
+
+        editImage($"{game}/cursor.png", cursor, null, 1);
+
+        // Without its own trail image the trail is the cursor, so it gets a copy to color on its own
+        Color? trail = flag(settings, "CursorTrailInheritFromCursor") == false ? rgb(settings, "CursorTrailColor") : cursor;
+        double trailOpacity = number(settings, "CursorTrailOpacity") ?? 1;
+
+        if (!File.Exists($"{game}/cursor_trail.png") && File.Exists($"{game}/cursor.png") && (trail != null || trailOpacity < 1))
+        {
+            File.Copy($"{game}/cursor.png", $"{game}/cursor_trail.png");
+            trail = trail == cursor ? null : trail;
+        }
+
+        editImage($"{game}/cursor_trail.png", trail, null, trailOpacity);
+        editImage($"{game}/grid.png", rgb(settings, "BorderColor"), null, number(settings, "BorderOpacity") ?? 1);
+        editImage($"{game}/health.png", null, rgb(settings, "HealthBarColor"), number(settings, "HealthBarAlpha") ?? 1);
+        editImage($"{game}/progress.png", null, rgb(settings, "SongProgressBarColor"), number(settings, "SongProgressBarAlpha") ?? 1);
+
+        Color? panel = rgb(settings, "PanelColor");
+        double panelBackground = number(settings, "PanelBackgroundOpacity") ?? 1;
+        editImage($"{game}/panel_left_background.png", panel, null, panelBackground);
+        editImage($"{game}/panel_right_background.png", panel, null, panelBackground);
+        editImage($"{game}/miss_feedback.png", null, null, number(settings, "MissEffectOpacity") ?? 1);
+
+        if (
+            settings.TryGetValue("BackgroundImages", out JsonElement backgrounds)
+            && backgrounds.ValueKind == JsonValueKind.Array
+            && backgrounds.GetArrayLength() > 0
+            && backgrounds[0].ValueKind == JsonValueKind.Object
+        )
+        {
+            Dictionary<string, JsonElement> first = backgrounds[0]
+                .EnumerateObject()
+                .ToDictionary(property => property.Name, property => property.Value);
+            editImage($"{skin}/{SkinManager.BACKGROUND_IMAGE}", rgb(first, "Tint"), null, number(first, "TintOpacity") ?? 1);
+        }
+    }
+
+    /// <summary>
+    /// Multiplies an image by a color, or gives every pixel one color, and scales its opacity. Does nothing when that
+    /// would not change it.
+    /// </summary>
+    private static void editImage(string path, Color? multiply, Color? recolor, double opacity)
+    {
+        if (multiply == Colors.White)
+        {
+            multiply = null;
+        }
+
+        float alpha = (float)Math.Clamp(double.IsFinite(opacity) ? opacity : 1, 0, 1);
+
+        if (!File.Exists(path) || (multiply == null && recolor == null && alpha >= 1))
+        {
+            return;
+        }
+
+        Image image = util.Misc.LoadImageFromBuffer(File.ReadAllBytes(path));
+
+        if (image == null)
+        {
+            return;
+        }
+
+        if (image.IsCompressed())
+        {
+            image.Decompress();
+        }
+
+        image.Convert(Image.Format.Rgba8);
+        byte[] pixels = image.GetData();
+
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            for (int channel = 0; channel < 3; channel++)
+            {
+                if (recolor is Color target)
+                {
+                    pixels[i + channel] = (byte)Math.Round(target[channel] * 255);
+                }
+                else if (multiply is Color factor)
+                {
+                    pixels[i + channel] = (byte)Math.Round(pixels[i + channel] * factor[channel]);
+                }
+            }
+
+            pixels[i + 3] = (byte)Math.Round(pixels[i + 3] * alpha);
+        }
+
+        Image.CreateFromData(image.GetWidth(), image.GetHeight(), false, Image.Format.Rgba8, pixels).SavePng(path);
+    }
+
+    private static double? number(Dictionary<string, JsonElement> settings, string key) =>
+        settings.TryGetValue(key, out JsonElement value) && value.ValueKind == JsonValueKind.Number ? value.GetDouble() : null;
+
+    private static bool? flag(Dictionary<string, JsonElement> settings, string key) =>
+        settings.TryGetValue(key, out JsonElement value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean() : null;
+
+    /// <summary>
+    /// A color from the pack's three settings <paramref name="prefix"/>Red, Green and Blue, each 0 to 255
+    /// </summary>
+    private static Color? rgb(Dictionary<string, JsonElement> settings, string prefix)
+    {
+        if (
+            number(settings, $"{prefix}Red") is not double red
+            || number(settings, $"{prefix}Green") is not double green
+            || number(settings, $"{prefix}Blue") is not double blue
+        )
+        {
+            return null;
+        }
+
+        static float channel(double value) => (float)Math.Clamp(value / 255, 0, 1);
+
+        return new Color(channel(red), channel(green), channel(blue));
+    }
+
+    /// <summary>
+    /// Sets <paramref name="key"/> in a skin's config.toml text, adding the line when it is missing
+    /// </summary>
+    private static string setConfigLine(string config, string key, string value)
+    {
+        string line = $"{key} = \"{value.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"";
+        var pattern = new Regex($"^{Regex.Escape(key)}\\s*=.*$", RegexOptions.Multiline);
+
+        return pattern.IsMatch(config) ? pattern.Replace(config, line, 1) : $"{config.TrimEnd()}\n{line}\n".TrimStart();
     }
 
     private static IEnumerable<ZipArchiveEntry> entriesIn(ZipArchive archive, string folder) =>
@@ -382,7 +648,4 @@ public static partial class RhsSkin
 
         return buffer.ToArray();
     }
-
-    [GeneratedRegex("^note_colors\\s*=.*$", RegexOptions.Multiline)]
-    private static partial Regex noteColorsLine();
 }
