@@ -9,8 +9,11 @@ public partial class AudioSpectrum : Panel
     public int Bus
     {
         get;
-        set =>
-            SpectrumAnalyzer = (AudioEffectSpectrumAnalyzerInstance)AudioServer.GetBusEffectInstance(Math.Clamp(value, 0, AudioServer.BusCount), 0);
+        set
+        {
+            field = Math.Clamp(value, 0, AudioServer.BusCount - 1);
+            SpectrumAnalyzer = (AudioEffectSpectrumAnalyzerInstance)AudioServer.GetBusEffectInstance(field, 0);
+        }
     } = 0;
 
     [Export]

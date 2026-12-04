@@ -34,11 +34,17 @@ public class FileParser
         Pointer = 0;
     }
 
-    private void checkBounds(int amount)
+    /// <summary>
+    /// Bytes left between <see cref="Pointer"/> and the end of the buffer
+    /// </summary>
+    public long Remaining => Math.Max(0, Length - Pointer);
+
+    private void checkBounds(long amount)
     {
-        if (Pointer + amount > Length)
+        // long math so a huge length from a corrupt header can't overflow past the check
+        if (amount < 0 || Pointer < 0 || (long)Pointer + amount > Length)
         {
-            throw new EndOfStreamException($"Attempted to read {amount} bytes beyond stream length of {Length}.");
+            throw new EndOfStreamException($"Attempted to read {amount} bytes at offset {Pointer} beyond stream length of {Length}.");
         }
     }
 
@@ -51,36 +57,42 @@ public class FileParser
 
     public void Skip(int length)
     {
+        checkBounds(length);
         Pointer += length;
     }
 
-    public void Seek(int pointer)
+    public void Seek(long pointer)
     {
-        Pointer = pointer;
+        if (pointer < 0 || pointer > Length)
+        {
+            throw new EndOfStreamException($"Attempted to seek to offset {pointer} outside stream length of {Length}.");
+        }
+
+        Pointer = (int)pointer;
     }
 
     public string GetString(int length)
     {
+        checkBounds(length);
         Pointer += length;
         return Encoding.UTF8.GetString(Buffer, Pointer - length, length);
     }
 
     public string GetLine()
     {
-        string line = string.Empty;
-
-        while (Pointer < Length)
+        if (Pointer < 0 || Pointer >= Length)
         {
-            Pointer++;
-            string character = Encoding.UTF8.GetString(Buffer, Pointer - 1, 1);
-
-            if (character == "\n")
-                break;
-
-            line += character;
+            return string.Empty;
         }
 
-        return line;
+        int start = Pointer;
+        int newline = Array.IndexOf(Buffer, (byte)'\n', start, (int)(Length - start));
+        int end = newline < 0 ? (int)Length : newline;
+
+        // Consume the newline itself; a \r before it stays in the line, as it did before
+        Pointer = newline < 0 ? end : end + 1;
+
+        return Encoding.UTF8.GetString(Buffer, start, end - start);
     }
 
     public bool GetBool()

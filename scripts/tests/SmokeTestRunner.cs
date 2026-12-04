@@ -2202,10 +2202,11 @@ public partial class SmokeTestRunner : Node
             check(Game.Attempt.LibraryMap == map, "attempt is not linked to the library map");
             check(Game.Attempt.Map.LocalOffset == 7, $"saved per-map offset not used in game ({Game.Attempt.Map.LocalOffset})");
             check(Game.Attempt.AudioOffset == settings.LocalOffset.Value + 7, "audio offset ignores per-map offset");
-            check(map.PlayCount == playCount + 1, $"play count went from {playCount} to {map.PlayCount}");
+            // autoplay runs are watched, not played, so they don't count towards the map's plays or the stats
+            check(map.PlayCount == playCount, $"autoplay changed the play count from {playCount} to {map.PlayCount}");
 
             Map stored = DatabaseService.Connection.Find<Map>(map.Id);
-            check(stored != null && stored.PlayCount == playCount + 1, $"play count not saved (database has {stored?.PlayCount})");
+            check(stored != null && stored.PlayCount == playCount, $"autoplay play count saved (database has {stored?.PlayCount})");
 
             int bus = AudioServer.GetBusIndex("Song");
             check(bus >= 0, "Song audio bus missing");

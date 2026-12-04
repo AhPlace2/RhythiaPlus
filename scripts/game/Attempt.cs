@@ -97,12 +97,14 @@ public partial class Attempt : RefCounted
         Map = map;
         Speed = speed;
         StartFrom = startFrom;
-        Length = Math.Max(1000 * (SoundManager.Song?.Stream?.GetLength() ?? 0), Map.Length + 1000);
+        // the song playing now isn't this map's yet; Runner.Play extends this to the map's audio length once it is loaded
+        Length = Map.Length + 1000;
         Players = players ?? [];
         Progress = Speed * -1000 - Settings.ApproachTime * 1000 + StartFrom;
         ComboMultiplierIncrement = Math.Max(2, (uint)Map.Notes.Length / 200);
         CameraMode = cameraMode;
         Modifiers = mods;
+        ModsMultiplier = Modifiers.Aggregate(1.0, (multiplier, mod) => multiplier * mod.ScoreMultiplier);
         HasHealthModifier = Modifiers.Any(mod => mod is IHealthModifier);
         Objects[typeof(Note)] = [.. map.Notes];
         HitsInfo = IsReplay ? Replays[0].Notes : new float[Map.Notes.Length];

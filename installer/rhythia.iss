@@ -26,9 +26,8 @@ DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 InfoAfterFile=ReadMe.rtf
-; Remove the following line to run in administrative install mode (install for all users).
+; Per-user install only: the game updates itself in place without elevation, which can't write to Program Files.
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
 OutputDir={#OutputDir}
 OutputBaseFilename=Rhythia Plus Installer
 SetupIconFile=..\textures\icon_plus.ico

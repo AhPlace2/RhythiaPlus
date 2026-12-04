@@ -16,6 +16,7 @@ public partial class MainMenu : BaseScene
 
     private Panel menuHolder;
     private Node topBarButtonsContainer;
+    private readonly Dictionary<Panel, Tween> menuTweens = [];
 
     public override void _Ready()
     {
@@ -243,20 +244,42 @@ public partial class MainMenu : BaseScene
 
         double tweenTime = instant ? 0 : 0.15;
 
+        // Capture the menus: on fast switching LastMenu/CurrentMenu change before the tweens finish
+        Panel fadingMenu = LastMenu;
+        Panel shownMenu = CurrentMenu;
+
         Tween outTween = CreateTween().SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
-        outTween.TweenProperty(LastMenu, "modulate", Color.Color8(255, 255, 255, 0), tweenTime);
+        replaceMenuTween(fadingMenu, outTween);
+        outTween.TweenProperty(fadingMenu, "modulate", Color.Color8(255, 255, 255, 0), tweenTime);
         outTween.TweenCallback(
             Callable.From(() =>
             {
-                LastMenu.Visible = false;
+                if (CurrentMenu != fadingMenu)
+                {
+                    fadingMenu.Visible = false;
+                }
             })
         );
 
-        CurrentMenu.Visible = true;
+        shownMenu.Visible = true;
 
         Tween inTween = CreateTween().SetTrans(Tween.TransitionType.Quad);
-        inTween.TweenProperty(CurrentMenu, "modulate", Color.Color8(255, 255, 255), tweenTime);
+        replaceMenuTween(shownMenu, inTween);
+        inTween.TweenProperty(shownMenu, "modulate", Color.Color8(255, 255, 255), tweenTime);
 
         SoundManager.RefreshMenuMusicPlayback();
+    }
+
+    /// <summary>
+    /// Kills a menu's running fade so a stale fade-out can't hide it after it was shown again
+    /// </summary>
+    private void replaceMenuTween(Panel menu, Tween tween)
+    {
+        if (menuTweens.TryGetValue(menu, out Tween old) && IsInstanceValid(old))
+        {
+            old.Kill();
+        }
+
+        menuTweens[menu] = tween;
     }
 }

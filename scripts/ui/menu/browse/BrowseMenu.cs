@@ -39,6 +39,11 @@ public partial class BrowseMenu : Panel
     // The next page loads when the list is scrolled to within this distance of its end
     private const float load_more_distance = 800;
 
+    private const int api_timeout_seconds = 60;
+    private const int connect_timeout_seconds = 30;
+    private const int stall_timeout_seconds = 30;
+    private const long max_download_bytes = 1L << 30;
+
     // Map files fetched for previews, kept so Download doesn't fetch them again
     private const int map_cache_size = 6;
     private const double preview_start = 0.4;
@@ -109,6 +114,7 @@ public partial class BrowseMenu : Panel
     private OnlineMap selected;
     private OnlineMap previewMap;
     private int previewVersion = 0;
+    private int previewFileCounter = 0;
     private int detailsVersion = 0;
 
     private double scrollPosition = 0;
@@ -179,7 +185,15 @@ public partial class BrowseMenu : Panel
         // Scenes are cached: the menu leaves the tree for every song and comes back, but _Ready runs only once
         SoundManager.PreviewStopped += onPreviewStopped;
         TreeEntered += () => SoundManager.PreviewStopped += onPreviewStopped;
-        TreeExiting += () => SoundManager.PreviewStopped -= onPreviewStopped;
+        TreeExiting += () =>
+        {
+            SoundManager.PreviewStopped -= onPreviewStopped;
+
+            // Cancel a preview still downloading or decoding; SoundManager stops a playing one outside the menu
+            previewVersion++;
+            previewMap = null;
+            updatePreviewUi();
+        };
 
         VisibilityChanged += () =>
         {
@@ -804,6 +818,26 @@ public partial class BrowseMenu : Panel
             : "";
     }
 
+    /// <summary>
+    /// Updates a map's row and every row listed for the same id: refreshing the list during a download
+    /// rebuilds the rows as new objects, which the download doesn't hold
+    /// </summary>
+    private void updateRowStates(OnlineMap map)
+    {
+        updateRowState(map);
+
+        foreach (OnlineMap other in listedMaps)
+        {
+            if (other == map || other.Id != map.Id)
+            {
+                continue;
+            }
+
+            other.LibraryMap = map.LibraryMap ?? other.LibraryMap;
+            updateRowState(other);
+        }
+    }
+
     private void selectMap(OnlineMap map)
     {
         if (map == selected)
@@ -930,7 +964,7 @@ public partial class BrowseMenu : Panel
             return;
         }
 
-        updateRowState(map);
+        updateRowStates(map);
         updateDownloadUi();
 
         string path = null;
@@ -944,7 +978,7 @@ public partial class BrowseMenu : Panel
             path = await writeTempMapFile(map.Id, extension, data);
 
             downloadStatus[map.Id] = "Importing...";
-            updateRowState(map);
+            updateRowStates(map);
             updateDownloadUi();
 
             await import_lock.WaitAsync();
@@ -988,7 +1022,7 @@ public partial class BrowseMenu : Panel
         {
             downloadStatus.Remove(map.Id);
             deleteFile(path);
-            updateRowState(map);
+            updateRowStates(map);
             updateDownloadUi();
         }
     }
@@ -1044,17 +1078,24 @@ public partial class BrowseMenu : Panel
 
             byte[] data = await getMapFile(map.Id, uri);
 
-            if (version != previewVersion)
+            // The menu leaves the tree when a game starts; the version is bumped then too
+            if (version != previewVersion || !IsInsideTree())
             {
                 return;
             }
 
-            path = await writeTempMapFile($"preview-{map.Id}", extension, data);
+            // Unique per call: restarting a preview must not let the older call's cleanup delete this file
+            path = await writeTempMapFile($"preview-{map.Id}-{++previewFileCounter}", extension, data);
+
+            if (version != previewVersion || !IsInsideTree())
+            {
+                return;
+            }
 
             string decodePath = path;
             byte[] audio = await Task.Run(() => MapParser.Decode(decodePath)?.AudioBuffer);
 
-            if (version != previewVersion)
+            if (version != previewVersion || !IsInsideTree())
             {
                 return;
             }
@@ -1432,9 +1473,9 @@ public partial class BrowseMenu : Panel
                 {
                     // Your profile is saved as it is; the pack's settings go into a copy named after the pack
                     SettingsManager.Save();
-                    SettingsManager.SetCurrentProfile(skinName);
+                    packProfile = freeProfileName(skinName);
+                    SettingsManager.SetCurrentProfile(packProfile);
                     RhsSkin.ApplySettings(contents, settings);
-                    packProfile = skinName;
                 }
 
                 // The pack's note image and colors only show while the note settings follow the skin
@@ -1486,7 +1527,13 @@ public partial class BrowseMenu : Panel
             }
 
             installedSkinAssets.Add(key);
-            button.Text = "Installed";
+
+            // The row is freed if the list was refreshed while downloading
+            if (IsInstanceValid(button))
+            {
+                button.Text = "Installed";
+            }
+
             // Installed assets are applied right away; the toast points at the setting that switches them
             string setting = type == "colorset" ? "Colors" : "Skin";
             _ = ToastNotification.Notify(
@@ -1524,10 +1571,31 @@ public partial class BrowseMenu : Panel
         catch (Exception exception)
         {
             Logger.Log($"Skin asset install failed: {exception.Message}", true);
-            button.Disabled = false;
-            button.Text = "Retry";
+
+            if (IsInstanceValid(button))
+            {
+                button.Disabled = false;
+                button.Text = "Retry";
+            }
+
             _ = ToastNotification.Notify(string.Format(util.I18n.LocaleCulture, util.I18n.Tr("Could not install {0}"), name), 2, true, false);
         }
+    }
+
+    /// <summary>
+    /// <paramref name="name"/>, or name-2, name-3... when a settings profile with that name already exists
+    /// </summary>
+    private static string freeProfileName(string name)
+    {
+        string profiles = $"{Constants.USER_FOLDER}/profiles";
+        string candidate = name;
+
+        for (int i = 2; File.Exists($"{profiles}/{candidate}.json"); i++)
+        {
+            candidate = $"{name}-{i}";
+        }
+
+        return candidate;
     }
 
     /// <summary>
@@ -1595,7 +1663,11 @@ public partial class BrowseMenu : Panel
     private static HttpClient createHttpClient()
     {
         // Redirects are followed manually so every hop is checked against the host allowlist
-        var client = new HttpClient(new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(60) };
+        // No total timeout: large maps take long on slow connections. Requests time out per request instead (see getBytes)
+        var client = new HttpClient(new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false })
+        {
+            Timeout = System.Threading.Timeout.InfiniteTimeSpan,
+        };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("RhythiaPlus/1.0");
 
         return client;
@@ -1603,14 +1675,15 @@ public partial class BrowseMenu : Panel
 
     private static async Task<JsonDocument> post(string endpoint, Dictionary<string, object> body)
     {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(api_timeout_seconds));
         using var content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
-        using HttpResponseMessage response = await http.PostAsync(api_url + endpoint, content);
+        using HttpResponseMessage response = await http.PostAsync(api_url + endpoint, content, timeout.Token);
 
         response.EnsureSuccessStatusCode();
 
-        await using Stream stream = await response.Content.ReadAsStreamAsync();
+        await using Stream stream = await response.Content.ReadAsStreamAsync(timeout.Token);
 
-        return await JsonDocument.ParseAsync(stream);
+        return await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token);
     }
 
     private static Uri checkedUri(string url) => checkedUri(new Uri(url));
@@ -1634,7 +1707,9 @@ public partial class BrowseMenu : Panel
     {
         for (int redirects = 0; redirects <= 5; redirects++)
         {
-            using HttpResponseMessage response = await http.GetAsync(checkedUri(uri));
+            // Times out waiting for the response headers, then whenever the body stalls; a slow but steady download keeps going
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(connect_timeout_seconds));
+            using HttpResponseMessage response = await http.GetAsync(checkedUri(uri), HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             int status = (int)response.StatusCode;
 
             if (status is >= 300 and < 400 && response.Headers.Location != null)
@@ -1645,7 +1720,37 @@ public partial class BrowseMenu : Panel
 
             response.EnsureSuccessStatusCode();
 
-            return await response.Content.ReadAsByteArrayAsync();
+            long? length = response.Content.Headers.ContentLength;
+
+            if (length > max_download_bytes)
+            {
+                throw new InvalidOperationException("Download is too large");
+            }
+
+            await using Stream stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+            using var data = new MemoryStream((int)(length ?? 0));
+            byte[] chunk = new byte[81920];
+
+            while (true)
+            {
+                timeout.CancelAfter(TimeSpan.FromSeconds(stall_timeout_seconds));
+
+                int read = await stream.ReadAsync(chunk, timeout.Token);
+
+                if (read == 0)
+                {
+                    break;
+                }
+
+                if (data.Length + read > max_download_bytes)
+                {
+                    throw new InvalidOperationException("Download is too large");
+                }
+
+                data.Write(chunk, 0, read);
+            }
+
+            return data.ToArray();
         }
 
         throw new InvalidOperationException("Too many redirects");

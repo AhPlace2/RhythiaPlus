@@ -40,6 +40,12 @@ public partial class ToastNotification : Node
             return;
         }
 
+        // "Hide Notifications" hides routine (severity 0) toasts; warnings, errors and clickable toasts still show
+        if (severity <= 0 && onClick == null && SettingsManager.Instance?.Settings?.HideNotifications.Value == true)
+        {
+            return;
+        }
+
         PanelContainer notification = template.Instantiate<PanelContainer>();
         SceneManager.Scene.AddChild(notification);
         Color color = new();

@@ -52,6 +52,12 @@ public partial class Lobby : Node
         {
             var map = MapManager.Selected.Value;
 
+            // GetMapById can return null; throwing here would also skip the handlers after this one
+            if (map == null)
+            {
+                return;
+            }
+
             if (Map == null || Map.Name != map.Name)
             {
                 SetMap(map);

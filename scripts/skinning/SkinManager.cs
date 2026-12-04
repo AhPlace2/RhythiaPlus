@@ -222,30 +222,21 @@ public partial class SkinManager : Node
         string colorsetPath =
             $"{Constants.USER_FOLDER}/colorsets/{(settings.NoteColors == "skin" ? skin.Config.NoteColors : settings.NoteColors)}.txt";
 
-        if (File.Exists(colorsetPath))
-        {
-            string[] split = File.ReadAllText(colorsetPath).StripEdges().ReplaceLineEndings(",").Split(",");
-            Color[] colors = new Color[split.Length];
-
-            for (int i = 0; i < split.Length; i++)
-            {
-                colors[i] = util.Misc.ParseColor(split[i], Colors.White);
-            }
-
-            skin.NoteColors = colors;
-        }
+        // A missing or empty colorset gets the default colors rather than keeping the previous skin's
+        List<Color> colors = File.Exists(colorsetPath) ? RhsSkin.ParseColors(File.ReadAllText(colorsetPath)) : [];
+        skin.NoteColors = colors.Count > 0 ? [.. colors] : [.. SkinProfile.DEFAULT_NOTE_COLORS];
 
         // Spaces
 
         // Unused ones from the previous load; a space in use is freed by SceneManager once it is removed
         util.Misc.FreeDetached([skin.GameSpace, skin.MenuSpace]);
 
-        skin.GameSpace = loadSpace($"res://prefabs/spaces/{(settings.GameSpace == "skin" ? skin.Config.GameSpace : settings.GameSpace)}.tscn");
-        skin.MenuSpace = loadSpace($"res://prefabs/spaces/{(settings.MenuSpace == "skin" ? skin.Config.MenuSpace : settings.MenuSpace)}.tscn");
+        skin.GameSpace = loadSpace(settings.GameSpace == "skin" ? skin.Config.GameSpace : settings.GameSpace);
+        skin.MenuSpace = loadSpace(settings.MenuSpace == "skin" ? skin.Config.MenuSpace : settings.MenuSpace);
 
         /////
 
-        if (!SettingsManager.HideNotifications)
+        if (!SettingsManager.HideNotifications && !settings.HideNotifications.Value)
         {
             ToastNotification.Notify(I18n.Tr("Loaded skin [{0}]", settings.Skin.Value), autoTraslate: false);
         }
@@ -319,8 +310,14 @@ public partial class SkinManager : Node
             fullPath = fallbackPath;
         }
 
+        if (RhsSkin.ImageTooLarge(File.ReadAllBytes(fullPath)))
+        {
+            Logger.Log($"Skipped skin image {skinPath}: larger than {RhsSkin.MAX_IMAGE_SIDE} pixels");
+            return null;
+        }
+
         var image = Image.LoadFromFile(fullPath);
-        if (image == null)
+        if (image == null || RhsSkin.ImageTooLarge(image))
             return null;
 
         image.Convert(Image.Format.Rgba8);
@@ -357,9 +354,14 @@ public partial class SkinManager : Node
     private static Shader loadShader(string skinPath)
     {
         var settings = SettingsManager.Instance.Settings;
-        string shader = File.ReadAllText($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{skinPath}");
+        string fullPath = $"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{skinPath}";
 
-        return new() { Code = shader };
+        if (!File.Exists(fullPath))
+        {
+            fullPath = $"{Constants.USER_FOLDER}/skins/default/{skinPath}";
+        }
+
+        return File.Exists(fullPath) ? new() { Code = File.ReadAllText(fullPath) } : new();
     }
 
     private static ArrayMesh loadMesh(string path)
@@ -424,12 +426,31 @@ public partial class SkinManager : Node
         var settings = SettingsManager.Instance.Settings;
         name = settings.GameSpace == "skin" ? skin.Config.GameSpace : settings.GameSpace;
 
-        return loadSpace($"res://prefabs/spaces/{name}.tscn");
+        return loadSpace(name);
     }
 
-    private static BaseSpace loadSpace(string path)
+    private const string default_space = "res://prefabs/spaces/void.tscn";
+
+    /// <summary>
+    /// A new copy of the space named <paramref name="name"/>, which comes from a skin's config or a profile, so only a
+    /// plain name of one of the game's spaces is used; anything else gets the default space
+    /// </summary>
+    private static BaseSpace loadSpace(string name)
     {
-        return GD.Load<PackedScene>(resourceExists(path) ? path : "res://prefabs/spaces/void.tscn").Instantiate<Node3D>() as BaseSpace;
+        string path = $"res://prefabs/spaces/{name}.tscn";
+        bool valid = !string.IsNullOrEmpty(name) && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_' || c == '-') && resourceExists(path);
+
+        if (valid && GD.Load<PackedScene>(path)?.Instantiate() is Node node)
+        {
+            if (node is BaseSpace space)
+            {
+                return space;
+            }
+
+            node.Free();
+        }
+
+        return GD.Load<PackedScene>(default_space).Instantiate<BaseSpace>();
     }
 
     private static bool resourceExists(string path)

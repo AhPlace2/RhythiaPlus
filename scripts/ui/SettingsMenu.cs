@@ -68,6 +68,15 @@ public partial class SettingsMenu : ColorRect
 
         profileEdit.TextSubmitted += (profile) =>
         {
+            profile = profile.Trim();
+
+            // The name becomes a file name, and a profile that cannot be saved would fail every later save
+            if (!isValidProfileName(profile))
+            {
+                ToastNotification.Notify("Invalid profile name", 2);
+                return;
+            }
+
             profileEdit.Visible = false;
 
             SettingsManager.Save();
@@ -602,6 +611,25 @@ public partial class SettingsMenu : ColorRect
         SkinManager.Load();
     }
 
+    private static readonly string[] reserved_file_names =
+    [
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+
+    /// <summary>
+    /// Whether <paramref name="name"/> can be the file name of a profile on every platform
+    /// </summary>
+    private static bool isValidProfileName(string name) =>
+        !string.IsNullOrWhiteSpace(name)
+        && name.IndexOfAny(Path.GetInvalidFileNameChars()) == -1
+        && name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) == -1
+        && !name.Contains("..", StringComparison.Ordinal)
+        && !name.EndsWith('.')
+        && !name.EndsWith(' ')
+        && !reserved_file_names.Contains(name.Split('.')[0].ToUpperInvariant());
+
     private static void setupToggle(ISettingsItem setting, CheckButton button)
     {
         button.Toggled += value =>
@@ -626,14 +654,24 @@ public partial class SettingsMenu : ColorRect
     {
         void applyLineEdit()
         {
-            if (!double.TryParse(lineEdit.Text, NumberStyles.Any, CultureInfo.InvariantCulture, out double value))
+            // Either '.' or ',' is the decimal separator; there are no thousands separators, so "0,5" is a half
+            string text = lineEdit.Text.Trim().Replace(',', '.');
+
+            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) || !double.IsFinite(value))
             {
                 value = double.Parse(lineEdit.PlaceholderText, CultureInfo.InvariantCulture);
             }
 
+            value = Math.Clamp(value, setting.Slider.MinValue, setting.Slider.MaxValue);
+
             if ((double)setting.GetVariant() != value)
             {
                 setting.SetVariant(value);
+            }
+            else
+            {
+                // Show the value in use in place of what was typed
+                updateSlider(slider, lineEdit, value);
             }
         }
 
@@ -852,13 +890,14 @@ public partial class SettingsMenu : ColorRect
             {
                 if (value == (string)setting.List.SelectedValue)
                 {
-                    break;
+                    return index;
                 }
 
                 index++;
             }
 
-            return index;
+            // A value missing from the list (e.g. from an older profile) shows no selection rather than an index past the end
+            return -1;
         }
 
         setting.Updated += (_) =>
@@ -920,6 +959,16 @@ public partial class SettingsMenu : ColorRect
         picker.ColorChanged += (col) =>
         {
             setting.SetVariant(col.ToHtml());
+        };
+
+        // A reset or profile switch changes the color without the picker. Skipped while the picker itself is the source,
+        // since setting its color mid-drag would snap it to the stored 8-bit value and lose its hue at zero saturation.
+        setting.Updated += value =>
+        {
+            if (picker.Color.ToHtml() != ((Color)value).ToHtml())
+            {
+                picker.Color = (Color)value;
+            }
         };
     }
 

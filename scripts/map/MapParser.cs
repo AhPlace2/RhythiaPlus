@@ -53,10 +53,23 @@ public partial class MapParser : Node
                 {
                     try
                     {
-                        var map = Decode(file);
+                        Map map;
+
+                        try
+                        {
+                            map = Decode(file);
+                        }
+                        catch when (migrateLegacyMaps)
+                        {
+                            map = null;
+                        }
 
                         if (map == null)
                         {
+                            // A legacy file that can't be parsed would be retried (and toasted) on every launch, so set it aside
+                            if (migrateLegacyMaps)
+                                moveAside(file, "broken");
+
                             System.Threading.Interlocked.Increment(ref corrupted);
                             return;
                         }
@@ -131,11 +144,33 @@ public partial class MapParser : Node
         {
             File.Delete(sourcePath);
         }
-        catch (IOException exception)
+        catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
         {
+            // Left in place, the file would be migrated again on every launch as name-2, name-3...
             Logger.Error(exception);
+            moveAside(sourcePath, "migrated");
         }
-        catch (UnauthorizedAccessException exception)
+    }
+
+    /// <summary>
+    /// Renames a legacy map file so it no longer has a map extension and is skipped by later migrations; never deletes it
+    /// </summary>
+    private static void moveAside(string sourcePath, string suffix)
+    {
+        try
+        {
+            if (!File.Exists(sourcePath))
+                return;
+
+            string target = $"{sourcePath}.{suffix}";
+
+            for (int i = 2; File.Exists(target) || Directory.Exists(target); i++)
+                target = $"{sourcePath}.{i}.{suffix}";
+
+            File.Move(sourcePath, target);
+            Logger.Log($"Moved legacy map file {sourcePath} to {target}");
+        }
+        catch (Exception exception)
         {
             Logger.Error(exception);
         }
@@ -526,7 +561,7 @@ public partial class MapParser : Node
             byte[] coverBuffer = null;
             if (hasCover)
             {
-                int coverByteLength = (int)file.GetUInt64();
+                int coverByteLength = checked((int)file.GetUInt64());
                 coverBuffer = file.Get(coverByteLength);
             }
 
@@ -534,9 +569,12 @@ public partial class MapParser : Node
             byte[] audioBuffer = null;
             if (hasAudio)
             {
-                int audioByteLength = (int)file.GetUInt64();
+                int audioByteLength = checked((int)file.GetUInt64());
                 audioBuffer = file.Get(audioByteLength);
             }
+
+            // Each note takes at least 7 bytes (time, quantum flag, two byte positions)
+            checkNoteCount(noteCount, 7, file);
 
             var notes = new Note[noteCount];
 
@@ -670,7 +708,7 @@ public partial class MapParser : Node
             byte[] coverBuffer = null;
             string difficultyName = null;
 
-            file.Seek((int)customDataOffset);
+            file.Seek(checked((long)customDataOffset));
             file.Skip(2); // skip number of fields, only care about diff name
 
             if (file.GetString(file.GetUInt16()) == "difficulty_name")
@@ -692,17 +730,20 @@ public partial class MapParser : Node
 
             if (hasAudio)
             {
-                file.Seek((int)audioByteOffset);
-                audioBuffer = file.Get((int)audioByteLength);
+                file.Seek(checked((long)audioByteOffset));
+                audioBuffer = file.Get(checked((int)audioByteLength));
             }
 
             if (hasCover)
             {
-                file.Seek((int)coverByteOffset);
-                coverBuffer = file.Get((int)coverByteLength);
+                file.Seek(checked((long)coverByteOffset));
+                coverBuffer = file.Get(checked((int)coverByteLength));
             }
 
-            file.Seek((int)markerByteOffset);
+            file.Seek(checked((long)markerByteOffset));
+
+            // Each marker takes at least 8 bytes (time, type, quantum flag, two byte positions)
+            checkNoteCount(noteCount, 8, file);
 
             var notes = new Note[noteCount];
 
@@ -899,6 +940,9 @@ public partial class MapParser : Node
         _ = objects.GetUInt32();
         uint noteCount = objects.GetUInt32();
 
+        // Each note takes at least 7 bytes (time, quantum flag, two byte positions)
+        checkNoteCount(noteCount, 7, objects);
+
         var notes = new Note[noteCount];
 
         for (int i = 0; i < noteCount; i++)
@@ -925,13 +969,24 @@ public partial class MapParser : Node
         return notes;
     }
 
+    /// <summary>
+    /// Rejects a note count from a file header that can't fit in the bytes left, before an array is allocated for it
+    /// </summary>
+    private static void checkNoteCount(uint noteCount, int minBytesPerNote, FileParser file)
+    {
+        if ((long)noteCount * minBytesPerNote > file.Remaining)
+        {
+            throw new InvalidDataException($"Note count {noteCount} does not fit in the remaining {file.Remaining} bytes");
+        }
+    }
+
     public static Map RHM(string path)
     {
         Map map;
 
         try
         {
-            var file = ZipFile.OpenRead(path);
+            using var file = ZipFile.OpenRead(path);
 
             byte[] mapBuffer = getZipEntryBuffer(file, "map");
             var mapData = (Dictionary)Json.ParseString(Encoding.UTF8.GetString(mapBuffer));
@@ -970,8 +1025,6 @@ public partial class MapParser : Node
             byte[] audioBuffer = getZipEntryBuffer(file, audioPath);
             byte[] coverBuffer = getZipEntryBuffer(file, imagePath);
 
-            file.Dispose();
-
             map = new(
                 path,
                 notes,
@@ -1000,15 +1053,12 @@ public partial class MapParser : Node
     private static byte[] getZipEntryBuffer(ZipArchive file, string entryName)
     {
         ZipArchiveEntry entry = file.GetEntry(entryName) ?? throw new($"ZipArchiveEntry {entryName} is missing!");
-        Stream stream = entry.Open();
-        MemoryStream memoryStream = new();
+        using Stream stream = entry.Open();
+        using MemoryStream memoryStream = new();
 
         stream.CopyTo(memoryStream);
-        stream.Dispose();
 
-        byte[] buffer = memoryStream.GetBuffer();
-        memoryStream.Dispose();
-
-        return buffer;
+        // GetBuffer would return the whole internal buffer, zero padding included
+        return memoryStream.ToArray();
     }
 }

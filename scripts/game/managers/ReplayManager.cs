@@ -56,7 +56,7 @@ public partial class ReplayManager : Node
         file = Godot.FileAccess.Open(ReplayPath, Godot.FileAccess.ModeFlags.Write);
 
         file.StoreString("phxr"); // sig
-        file.Store8(1); // replay file version
+        file.Store8(2); // replay file version (2: hit timings scaled by 254f / 55f instead of the integer 4)
 
         file.StoreDouble(attempt.Speed);
         file.StoreDouble(attempt.StartFrom);
@@ -131,7 +131,7 @@ public partial class ReplayManager : Node
 
         for (int i = 0; i < hitsInfo.Length; i++)
         {
-            file.Store8((byte)(hitsInfo[i] == -1 ? 255 : Math.Min(254, hitsInfo[i] * (254 / 55))));
+            file.Store8((byte)(hitsInfo[i] == -1 ? 255 : Math.Min(254, hitsInfo[i] * (254f / 55f))));
         }
 
         file.Store64((ulong)attempt.ReplaySkips.Count);
@@ -306,13 +306,10 @@ public partial class ReplayManager : Node
         Runner.Seek(seekedTime);
         Runner.EmitSignal(Runner.SignalName.AttemptStatsUpdated, att);
 
-        for (int i = 0; i < att.Replays[0].Frames.Length; i++)
+        // rewind every replay's cursor; updateCursors walks each one forward to the new position
+        for (int i = 0; i < att.Replays.Length; i++)
         {
-            if (att.Progress < att.Replays[0].Frames[i].Progress)
-            {
-                att.Replays[0].FrameIndex = Math.Max(0, i - 1);
-                break;
-            }
+            att.Replays[i].FrameIndex = 0;
         }
 
         updateCursors();
@@ -322,7 +319,8 @@ public partial class ReplayManager : Node
     {
         for (int i = 0; i < Runner.Attempt.Replays.Length; i++)
         {
-            var replay = Runner.Attempt.Replays[i];
+            // Replay is a struct: take a reference so the advanced FrameIndex is kept
+            ref var replay = ref Runner.Attempt.Replays[i];
 
             if (replay.FrameIndex == replay.Frames.Length - 1)
                 continue;

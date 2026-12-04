@@ -23,10 +23,15 @@ public partial class MapManager : Node
     public override void _Ready()
     {
         MapCache.Initialize();
-        Task.Run(() =>
+        Task.Run(async () =>
         {
             try
             {
+                // Rhythia (readied after this autoload) migrates legacy map files into the same SQLite cache.
+                // Running the full sync alongside it could delete rows for folders it creates or duplicate inserts,
+                // so wait for it; that also guarantees TempMode is parsed before Load checks it
+                await Rhythia.LegacyMapsMigrated.Task;
+
                 MapCache.Load(true);
             }
             catch (Exception exception)

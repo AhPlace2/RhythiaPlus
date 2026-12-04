@@ -141,7 +141,7 @@ public static class MapCache
                 bool objectsCheck = map.LastModifiedNotes == notesResult;
 
                 // Last modified comes before checksum since it is faster -fog
-                if (metadataCheck || objectsCheck)
+                if (metadataCheck && objectsCheck)
                 {
                     FilesSynced.Value++;
                     continue;
@@ -150,6 +150,12 @@ public static class MapCache
                 string checksum = GetMd5Checksum(mapPath);
                 if (map.MetadataObjectHash == checksum)
                 {
+                    // Content is unchanged but the timestamps moved (timezone/DST change, copied folder),
+                    // store them so the next startup takes the fast path again
+                    map.LastModifiedMetadata = metadataResult;
+                    map.LastModifiedNotes = notesResult;
+                    UpdateMap(map);
+
                     FilesSynced.Value++;
                     continue;
                 }
@@ -171,8 +177,8 @@ public static class MapCache
                     continue;
                 }
 
-                newMap.LastModifiedMetadata = metadataModifiedDate.ToString("O", CultureInfo.InvariantCulture);
-                newMap.LastModifiedNotes = objectModifiedDate.ToString("O", CultureInfo.InvariantCulture);
+                newMap.LastModifiedMetadata = metadataResult;
+                newMap.LastModifiedNotes = notesResult;
 
                 newMap.Id = map.Id;
                 newMap.MetadataObjectHash = checksum;

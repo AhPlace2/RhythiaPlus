@@ -41,7 +41,22 @@ public partial class MapInfo : AspectRatioContainer
                     if (Map == null || Map.Name == map.Name)
                     {
                         Map = null;
-                        InfoContainer?.Transition(false);
+
+                        // Take the faded panel out of the tree so its Start/Delete buttons can't act on the deleted map
+                        var oldContainer = InfoContainer;
+                        InfoContainer = null;
+
+                        oldContainer
+                            ?.Transition(false)
+                            .TweenCallback(
+                                Callable.From(() =>
+                                {
+                                    holder.RemoveChild(oldContainer);
+                                    // Setup skips a container already named after the map; don't let a re-import reuse stale state
+                                    oldContainer.Name = "Deleted";
+                                    infoContainerCache.Push(oldContainer);
+                                })
+                            );
                     }
                 })
                 .CallDeferred();

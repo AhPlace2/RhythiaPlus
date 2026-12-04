@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using Godot;
 
@@ -214,13 +215,26 @@ public sealed class SkinStyle
 
         try
         {
-            return JsonSerializer.Deserialize<SkinStyle>(File.ReadAllText(path)) ?? new();
+            return (JsonSerializer.Deserialize<SkinStyle>(File.ReadAllText(path)) ?? new()).withoutNulls();
         }
         catch (Exception exception) when (exception is JsonException or IOException)
         {
             Logger.Error(exception);
             return new();
         }
+    }
+
+    /// <summary>
+    /// A hand-written file can have null for a list or for items in it, which the rest of the game does not expect
+    /// </summary>
+    private SkinStyle withoutNulls()
+    {
+        Hidden = Hidden?.Where(part => part != null).ToList() ?? [];
+        TrailGradient = TrailGradient?.Where(color => color != null).ToList() ?? [];
+        Backgrounds = Backgrounds?.Where(layer => layer != null).ToList() ?? [];
+        Layout = Layout?.Where(element => element != null).ToList() ?? [];
+
+        return this;
     }
 
     public void Save(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, json_options));

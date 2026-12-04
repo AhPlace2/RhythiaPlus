@@ -265,7 +265,12 @@ public partial class Game : BaseScene
         {
             ReplayManager.CurrentMode = ReplayManager.Mode.PLAYBACK;
         }
-        else if (Runner.Attempt.Settings.RecordReplays && !Runner.Attempt.Modifiers.Exists(mod => mod is AutoplayModifier))
+        // Runner records no frames for ephemeral maps, so no replay file is started for them
+        else if (
+            Runner.Attempt.Settings.RecordReplays
+            && !Runner.Attempt.Map.Ephemeral
+            && !Runner.Attempt.Modifiers.Exists(mod => mod is AutoplayModifier)
+        )
         {
             ReplayManager.NewReplay(Runner.Attempt);
             ReplayManager.CurrentMode = ReplayManager.Mode.RECORD;
@@ -280,7 +285,8 @@ public partial class Game : BaseScene
         Runner.Play();
         StartQueued = false;
 
-        if (!Attempt.IsReplay)
+        // replays and autoplay runs don't count towards the player's stats
+        if (!Attempt.IsReplay && !Attempt.Modifiers.Exists(mod => mod is AutoplayModifier))
         {
             Stats.Instance.Attempts++;
 

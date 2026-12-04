@@ -26,6 +26,12 @@ public partial class RandomPickButton : Button
     public void Pick()
     {
         var mapList = MapList.Instance;
+
+        if (mapList == null || mapList.Maps.Count == 0)
+        {
+            return;
+        }
+
         int index = random.Next(mapList.Maps.Count);
 
         mapList.Select(mapList.Maps[index], false);

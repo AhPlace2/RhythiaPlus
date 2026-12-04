@@ -42,6 +42,10 @@ public partial class FilterMenuButton : Button
         TreeEntered += () => MapFilters.Changed += updateIndicator;
         TreeExiting += () => MapFilters.Changed -= updateIndicator;
 
+        // Moving or deleting the last map of the filtered collection would otherwise leave an empty list
+        MapManager.MapUpdated += _ => MapFilters.ResetMissingCollection();
+        MapManager.MapDeleted += _ => MapFilters.ResetMissingCollection();
+
         updateIndicator();
     }
 
@@ -303,6 +307,8 @@ public partial class FilterMenuButton : Button
     /// </summary>
     private void refresh()
     {
+        MapFilters.ResetMissingCollection();
+
         updating = true;
 
         foreach ((int index, Button button) in difficultyButtons)

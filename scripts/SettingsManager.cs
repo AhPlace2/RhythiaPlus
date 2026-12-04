@@ -64,7 +64,10 @@ public partial class SettingsManager : Node
         {
             SettingsProfileConverter.Deserialize($"{Constants.USER_FOLDER}/profiles/{profile}.json", Instance.Settings);
 
-            ToastNotification.Notify(I18n.Tr("Loaded profile [{0}]", profile), autoTraslate: false);
+            if (!Instance.Settings.HideNotifications.Value)
+            {
+                ToastNotification.Notify(I18n.Tr("Loaded profile [{0}]", profile), autoTraslate: false);
+            }
         }
         catch (Exception exception)
         {
@@ -218,6 +221,22 @@ public partial class SettingsManager : Node
             return;
         }
 
+        // Copying a folder into itself or into its own parent would recurse into the copy or overwrite the source
+        bool inside = isSameOrInside(path, Constants.USER_FOLDER);
+        bool contains = isSameOrInside(Constants.USER_FOLDER, path);
+
+        if (inside && contains)
+        {
+            // Already the user folder: nothing to change or copy
+            return;
+        }
+
+        if (inside || contains)
+        {
+            ToastNotification.Notify("The new user folder cannot be inside the current one, or contain it", 2);
+            return;
+        }
+
         File.WriteAllText(Constants.USER_FOLDER_POINTER, $"CurrentDir:{path}\nPreviousDir:{Constants.USER_FOLDER}");
 
         var popup = new OptionPopup("Restart required.", "Would you like to restart the game?");
@@ -237,31 +256,55 @@ public partial class SettingsManager : Node
         popup.Show();
     }
 
+    /// <summary>
+    /// Whether folder <paramref name="path"/> is <paramref name="folder"/> or somewhere inside it
+    /// </summary>
+    private static bool isSameOrInside(string path, string folder)
+    {
+        static string withSeparator(string dir)
+        {
+            dir = Path.GetFullPath(dir);
+            return Path.EndsInDirectorySeparator(dir) ? dir : dir + Path.DirectorySeparatorChar;
+        }
+
+        string full = withSeparator(path);
+        string parent = withSeparator(folder);
+        StringComparison comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
+        return full.StartsWith(parent, comparison);
+    }
+
     // the HideNotifications bool exists to prevent a lot of toasts that inform the user of changing the skin to "default",
-    // this bool is only used inside of SkinManager - line 164.
+    // this bool is only used inside of SkinManager.Load.
     public static void ResetToDefaults()
     {
         string[] excludeFromReset = ["SetUserFolderPath", "SetUserFolderDialog"];
 
         HideNotifications = true;
 
-        SettingsProfile defaults = new SettingsProfile();
-
-        foreach (var property in typeof(SettingsProfile).GetProperties())
+        try
         {
-            if (!typeof(ISettingsItem).IsAssignableFrom(property.PropertyType))
-                continue;
-            if (excludeFromReset.Contains(property.Name))
-                continue;
+            SettingsProfile defaults = new SettingsProfile();
 
-            ISettingsItem current = (ISettingsItem)property.GetValue(Instance.Settings);
-            ISettingsItem defs = (ISettingsItem)property.GetValue(defaults);
+            foreach (var property in typeof(SettingsProfile).GetProperties())
+            {
+                if (!typeof(ISettingsItem).IsAssignableFrom(property.PropertyType))
+                    continue;
+                if (excludeFromReset.Contains(property.Name))
+                    continue;
 
-            current.SetVariant(defs.GetVariant());
+                ISettingsItem current = (ISettingsItem)property.GetValue(Instance.Settings);
+                ISettingsItem defs = (ISettingsItem)property.GetValue(defaults);
+
+                current.SetVariant(defs.GetVariant());
+            }
+
+            Save();
         }
-
-        Save();
-        HideNotifications = false;
+        finally
+        {
+            HideNotifications = false;
+        }
 
         ToastNotification.Notify("Settings reset to default successfully!");
     }
@@ -274,7 +317,11 @@ public partial class SettingsManager : Node
         switch (OS.GetName())
         {
             case "Windows":
-                OS.CreateProcess("powershell.exe", ["-Command", $"Wait-Process -Id {pid}; Start-Process '{executablePath}'"]);
+                // A ' inside a PowerShell single-quoted string is written ''
+                OS.CreateProcess(
+                    "powershell.exe",
+                    ["-Command", $"Wait-Process -Id {pid}; Start-Process -FilePath '{executablePath.Replace("'", "''")}'"]
+                );
                 break;
             case "macOS":
                 OS.CreateProcess("/bin/sh", ["-c", $"{Platform.WaitForExitScript}; open {Platform.ShellQuote(Platform.MacAppBundlePath)}"]);

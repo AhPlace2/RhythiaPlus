@@ -135,7 +135,7 @@ public partial class MapList : Panel, ISkinnable
             {
                 MapCache.Load(false);
                 UpdateMaps();
-                Select(maps[0]);
+                Select(maps[0], false);
             }
         };
         MapManager.MapsInitialized += _ => UpdateMaps();
@@ -176,7 +176,7 @@ public partial class MapList : Panel, ISkinnable
 
     public override void _Process(double delta)
     {
-        buttonsPerContainer = Layout == ListLayout.List ? 1 : (int)(Size.X / (buttonMinSize + Spacing));
+        buttonsPerContainer = Layout == ListLayout.List ? 1 : Math.Max(1, (int)(Size.X / (buttonMinSize + Spacing)));
 
         float scrollElasticOffset = 0;
 
@@ -380,7 +380,13 @@ public partial class MapList : Panel, ISkinnable
                 case Key.Space:
                     Control focused = GetViewport().GuiGetFocusOwner();
 
-                    if (Lobby.Map != null && IsVisibleInTree() && focused is not LineEdit)
+                    // The lobby can still point at a map that was just deleted
+                    if (
+                        Lobby.Map != null
+                        && IsVisibleInTree()
+                        && focused is not LineEdit
+                        && MapManager.Maps.Any(map => map.Name == Lobby.Map.Name)
+                    )
                     {
                         Game.Play(Lobby.Map, Lobby.Speed, Lobby.StartFrom, Lobby.CameraMode, Lobby.Modifiers);
                     }
@@ -436,6 +442,13 @@ public partial class MapList : Panel, ISkinnable
             {
                 oldButton.Deselect();
                 oldButton.UpdateOutline(0f);
+            }
+
+            // Highlight the new button too when selected from outside the list (random pick, jukebox, Browse...)
+            if (mapButtons.TryGetValue(map.Name, out var newButton))
+            {
+                newButton.Select();
+                newButton.UpdateOutline(1.0f);
             }
         }
 

@@ -212,9 +212,32 @@ public partial class Map : RefCounted
         Notes = data ?? [];
         Length = length ?? Notes[^1].Millisecond;
         Name = NameFromPath(FolderPath);
-        AudioExt = (AudioBuffer != null && Encoding.UTF8.GetString(AudioBuffer[0..4]) == "OggS") ? "ogg" : "mp3";
+        AudioExt = DetectAudioExt(AudioBuffer);
 
         MapManager.Sanitize(this);
+    }
+
+    /// <summary>
+    /// File extension for an audio buffer, by its magic bytes; anything unrecognised is treated as mp3
+    /// </summary>
+    public static string DetectAudioExt(byte[] buffer)
+    {
+        if (buffer == null || buffer.Length < 4)
+        {
+            return "mp3";
+        }
+
+        if (Encoding.ASCII.GetString(buffer, 0, 4) == "OggS")
+        {
+            return "ogg";
+        }
+
+        if (buffer.Length >= 12 && Encoding.ASCII.GetString(buffer, 0, 4) == "RIFF" && Encoding.ASCII.GetString(buffer, 8, 4) == "WAVE")
+        {
+            return "wav";
+        }
+
+        return "mp3";
     }
 
     /// <summary>

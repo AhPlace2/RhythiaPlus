@@ -206,7 +206,16 @@ public partial class Runner : Node3D
         Camera.VOffset = -(float)displaySettings.PlayfieldOffsetY.Value;
 
         if (!Playing)
+        {
+            // a stop queued outside this method (e.g. a replay seek past the death point) still has to run
+            if (StopQueued && Attempt != null)
+            {
+                StopQueued = false;
+                Stop();
+            }
+
             return;
+        }
         if (firstFrame)
         {
             firstFrame = false;
@@ -242,7 +251,7 @@ public partial class Runner : Node3D
             {
                 SoundManager.Song.PitchScale = (float)Math.Max(0.01, Speed * pace);
             }
-            else if (Math.Abs(audioDelay / Speed) > Math.Max(40, delta))
+            else if (Math.Abs(audioDelay / Speed) > Math.Max(40, delta * 1000))
             {
                 SoundManager.Song.PitchScale = (float)Math.Clamp(Speed + audioDelay / 1000, Math.Max(0.01, Speed - 0.5), Speed + 0.5);
             }
@@ -451,10 +460,10 @@ public partial class Runner : Node3D
         var windowSize = DisplayServer.WindowGetSize();
 
         double panelSectionHeight = 2 * (PanelLeft.Position.Z - Camera.Position.Z) * Math.Tan((double)settings.FoV * Math.PI / 180 / 2);
-        double panelSectionWidth = windowSize.X / windowSize.Y * panelSectionHeight;
+        double panelSectionWidth = (double)windowSize.X / windowSize.Y * panelSectionHeight;
 
         double gridSectionHeight = 2 * (Grid.Position.Z - Camera.Position.Z) * Math.Tan((double)settings.FoV * Math.PI / 180 / 2);
-        double gridSectionWidth = windowSize.X / windowSize.Y * gridSectionHeight;
+        double gridSectionWidth = (double)windowSize.X / windowSize.Y * gridSectionHeight;
 
         double panelOffsetPerc =
             (PanelLeft.Position.X + leftPanelMesh.Size.X / 2) / panelSectionWidth - (Grid.Position.X - gridMesh.Size.X / 2) / gridSectionWidth;
@@ -519,9 +528,10 @@ public partial class Runner : Node3D
             .Multimesh
             .Mesh = SkinManager.Instance.Skin.NoteMesh;
 
+        // same profile as culling and FoV, so replays render with the recorded approach settings
         foreach (var renderer in Renderers)
         {
-            renderer.Setup(Attempt.Settings, SkinManager.Instance.Skin);
+            renderer.Setup(settings, SkinManager.Instance.Skin);
         }
 
         SoundManager.BeginGameplayScope(Attempt.Map);
@@ -532,6 +542,7 @@ public partial class Runner : Node3D
         {
             SoundManager.Song.Stream = util.Audio.LoadStream(Attempt.Map.AudioBuffer);
             SoundManager.Song.PitchScale = (float)Speed;
+            Attempt.Length = Math.Max(Attempt.Length, 1000 * (SoundManager.Song.Stream?.GetLength() ?? 0));
         }
 
         if (Attempt.IsReplay)
@@ -580,7 +591,8 @@ public partial class Runner : Node3D
             }
             else
             {
-                Seek(Attempt.Map.Notes[passedNotes].Millisecond - settings.ApproachTime * 1500 * Speed); // turn AT to ms and multiply by 1.5x)
+                // turn AT to ms and multiply by 1.5x; never seek backwards
+                Seek(Math.Max(Attempt.Progress, Attempt.Map.Notes[passedNotes].Millisecond - settings.ApproachTime * 1500 * Speed));
             }
         }
     }
@@ -670,7 +682,7 @@ public partial class Runner : Node3D
             Game.Instance.ReplayManager.SaveReplay(Attempt);
         }
 
-        if (!Attempt.IsReplay && !Rhythia.TempMode)
+        if (!Attempt.IsReplay && !autoplayEnabled && !Rhythia.TempMode)
         {
             Stats.Instance.GamePlaytime += (Time.GetTicksUsec() - Attempt.TimeStarted) / 1000000;
             Stats.Instance.TotalDistance += (ulong)Attempt.DistanceMM;
@@ -724,7 +736,8 @@ public partial class Runner : Node3D
                         Stats.Instance.HighestScore = Attempt.Score;
                     }
 
-                    Stats.Instance.AverageAccuracy = (Stats.Instance.AverageAccuracy + Attempt.Accuracy) / Stats.Instance.Passes;
+                    // running mean over passes (Passes already counts this one)
+                    Stats.Instance.AverageAccuracy += (Attempt.Accuracy - Stats.Instance.AverageAccuracy) / Stats.Instance.Passes;
                 }
             }
 
@@ -759,9 +772,12 @@ public partial class Runner : Node3D
 
                 if (!Attempt.IsReplay)
                 {
-                    Stats.Instance.NotesHit++;
-                    if (Attempt.Combo > Stats.Instance.HighestCombo)
-                        Stats.Instance.HighestCombo = Attempt.Combo;
+                    if (!autoplayEnabled)
+                    {
+                        Stats.Instance.NotesHit++;
+                        if (Attempt.Combo > Stats.Instance.HighestCombo)
+                            Stats.Instance.HighestCombo = Attempt.Combo;
+                    }
 
                     Attempt.HitsInfo[noteIndex] = lateness;
                 }
@@ -786,7 +802,11 @@ public partial class Runner : Node3D
 
                 if (!Attempt.IsReplay)
                 {
-                    Stats.Instance.NotesMissed++;
+                    if (!autoplayEnabled)
+                    {
+                        Stats.Instance.NotesMissed++;
+                    }
+
                     Attempt.HitsInfo[noteIndex] = -1;
                 }
 
@@ -805,12 +825,9 @@ public partial class Runner : Node3D
             {
                 if (Attempt.Settings.AutoRestartOnDeath && checkFail(hit, Attempt.Health))
                 {
-                    SoundManager.FailSound.Play();
-
-                    Attempt.Alive = false;
-                    Attempt.Qualifies = false;
-
-                    resetHudItems();
+                    // finish the attempt like a normal fail (saves the replay, adds stats) without showing results
+                    Fail();
+                    Stop(false);
 
                     Results.Replay();
                 }
@@ -911,12 +928,22 @@ public partial class Runner : Node3D
     {
         if (Attempt.Map.AudioBuffer != null)
         {
+            double offsetProgress = Attempt.Progress - Attempt.AudioOffset;
+
+            // still in the lead-in: the song state check in _Process starts the song once this reaches 0
+            // (stopped unconditionally, a paused stream may not report Playing)
+            if (offsetProgress < 0)
+            {
+                SoundManager.Song.Stop();
+                return;
+            }
+
             if (!SoundManager.Song.Playing && Playing)
             {
                 SoundManager.Song.Play();
             }
 
-            SoundManager.Song.Seek((float)(Attempt.Progress - Attempt.AudioOffset) / 1000);
+            SoundManager.Song.Seek((float)offsetProgress / 1000);
             // VideoStreamPlayer.StreamPosition = (float)Attempt.Progress / 1000;
         }
     }

@@ -183,7 +183,9 @@ public partial class SkinProfile : RefCounted
 
     public byte[] MenuMusicBuffer { get; set; } = [];
 
-    public Color[] NoteColors { get; set; } = [new(0xff0059), new(0xffd8e6)];
+    public static readonly Color[] DEFAULT_NOTE_COLORS = [new("ff0059"), new("ffd8e6")];
+
+    public Color[] NoteColors { get; set; } = [.. DEFAULT_NOTE_COLORS];
 
     public ArrayMesh NoteMesh { get; set; } = new();
 

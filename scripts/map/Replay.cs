@@ -88,7 +88,9 @@ public struct Replay
             return;
         }
 
-        if (FileBuffer.GetUInt8() == 1)
+        int version = FileBuffer.GetUInt8();
+
+        if (version == 1 || version == 2)
         {
             ID = path.GetFile().GetBaseName();
             Speed = FileBuffer.GetDouble();
@@ -235,10 +237,13 @@ public struct Replay
                 Notes[i] = -1;
             }
 
+            // version 1 files were written with the integer factor 254 / 55 == 4
+            float hitTimeScale = version == 1 ? 4f : 254f / 55f;
+
             for (ulong i = FirstNote; i < FirstNote + ReplayNoteCount; i++)
             {
                 ushort note = FileBuffer.GetUInt8();
-                Notes[i] = note == 255 ? -1 : note / (254 / 55);
+                Notes[i] = note == 255 ? -1 : note / hitTimeScale;
             }
 
             for (ulong i = FirstNote + ReplayNoteCount; i < MapNoteCount; i++)
@@ -252,6 +257,12 @@ public struct Replay
             {
                 Skips[i] = FileBuffer.GetFloat();
             }
+        }
+        else
+        {
+            Valid = false;
+            ToastNotification.Notify("Unsupported replay version", 2);
+            Logger.Error($"Unsupported replay file version {version}");
         }
     }
 

@@ -40,10 +40,17 @@ public partial class PauseMenu : Panel
 
     public void ShowMenu(bool show = true, bool instant = false)
     {
+        var attempt = runner.Attempt;
+
+        // counted like Runner.Pause() does; not routed through it because that also re-syncs the song,
+        // which must not happen on the HideMenu call in Game.Load before the map's audio is loaded
+        if (show && runner.Playing && attempt != null && !attempt.Stopped)
+        {
+            attempt.Pauses++;
+        }
+
         Shown = show;
         runner.Playing = !Shown;
-
-        var attempt = runner.Attempt;
 
         SoundManager.Song.PitchScale = (float)attempt.Speed;
         SoundManager.Song.StreamPaused = !runner.Playing;

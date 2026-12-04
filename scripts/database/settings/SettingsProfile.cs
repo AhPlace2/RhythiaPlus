@@ -570,7 +570,7 @@ public partial class SettingsProfile
                     Description = "Open the skin folder",
                     OnPressed = () =>
                     {
-                        OS.ShellOpen($"{Constants.USER_FOLDER}/skins/{SettingsManager.Instance.Settings.Skin}");
+                        OS.ShellOpen($"{Constants.USER_FOLDER}/skins/{SettingsManager.Instance.Settings.Skin.Value}");
                     },
                 },
             ],
@@ -1502,7 +1502,10 @@ public partial class SettingsProfile
 
         #region Other
 
-        Language = new(Constants.SUPPORTED_LANGUAGES[0])
+        // The list holds display names, so the default is the name of the first supported language, not its code
+        string defaultLanguage = Constants.ALIAS_TO_LANGCODE.First(pair => pair.Value == Constants.SUPPORTED_LANGUAGES[0]).Key;
+
+        Language = new(defaultLanguage)
         {
             Id = "Language",
             Title = "Language",
@@ -1513,7 +1516,7 @@ public partial class SettingsProfile
             {
                 I18n.Locale = Constants.ALIAS_TO_LANGCODE.GetValueOrDefault(value) ?? Constants.SUPPORTED_LANGUAGES[0];
             },
-            List = new(Constants.SUPPORTED_LANGUAGES[0]) { Values = Constants.ALIAS_TO_LANGCODE.Keys.ToList() },
+            List = new(defaultLanguage) { Values = Constants.ALIAS_TO_LANGCODE.Keys.ToList() },
         };
 
         ImportRhythia = new(default)
@@ -1887,15 +1890,42 @@ public partial class SettingsProfile
             return;
         }
 
-        using JsonDocument json = JsonDocument.Parse(nightlySettings);
+        JsonDocument parsed;
+
+        try
+        {
+            parsed = JsonDocument.Parse(nightlySettings);
+        }
+        catch (JsonException exception)
+        {
+            Logger.Error(exception);
+            ToastNotification.Notify("Could not read the Nightly settings file", 2);
+            return;
+        }
+
+        using JsonDocument json = parsed;
         JsonElement root = json.RootElement;
 
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            ToastNotification.Notify("Could not read the Nightly settings file", 2);
+            return;
+        }
+
+        // A value of the wrong type (or null) counts as missing, so the setting keeps its default
         T? getSetting<T>(string key)
             where T : struct
         {
             if (root.TryGetProperty(key, out JsonElement element))
             {
-                return element.Deserialize<T>();
+                try
+                {
+                    return element.Deserialize<T>();
+                }
+                catch (Exception exception) when (exception is JsonException or InvalidOperationException or NotSupportedException)
+                {
+                    return null;
+                }
             }
 
             return null;
@@ -1904,7 +1934,7 @@ public partial class SettingsProfile
         // needs a separate helper for strings due to the struct constraint in getSetting()
         string? getStringSetting(string key)
         {
-            if (root.TryGetProperty(key, out JsonElement element))
+            if (root.TryGetProperty(key, out JsonElement element) && element.ValueKind == JsonValueKind.String)
             {
                 return element.GetString();
             }
@@ -1978,9 +2008,36 @@ public partial class SettingsProfile
             .Select(p => (ISettingsItem)p.GetValue(nightlyProfile))
             .ToDictionary(item => item.Id);
 
+        // One bad value skips only its setting; numbers are kept in the range of the setting's slider
         foreach (var (id, convert) in conversions)
         {
-            settingsById[id].SetVariant(convert());
+            if (!settingsById.TryGetValue(id, out ISettingsItem setting))
+            {
+                continue;
+            }
+
+            try
+            {
+                Variant value = convert();
+
+                if (setting.Slider != null && value.VariantType is Variant.Type.Float or Variant.Type.Int)
+                {
+                    double number = value.AsDouble();
+
+                    if (!double.IsFinite(number))
+                    {
+                        continue;
+                    }
+
+                    value = Math.Clamp(number, setting.Slider.MinValue, setting.Slider.MaxValue);
+                }
+
+                setting.SetVariant(value);
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(exception);
+            }
         }
 
         // prevents overriding existing 'nightly' profile

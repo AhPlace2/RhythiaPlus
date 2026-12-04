@@ -88,6 +88,23 @@ public static class MapFilters
     public static List<string> GetCollections() =>
         [.. MapManager.Maps.Select(map => map.Collection ?? "").Where(name => name != "").Distinct().Order(StringComparer.CurrentCultureIgnoreCase)];
 
+    /// <summary>
+    /// Falls back to every map when the selected collection no longer has any maps
+    /// </summary>
+    /// <returns>Whether the collection filter was reset</returns>
+    public static bool ResetMissingCollection()
+    {
+        if (string.IsNullOrEmpty(Collection) || MapManager.Maps == null || MapManager.Maps.Any(map => map.Collection == Collection))
+        {
+            return false;
+        }
+
+        Collection = null;
+        NotifyChanged();
+
+        return true;
+    }
+
     public static void Reset()
     {
         Difficulties.Clear();

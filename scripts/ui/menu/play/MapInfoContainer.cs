@@ -45,6 +45,10 @@ public partial class MapInfoContainer : Panel, ISkinnable
     private VBoxContainer extraLabelParent;
     private List<Label> extraLabelLines = [];
 
+    // Format templates captured once; the labels' text is overwritten in Setup
+    private string mappersFormat = "by {0}";
+    private string notesFormat = "{0} notes";
+
     [Export]
     private LinkPopupButton artistLink;
     private string artistLinkFormat;
@@ -131,6 +135,9 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
         extraLabelLines.Add(extraLabelParent.GetNode<Label>("Ln1"));
         extraLabelLines.Add(extraLabelParent.GetNode<Label>("Ln2"));
+
+        mappersFormat = mainLabelLines[2].Text;
+        notesFormat = extraLabelLines[1].Text;
 
         artistLinkFormat = artistLink.Text;
         outlineMaterial = info.GetNode<Panel>("Outline").Material as ShaderMaterial;
@@ -270,23 +277,32 @@ public partial class MapInfoContainer : Panel, ISkinnable
             input ??= startFromEdit.Text == "" ? startFromEdit.PlaceholderText : startFromEdit.Text;
 
             double value = 0;
-            string[] split = input.Split(":");
 
-            split.Reverse();
+            // Accepted formats: "m:ss", plain seconds ("12.5"), or an explicit percentage of the map ("50%")
+            string trimmed = input.Trim();
 
-            if (split.Length > 1 && split[1].IsValidFloat())
+            if (trimmed.EndsWith('%'))
             {
-                value += 60 * split[1].ToFloat();
-            }
-
-            if (double.TryParse(split[0], CultureInfo.InvariantCulture, out double inputValue))
-            {
-                if (inputValue < 1)
+                if (double.TryParse(trimmed.TrimEnd('%'), CultureInfo.InvariantCulture, out double percent))
                 {
-                    inputValue *= Map.Length / 1000;
+                    value = percent / 100 * Map.Length / 1000;
+                }
+            }
+            else
+            {
+                string[] split = input.Split(":");
+
+                split.Reverse();
+
+                if (split.Length > 1 && split[1].IsValidFloat())
+                {
+                    value += 60 * split[1].ToFloat();
                 }
 
-                value += inputValue;
+                if (double.TryParse(split[0], CultureInfo.InvariantCulture, out double inputValue))
+                {
+                    value += inputValue;
+                }
             }
 
             value = Math.Clamp(value * 1000, 0, Map.Length);
@@ -444,11 +460,11 @@ public partial class MapInfoContainer : Panel, ISkinnable
         mainLabelLines[1].Text = map.DifficultyName;
         mainLabelLines[1].SelfModulate = difficultyColor;
 
-        mainLabelLines[2].Text = I18n.TrF(CultureInfo.CurrentCulture, mainLabelLines[2].Text, map.PrettyMappers);
+        mainLabelLines[2].Text = I18n.TrF(CultureInfo.CurrentCulture, mappersFormat, map.PrettyMappers);
         mainLabelLines[3].Text = map.Name;
 
         extraLabelLines[0].Text = util.String.FormatTime(map.Length / 1000);
-        extraLabelLines[1].Text = I18n.TrF(CultureInfo.CurrentCulture, extraLabelLines[1].Text, map.Notes.Length);
+        extraLabelLines[1].Text = I18n.TrF(CultureInfo.CurrentCulture, notesFormat, map.Notes.Length);
 
         coverBackground.SelfModulate = difficultyColor;
         cover.Texture = map.Cover;

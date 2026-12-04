@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 
 public partial class Rhythia : Node
@@ -28,49 +29,30 @@ public partial class Rhythia : Node
     public static string StartFromParameter = "";
     public static string SpeedParameter = "1";
 
+    /// <summary>
+    /// Completes once the startup legacy map migration is done (or failed). MapCache.Load waits for it,
+    /// so the full cache sync never runs on the same database while migrated maps are still being inserted
+    /// </summary>
+    public static readonly TaskCompletionSource LegacyMapsMigrated = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public override async void _Ready()
     {
         Instance = this;
 
         GetTree().AutoAcceptQuit = false;
 
-        // Settings
-
-        if (!File.Exists($"{Constants.USER_FOLDER}/profiles/default.json"))
-        {
-            SettingsManager.Save("default");
-        }
-
-        try
-        {
-            SettingsManager.Load();
-        }
-        catch (Exception exception)
-        {
-            Logger.Error(exception);
-            SettingsManager.Save();
-        }
-
-        // Stats
-        Stats.Initialize();
-        Stats.Instance.GamesOpened++;
-
-        // Map import
-        var nonConvertedMaps = Directory
-            .EnumerateFiles($"{Constants.USER_FOLDER}/maps", $"*.*", SearchOption.AllDirectories)
-            .Where(f =>
-                !f.GetExtension().Equals(Constants.DEFAULT_MAP_EXT, StringComparison.CurrentCultureIgnoreCase)
-                && MapParser.IsValidExt(f.GetExtension().ToLower())
-            );
-
-        await MapParser.BulkImport([.. nonConvertedMaps], notify: true, migrateLegacyMaps: true);
-
-        // Temporary map testing support
+        // Temporary map testing support. Parsed before anything awaits, so the map cache and the main
+        // scene (which are set up before the migration below finishes) already see TempMode
         string[] cmdArgs = OS.GetCmdlineArgs();
 
         foreach (string command in cmdArgs)
         {
-            string[] split = command.Split("=");
+            string[] split = command.Split("=", 2);
+
+            if (split.Length < 2)
+            {
+                continue;
+            }
 
             switch (split[0])
             {
@@ -92,6 +74,44 @@ public partial class Rhythia : Node
         }
 
         TempMode = TextFilePath != null;
+
+        try
+        {
+            // Settings
+
+            if (!File.Exists($"{Constants.USER_FOLDER}/profiles/default.json"))
+            {
+                SettingsManager.Save("default");
+            }
+
+            try
+            {
+                SettingsManager.Load();
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(exception);
+                SettingsManager.Save();
+            }
+
+            // Stats
+            Stats.Initialize();
+            Stats.Instance.GamesOpened++;
+
+            // Map import
+            var nonConvertedMaps = Directory
+                .EnumerateFiles($"{Constants.USER_FOLDER}/maps", $"*.*", SearchOption.AllDirectories)
+                .Where(f =>
+                    !f.GetExtension().Equals(Constants.DEFAULT_MAP_EXT, StringComparison.CurrentCultureIgnoreCase)
+                    && MapParser.IsValidExt(f.GetExtension().ToLower())
+                );
+
+            await MapParser.BulkImport([.. nonConvertedMaps], notify: true, migrateLegacyMaps: true);
+        }
+        finally
+        {
+            LegacyMapsMigrated.TrySetResult();
+        }
 
         if (TempMode)
         {
@@ -132,14 +152,22 @@ public partial class Rhythia : Node
                                 switch (ext)
                                 {
                                     case "phxr":
-                                        Replay replay = new(file);
-
-                                        if (!replay.Valid)
+                                        // One unreadable replay must not stop the rest of the drop from importing
+                                        try
                                         {
-                                            continue;
-                                        }
+                                            Replay replay = new(file);
 
-                                        replays.Add(replay);
+                                            if (!replay.Valid)
+                                            {
+                                                continue;
+                                            }
+
+                                            replays.Add(replay);
+                                        }
+                                        catch (Exception exception)
+                                        {
+                                            Logger.Error(exception);
+                                        }
                                         break;
                                 }
                             }

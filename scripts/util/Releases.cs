@@ -8,12 +8,31 @@ using util;
 
 public class Releases
 {
-    public static Version GetCurrentVersion => Version.Parse((string)ProjectSettings.GetSetting("application/config/version"));
+    private static string versionSetting => (string)ProjectSettings.GetSetting("application/config/version") ?? "";
+
+    // Prerelease builds carry a suffix like "1.1.0-rc1", which System.Version can't parse
+    public static Version GetCurrentVersion => Version.TryParse(versionSetting.Split('-', '+')[0], out var version) ? version : new Version(0, 0, 0);
+
+    public static bool IsPrerelease => versionSetting.Contains('-');
 
     public static readonly UpdatumManager MANAGER = new("AhPlace2", "RhythiaPlus", currentVersion: GetCurrentVersion)
     {
-        AssetRegexPattern = $"{OS.GetName()}",
+        AssetRegexPattern = assetRegexPattern,
+        // GitHub's "latest release" never is a prerelease, so stable builds only get offered stable updates
+        FetchOnlyLatestRelease = !IsPrerelease,
     };
+
+    private static readonly TimeSpan update_check_timeout = TimeSpan.FromSeconds(6);
+
+    // Must match the asset names uploaded by .github/workflows/export.yml
+    private static string assetRegexPattern =>
+        (OS.GetName(), Engine.GetArchitectureName()) switch
+        {
+            ("Windows", "x86_64") => @"^windows\.zip$",
+            ("Linux", "x86_64") => @"^linux\.zip$",
+            ("macOS", _) => @"^macos\.zip$", // universal build
+            _ => "(?!)", // no build is published for this platform: match nothing, so no update is offered
+        };
 
     // TODO: Add update request in menus when updates are found
     public static void Initialize()
@@ -21,7 +40,24 @@ public class Releases
         MANAGER.AutoUpdateCheckTimer.Interval = TimeSpan.FromHours(1).TotalMilliseconds;
     }
 
-    public static async Task<bool> CheckForUpdatesAsync() => await MANAGER.CheckForUpdatesAsync();
+    public static async Task<bool> CheckForUpdatesAsync()
+    {
+        try
+        {
+            // A blackholed network can hang the request for minutes, don't hold up startup for it
+            return await MANAGER.CheckForUpdatesAsync().WaitAsync(update_check_timeout);
+        }
+        catch (TimeoutException)
+        {
+            Logger.Log("Update check timed out");
+            return false;
+        }
+        catch (NotFoundException)
+        {
+            // No stable release has been published yet
+            return false;
+        }
+    }
 
     /// <returns>False when the download or install failed, so the caller can carry on without updating</returns>
     public static async Task<bool> UpdateToLatest()
@@ -80,6 +116,13 @@ public class Releases
     {
         if (asset == null || !asset.FileExists)
         {
+            return false;
+        }
+
+        // Gatekeeper runs quarantined apps from a read-only copy, so the bundle can't be replaced there
+        if (Platform.MacAppBundlePath.Contains("/AppTranslocation/"))
+        {
+            Logger.Log("Can not update while the app is translocated, move it to Applications first", true);
             return false;
         }
 

@@ -925,9 +925,10 @@ public static partial class RhsSkin
             return;
         }
 
-        Image image = util.Misc.LoadImageFromBuffer(File.ReadAllBytes(path));
+        byte[] data = File.ReadAllBytes(path);
+        Image image = ImageTooLarge(data) ? null : util.Misc.LoadImageFromBuffer(data);
 
-        if (image == null)
+        if (image == null || ImageTooLarge(image))
         {
             return;
         }
@@ -1166,11 +1167,108 @@ public static partial class RhsSkin
         // Only image files: a video background is large and cannot be shown anyway
         foreach (ZipArchiveEntry entry in entriesIn(archive, folder).Where(entry => hasExtension(entry, image_extensions)))
         {
-            Image image = util.Misc.LoadImageFromBuffer(readEntry(entry));
+            byte[] data = readEntry(entry);
+            Image image = ImageTooLarge(data) ? null : util.Misc.LoadImageFromBuffer(data);
 
-            if (image != null)
+            if (image != null && !ImageTooLarge(image))
             {
                 return image;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Largest width or height of an image the game decodes: a small compressed file can claim a size that takes
+    /// gigabytes once decoded
+    /// </summary>
+    public const int MAX_IMAGE_SIDE = 8192;
+
+    /// <summary>
+    /// Whether the header of PNG, JPEG, BMP or WebP <paramref name="data"/> gives a size over <see cref="MAX_IMAGE_SIDE"/>.
+    /// Other formats pass; check the decoded image as well.
+    /// </summary>
+    public static bool ImageTooLarge(byte[] data) =>
+        imageSize(data) is (long width, long height) && (width > MAX_IMAGE_SIDE || height > MAX_IMAGE_SIDE);
+
+    public static bool ImageTooLarge(Image image) => image.GetWidth() > MAX_IMAGE_SIDE || image.GetHeight() > MAX_IMAGE_SIDE;
+
+    private static (long Width, long Height)? imageSize(byte[] data)
+    {
+        if (data == null || data.Length < 30)
+        {
+            return null;
+        }
+
+        uint be16(int at) => (uint)((data[at] << 8) | data[at + 1]);
+        uint be32(int at) => (be16(at) << 16) | be16(at + 2);
+        uint le16(int at) => (uint)(data[at] | (data[at + 1] << 8));
+        uint le24(int at) => le16(at) | ((uint)data[at + 2] << 16);
+
+        // PNG: IHDR is the first chunk
+        if (data[0] == 137 && data[1] == 80 && data[2] == 78 && data[3] == 71)
+        {
+            return (be32(16), be32(20));
+        }
+
+        // BMP: a negative height means top-down rows; old OS/2 headers have 16-bit sizes
+        if (data[0] == 0x42 && data[1] == 0x4D)
+        {
+            return le16(14) == 12
+                ? ((long)le16(18), (long)le16(20))
+                : (Math.Abs((long)BitConverter.ToInt32(data, 18)), Math.Abs((long)BitConverter.ToInt32(data, 22)));
+        }
+
+        if (Encoding.ASCII.GetString(data, 0, 4) == "RIFF" && Encoding.ASCII.GetString(data, 8, 4) == "WEBP")
+        {
+            switch (Encoding.ASCII.GetString(data, 12, 4))
+            {
+                case "VP8 ":
+                    return (le16(26) & 0x3FFF, le16(28) & 0x3FFF);
+                case "VP8L":
+                    uint bits = le16(21) | (le16(23) << 16);
+                    return ((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1);
+                case "VP8X":
+                    return (le24(24) + 1, le24(27) + 1);
+            }
+
+            return null;
+        }
+
+        // JPEG: the size is in the start-of-frame segment
+        if (data[0] == 0xFF && data[1] == 0xD8)
+        {
+            int at = 2;
+
+            while (at + 9 < data.Length)
+            {
+                if (data[at] != 0xFF)
+                {
+                    return null;
+                }
+
+                byte marker = data[at + 1];
+
+                if (marker == 0xFF)
+                {
+                    at++;
+                    continue;
+                }
+
+                if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC)
+                {
+                    return (be16(at + 7), be16(at + 5));
+                }
+
+                // Markers without a length
+                if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD9))
+                {
+                    at += 2;
+                    continue;
+                }
+
+                at += 2 + (int)be16(at + 2);
             }
         }
 
