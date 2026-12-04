@@ -32,7 +32,8 @@ public partial class BackgroundEffects : MeshInstance3D
         uniform sampler2D layers : filter_linear;
         uniform sampler2D behind : hint_screen_texture, filter_nearest;
 
-        // The skin's background color under everything, with the space's scenery showing over it this strongly
+        // The skin's background color under everything, and how strongly the space's scenery (tunnel, grid) lights
+        // up over it and the pictures, as the skin's background effects do
         uniform bool filled = false;
         uniform vec3 fill = vec3(0.0);
         uniform float space_opacity = 0.0;
@@ -49,8 +50,10 @@ public partial class BackgroundEffects : MeshInstance3D
         void fragment() {
             vec4 top = texture(layers, SCREEN_UV);
             vec3 below = to_screen(texture(behind, SCREEN_UV).rgb);
-            below = filled ? clamp(fill + below * space_opacity, 0.0, 1.0) : below;
-            ALBEDO = to_light(top.rgb + below * (1.0 - top.a));
+            vec3 shown = filled
+                ? clamp(top.rgb + fill * (1.0 - top.a) + below * space_opacity, 0.0, 1.0)
+                : top.rgb + below * (1.0 - top.a);
+            ALBEDO = to_light(shown);
             ALPHA = 1.0;
         }
         """;

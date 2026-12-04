@@ -123,6 +123,21 @@ public sealed class SkinStyle
     public double SpaceOpacity { get; set; }
 
     /// <summary>
+    /// The pack's grid, in its own units: size of a cell, gap between floor and ceiling, how fast the lines move and
+    /// how quickly they fade into the distance. The defaults are the usual pack values and give the grid space's own
+    /// look.
+    /// </summary>
+    public double GridCellSize { get; set; } = DEFAULT_GRID_CELL_SIZE;
+    public double GridCenterGap { get; set; } = DEFAULT_GRID_CENTER_GAP;
+    public double GridSpeed { get; set; } = DEFAULT_GRID_SPEED;
+    public double GridFadeFalloff { get; set; } = DEFAULT_GRID_FADE_FALLOFF;
+
+    public const double DEFAULT_GRID_CELL_SIZE = 320;
+    public const double DEFAULT_GRID_CENTER_GAP = 1100;
+    public const double DEFAULT_GRID_SPEED = 0.75;
+    public const double DEFAULT_GRID_FADE_FALLOFF = 1.35;
+
+    /// <summary>
     /// Color, as #rrggbb, and strongest opacity of the glow around the screen's edges as health runs out; 0 for none
     /// </summary>
     public string FailVignetteColor { get; set; }
@@ -182,6 +197,10 @@ public sealed class SkinStyle
         && Backgrounds.Count == 0
         && BackgroundColor == null
         && FailVignetteOpacity == 0
+        && GridCellSize == DEFAULT_GRID_CELL_SIZE
+        && GridCenterGap == DEFAULT_GRID_CENTER_GAP
+        && GridSpeed == DEFAULT_GRID_SPEED
+        && GridFadeFalloff == DEFAULT_GRID_FADE_FALLOFF
         && Layout.Count == 0;
 
     public static Color? ParseColor(string html) => html != null && Color.HtmlIsValid(html) ? Color.FromHtml(html) : null;

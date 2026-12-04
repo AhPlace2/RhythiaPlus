@@ -65,7 +65,7 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Menus keep working after playing a map (later tests check filters and the now-playing card)", menusAfterPlaying));
         // After a map was played, so the cached game scene has to pick up the new skin
         tests.Add(("Steam skin packs (.rhs) install as a skin with a note image", rhsSkinInstall));
-        tests.Add(("Steam skin packs with a 3D note model and a hit sound use them", rhsNoteModel));
+        tests.Add(("Steam skin packs with a 3D note model, a hit sound and a grid use them", rhsNoteModel));
         tests.Add(("A skin's background video plays in game (set RHYTHIA_TEST_VIDEO to a video file)", backgroundVideoPlays));
         tests.Add(("An installed skin plays and is captured (set RHYTHIA_TEST_SKIN to its name)", installedSkinScreenshot));
         tests.Add(("Skin packs install, play and are captured (set RHYTHIA_TEST_PACKS to .rhs files split by ;)", skinPackScreenshots));
@@ -622,7 +622,13 @@ public partial class SmokeTestRunner : Node
                     entry.Write(data);
                 }
 
-                add("config", "{\"NoteScale\":{\"Value\":1}}"u8.ToArray());
+                add(
+                    "config",
+                    """
+                    {"NoteScale":{"Value":1},"BackgroundGridEnabled":{"Value":true},"BackgroundGridCellSize":{"Value":640},
+                    "BackgroundGridCenterGap":{"Value":2200},"BackgroundGridSpeedMultiplier":{"Value":1.5},"BackgroundGridFadeFalloff":{"Value":2.7}}
+                    """u8.ToArray()
+                );
                 add("noteSkin/square.obj", System.Text.Encoding.UTF8.GetBytes(model));
                 add("hitSound/click.wav", hitSound);
                 add("missSound/notes.txt", "not a sound"u8.ToArray());
@@ -647,6 +653,43 @@ public partial class SmokeTestRunner : Node
                 "the pack's hit sound was not read, or a text file was taken for a miss sound"
             );
             check(File.ReadAllBytes($"{folder}/hit.mp3").SequenceEqual(hitSound), "the hit sound was not saved in the skin");
+            check(
+                contents.GameSpace == "grid"
+                    && contents.Style.GridCellSize == 640
+                    && contents.Style.GridCenterGap == 2200
+                    && contents.Style.GridSpeed == 1.5
+                    && contents.Style.GridFadeFalloff == 2.7,
+                "the pack's grid settings were not read"
+            );
+
+            // Twice the cells and the gap of the usual grid: half as many tiles, floor and ceiling twice as far apart
+            var grid = GD.Load<PackedScene>("res://prefabs/spaces/grid.tscn").Instantiate<spaces.Grid>();
+
+            try
+            {
+                var tiles = (grid.GetNode<MeshInstance3D>("Top").Mesh as PlaneMesh).Material as StandardMaterial3D;
+                grid.ApplyStyle(contents.Style);
+                check(
+                    Mathf.IsEqualApprox(grid.GetNode<Node3D>("Top").Position.Y, 20)
+                        && Mathf.IsEqualApprox(grid.GetNode<Node3D>("Bottom").Position.Y, -20)
+                        && Mathf.IsEqualApprox(tiles.Uv1Scale.X, 17)
+                        && grid.GetNode<WorldEnvironment>("WorldEnvironment").Environment.FogDepthCurve < 0.1f,
+                    $"the grid is {grid.GetNode<Node3D>("Top").Position.Y} high with {tiles.Uv1Scale.X} tiles and fog curve {grid.GetNode<WorldEnvironment>("WorldEnvironment").Environment.FogDepthCurve}"
+                );
+
+                grid.ApplyStyle(new SkinStyle());
+                check(
+                    Mathf.IsEqualApprox(grid.GetNode<Node3D>("Top").Position.Y, 10)
+                        && Mathf.IsEqualApprox(tiles.Uv1Scale.X, 34)
+                        && Mathf.IsEqualApprox(grid.GetNode<WorldEnvironment>("WorldEnvironment").Environment.FogDepthCurve, 0.15f),
+                    "a skin without grid settings does not get the grid space's own look"
+                );
+            }
+            finally
+            {
+                grid.ApplyStyle(new SkinStyle());
+                grid.Free();
+            }
 
             settings.NoteMesh.Value = "skin";
             settings.Skin.Value = skinName;

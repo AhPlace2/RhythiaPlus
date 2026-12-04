@@ -343,8 +343,15 @@ public static partial class RhsSkin
             settings.SpaceHitEffects.Value = true;
             applied++;
         }
-        else if (rgb(contents.Settings, "Background") is Color background)
+        else if (
+            (
+                (contents.GameSpace is "tunnel" or "grid" or "waves" ? rgb(contents.Settings, "BackgroundAccent") : null)
+                ?? rgb(contents.Settings, "Background")
+            )
+            is Color background
+        )
         {
+            // A background effect takes the accent color; the background color fills the screen under it
             settings.SpaceColor.Value = background;
             settings.CustomSpaceColor.Value = true;
             applied++;
@@ -558,6 +565,14 @@ public static partial class RhsSkin
             0,
             1
         );
+
+        if (readGameSpace(settings) == "grid")
+        {
+            style.GridCellSize = Math.Clamp(number(settings, "BackgroundGridCellSize") ?? style.GridCellSize, 40, 4000);
+            style.GridCenterGap = Math.Clamp(number(settings, "BackgroundGridCenterGap") ?? style.GridCenterGap, 100, 10000);
+            style.GridSpeed = Math.Clamp(number(settings, "BackgroundGridSpeedMultiplier") ?? style.GridSpeed, 0, 10);
+            style.GridFadeFalloff = Math.Clamp(number(settings, "BackgroundGridFadeFalloff") ?? style.GridFadeFalloff, 0.05, 10);
+        }
 
         return style;
     }
