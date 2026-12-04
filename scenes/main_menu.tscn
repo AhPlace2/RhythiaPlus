@@ -941,7 +941,7 @@ theme_override_constants/separation = 2
 [node name="SortOrder" type="Label" parent="Menus/Play/SubTopBar/HBoxContainer/Sort/Panel/MarginContainer/VBoxContainer/HBoxContainer/VBoxContainer" unique_id=643031713]
 layout_mode = 2
 size_flags_horizontal = 0
-text = "Ascending"
+text = "A to Z"
 
 [node name="SortTypeButtons" type="VBoxContainer" parent="Menus/Play/SubTopBar/HBoxContainer/Sort/Panel/MarginContainer/VBoxContainer" unique_id=712676656]
 layout_mode = 2

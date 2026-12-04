@@ -502,8 +502,8 @@ public partial class SmokeTestRunner : Node
         check(list.Sorting.Value == MapList.SortType.DateAdded, "Date Added did not change the sorting");
         check(!list.Ascending.Value, "Date Added does not list the newest maps first");
         check(
-            sort.GetNode<Label>("Panel/MarginContainer/VBoxContainer/HBoxContainer/VBoxContainer/SortOrder").Text == "Descending",
-            "order label does not say Descending"
+            sort.GetNode<Label>("Panel/MarginContainer/VBoxContainer/HBoxContainer/VBoxContainer/SortOrder").Text == "Newest first",
+            "order label does not say Newest first"
         );
 
         List<Map> unfavorited = [.. list.Maps.Where(map => !map.Favorite)];
@@ -524,10 +524,17 @@ public partial class SmokeTestRunner : Node
             check(unfavorited[0].DateAdded == newest.DateAdded, "the newest map is not at the top");
         }
 
-        // Back to the default: alphabetical, ascending
-        await click(sort.GetNode<Button>($"{sortButtons}/Alphabetical"));
+        // Toggling the order shows the oldest maps first
         await click(sort.GetNode<Button>("Panel/MarginContainer/VBoxContainer/HBoxContainer/Sort"));
-        check(list.Sorting.Value == MapList.SortType.Alphabetical && list.Ascending.Value, "could not restore the default sorting");
+        check(list.Ascending.Value, "the order button did not switch to oldest first");
+        check(
+            sort.GetNode<Label>("Panel/MarginContainer/VBoxContainer/HBoxContainer/VBoxContainer/SortOrder").Text == "Oldest first",
+            "order label does not say Oldest first"
+        );
+
+        // Picking another sort goes back to its natural order: alphabetical, A to Z
+        await click(sort.GetNode<Button>($"{sortButtons}/Alphabetical"));
+        check(list.Sorting.Value == MapList.SortType.Alphabetical && list.Ascending.Value, "Alphabetical did not go back to A to Z");
         sort.ButtonPressed = false;
     }
 

@@ -32,6 +32,7 @@ public partial class SortMenuButton : Button, ISkinnable
         }
 
         UpdateSkin(SkinManager.Instance.Skin);
+        orderLabel.Text = OrderName(MapList.Instance.Sorting.Value, MapList.Instance.Ascending.Value);
     }
 
     public override void _Input(InputEvent @event)
@@ -67,13 +68,9 @@ public partial class SortMenuButton : Button, ISkinnable
             button.Disabled = true;
             previousButton = button;
 
-            // Newest first is what you want when sorting by date
-            if (result == MapList.SortType.DateAdded && MapList.Instance.Ascending.Value)
-            {
-                setOrder(false);
-            }
-
+            // Each sort starts in its natural direction: newest first for dates, A to Z / easiest first otherwise
             MapList.Instance.Sorting.Value = result;
+            setOrder(result != MapList.SortType.DateAdded);
         }
     }
 
@@ -84,9 +81,20 @@ public partial class SortMenuButton : Button, ISkinnable
         var skin = SkinManager.Instance.Skin;
 
         MapList.Instance.Ascending.Value = ascending;
-        orderLabel.Text = ascending ? "Ascending" : "Descending";
+        orderLabel.Text = OrderName(MapList.Instance.Sorting.Value, ascending);
         order.Icon = MapList.Instance.Ascending.Value ? skin.SortAscendButtonImage : skin.SortButtonImage;
 
         Icon = order.Icon;
     }
+
+    /// <summary>
+    /// Names the order by what it shows, since "ascending" alone is unclear for dates
+    /// </summary>
+    public static string OrderName(MapList.SortType sort, bool ascending) =>
+        sort switch
+        {
+            MapList.SortType.DateAdded => ascending ? "Oldest first" : "Newest first",
+            MapList.SortType.Difficulty => ascending ? "Easiest first" : "Hardest first",
+            _ => ascending ? "A to Z" : "Z to A",
+        };
 }
