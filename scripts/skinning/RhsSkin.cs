@@ -26,6 +26,7 @@ public static partial class RhsSkin
     private const long max_entry_bytes = 32L * 1024 * 1024;
 
     // Background videos in packs reach about 65 MB
+    private const int max_background_layers = 16;
     private const long max_video_bytes = 160L * 1024 * 1024;
 
     private static readonly string[] image_extensions = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tga"];
@@ -58,6 +59,8 @@ public static partial class RhsSkin
         ("HalfGhost", settings => settings.HalfGhost),
         ("PlayfieldGridEnabled", settings => settings.GridGuides),
         ("CursorTrailEnabled", settings => settings.CursorTrail),
+        ("DeathSlowdown", settings => settings.DeathSlowdown),
+        ("ReplayOverlayEnabled", settings => settings.ReplayOverlay),
     ];
 
     /// <summary>
@@ -69,7 +72,16 @@ public static partial class RhsSkin
         public Image Border;
         public Image Note;
         public Image CursorTrail;
-        public Image Background;
+
+        /// <summary>
+        /// The first background picture, or null
+        /// </summary>
+        public Image Background => Backgrounds.Select(background => background.Image).FirstOrDefault(image => image != null);
+
+        /// <summary>
+        /// The background's layers, bottom first, each with its picture (null for the video)
+        /// </summary>
+        public List<(BackgroundLayer Layer, Image Image)> Backgrounds = [];
         public List<Color> Colors = [];
 
         /// <summary>
@@ -109,7 +121,7 @@ public static partial class RhsSkin
             && Border == null
             && Note == null
             && CursorTrail == null
-            && Background == null
+            && Backgrounds.Count == 0
             && Colors.Count == 0
             && Font == null
             && Video == null
@@ -134,7 +146,6 @@ public static partial class RhsSkin
             Border = readImage(archive, "borderSkin/"),
             Note = readImage(archive, "noteSkin/"),
             CursorTrail = readImage(archive, "cursorTrailSkin/"),
-            Background = readImage(archive, "backgrounds/"),
         };
 
         ZipArchiveEntry colorSet = entriesIn(archive, "colorSet/").FirstOrDefault();
@@ -157,19 +168,9 @@ public static partial class RhsSkin
             }
         }
 
-        if (contents.Background == null)
-        {
-            ZipArchiveEntry video = entriesIn(archive, "backgrounds/").FirstOrDefault(entry => hasExtension(entry, SkinManager.VIDEO_EXTENSIONS));
-
-            if (video != null)
-            {
-                contents.HasVideoBackground = true;
-                contents.Video = readEntry(video, max_video_bytes);
-                contents.VideoExtension = Path.GetExtension(video.Name).ToLowerInvariant();
-            }
-        }
         contents.Settings = readSettings(archive.GetEntry("config"));
         contents.Style = readStyle(contents.Settings);
+        readBackgrounds(archive, contents);
         contents.GameSpace = readGameSpace(contents.Settings);
 
         return contents;
@@ -206,7 +207,12 @@ public static partial class RhsSkin
         contents.Border?.SavePng($"{target}/game/grid.png");
         contents.Note?.SavePng($"{target}/{SkinManager.NOTE_IMAGE}");
         contents.CursorTrail?.SavePng($"{target}/game/cursor_trail.png");
-        contents.Background?.SavePng($"{target}/{SkinManager.BACKGROUND_IMAGE}");
+        Directory.CreateDirectory($"{target}/{SkinManager.BACKGROUND_FOLDER}");
+
+        foreach ((BackgroundLayer layer, Image image) in contents.Backgrounds)
+        {
+            image?.SavePng($"{target}/{layer.File}");
+        }
 
         if (contents.Video != null)
         {
@@ -484,8 +490,118 @@ public static partial class RhsSkin
         style.ComboPosition = number(settings, "PlayfieldComboTextVerticalPositionPercent");
         style.ShowGrade = flag(settings, "LeftPanelGradeEnabled") == true;
         style.ShowPauses = flag(settings, "LeftPanelPausesEnabled") == true;
+        style.BackgroundColor = rgb(settings, "Background")?.ToHtml(false);
+        style.FailVignetteColor = rgb(settings, "FailVignetteColor")?.ToHtml(false);
+        style.FailVignetteOpacity = Math.Clamp(
+            number(settings, "FailVignetteOpacity") is double vignette && double.IsFinite(vignette) ? vignette : 0,
+            0,
+            1
+        );
+        style.SpaceOpacity = Math.Clamp(
+            readGameSpace(settings) switch
+            {
+                "tunnel" => number(settings, "BackgroundTunnelOpacity") ?? 1,
+                "grid" => number(settings, "BackgroundGridOpacity") ?? 1,
+                "waves" => number(settings, "BackgroundSineOpacity") ?? 1,
+                _ => 0,
+            },
+            0,
+            1
+        );
 
         return style;
+    }
+
+    /// <summary>
+    /// Reads the background's layers: the pack lists each picture's place in its settings, and keeps picture number N
+    /// in the folder backgrounds/N. Packs without that list get their first picture filling the screen. Of videos,
+    /// only the first plays.
+    /// </summary>
+    private static void readBackgrounds(ZipArchive archive, Contents contents)
+    {
+        List<Dictionary<string, JsonElement>> placements = [];
+
+        if (contents.Settings.TryGetValue("BackgroundImages", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
+        {
+            placements =
+            [
+                .. list.EnumerateArray()
+                    .Select(item =>
+                        item.ValueKind == JsonValueKind.Object
+                            ? item.EnumerateObject().ToDictionary(property => property.Name, property => property.Value)
+                            : []
+                    ),
+            ];
+        }
+
+        if (placements.Count == 0)
+        {
+            placements.Add([]);
+        }
+
+        for (int i = 0; i < placements.Count && i < max_background_layers; i++)
+        {
+            string folder =
+                placements.Count == 1 && !archive.Entries.Any(entry => entry.FullName.StartsWith("backgrounds/0/", StringComparison.Ordinal))
+                    ? "backgrounds/"
+                    : $"backgrounds/{i}/";
+            BackgroundLayer layer = readLayer(placements[i]);
+            Image image = readImage(archive, folder);
+
+            if (image != null)
+            {
+                layer.File = $"{SkinManager.BACKGROUND_FOLDER}/{i}.png";
+                contents.Backgrounds.Add((layer, image));
+                continue;
+            }
+
+            ZipArchiveEntry video = entriesIn(archive, folder).FirstOrDefault(entry => hasExtension(entry, SkinManager.VIDEO_EXTENSIONS));
+
+            if (video != null && contents.Video == null)
+            {
+                contents.HasVideoBackground = true;
+                contents.Video = readEntry(video, max_video_bytes);
+                contents.VideoExtension = Path.GetExtension(video.Name).ToLowerInvariant();
+                layer.File = BackgroundLayer.VIDEO;
+                contents.Backgrounds.Add((layer, null));
+            }
+        }
+
+        contents.Style.Backgrounds = [.. contents.Backgrounds.Select(background => background.Layer)];
+    }
+
+    /// <summary>
+    /// Where and how the pack shows one background picture
+    /// </summary>
+    private static BackgroundLayer readLayer(Dictionary<string, JsonElement> placement)
+    {
+        static double finite(double? value, double fallback) => value is double number && double.IsFinite(number) ? number : fallback;
+
+        Color? tint = rgb(placement, "Tint");
+
+        return new BackgroundLayer
+        {
+            // The pack's numbers: 0 stretches the picture to its box, 1 shows all of it, 2 fills the box
+            Fit = number(placement, "Fit") switch
+            {
+                0 => "stretch",
+                1 => "contain",
+                _ => "cover",
+            },
+            CenterX = finite(number(placement, "CenterX"), 0.5),
+            CenterY = finite(number(placement, "CenterY"), 0.5),
+            Width = finite(number(placement, "ScaleX"), 1),
+            Height = finite(number(placement, "ScaleY"), 1),
+            Rotation = finite(number(placement, "Rotation"), 0),
+            Flip = flag(placement, "FlipHorizontal") == true,
+            Tint = tint is Color color && color != Colors.White ? color.ToHtml(false) : null,
+            Opacity = Math.Clamp(finite(number(placement, "TintOpacity"), 1), 0, 1),
+            InSpace = number(placement, "Placement") == 1,
+            SpaceX = finite(number(placement, "SpaceX"), 0),
+            SpaceY = finite(number(placement, "SpaceY"), 0),
+            SpaceWidth = finite(number(placement, "SpaceWidth"), 1),
+            SpaceHeight = finite(number(placement, "SpaceHeight"), 1),
+        };
     }
 
     /// <summary>
@@ -544,19 +660,6 @@ public static partial class RhsSkin
         editImage($"{game}/panel_left_background.png", panel, null, panelBackground);
         editImage($"{game}/panel_right_background.png", panel, null, panelBackground);
         editImage($"{game}/miss_feedback.png", null, null, number(settings, "MissEffectOpacity") ?? 1);
-
-        if (
-            settings.TryGetValue("BackgroundImages", out JsonElement backgrounds)
-            && backgrounds.ValueKind == JsonValueKind.Array
-            && backgrounds.GetArrayLength() > 0
-            && backgrounds[0].ValueKind == JsonValueKind.Object
-        )
-        {
-            Dictionary<string, JsonElement> first = backgrounds[0]
-                .EnumerateObject()
-                .ToDictionary(property => property.Name, property => property.Value);
-            editImage($"{skin}/{SkinManager.BACKGROUND_IMAGE}", rgb(first, "Tint"), null, number(first, "TintOpacity") ?? 1);
-        }
     }
 
     /// <summary>

@@ -66,6 +66,8 @@ public partial class SmokeTestRunner : Node
         // After a map was played, so the cached game scene has to pick up the new skin
         tests.Add(("Steam skin packs (.rhs) install as a skin with a note image", rhsSkinInstall));
         tests.Add(("A skin's background video plays in game (set RHYTHIA_TEST_VIDEO to a video file)", backgroundVideoPlays));
+        tests.Add(("An installed skin plays and is captured (set RHYTHIA_TEST_SKIN to its name)", installedSkinScreenshot));
+        tests.Add(("Skin packs install, play and are captured (set RHYTHIA_TEST_PACKS to .rhs files split by ;)", skinPackScreenshots));
         tests.Add(("Map filters popup opens and filters the list", mapFilters));
         tests.Add(("Sorting by Date Added lists the newest maps first", sortByDateAdded));
         tests.Add(("Clicking a toast runs its action", clickableToast));
@@ -602,7 +604,8 @@ public partial class SmokeTestRunner : Node
                     "config",
                     """
                     {"ApproachRate":{"Value":42},"FadeLength":{"Value":0.3},"NoteScale":{"Value":1},"PushBack":{"Value":false},
-                    "Parallax":{"Value":2},"HalfGhost":{"Value":true},
+                    "Parallax":{"Value":2},"HalfGhost":{"Value":true},"DeathSlowdown":{"Value":true},
+                    "FailVignetteOpacity":{"Value":0.2},"FailVignetteColorRed":{"Value":0},"FailVignetteColorGreen":{"Value":0},"FailVignetteColorBlue":{"Value":255},
                     "BackgroundRed":{"Value":0},"BackgroundGreen":{"Value":0},"BackgroundBlue":{"Value":255},
                     "BackgroundAccentFromHitNote":{"Value":false},"BackgroundTunnelEnabled":{"Value":true},
                     "CursorColorRed":{"Value":255},"CursorColorGreen":{"Value":0},"CursorColorBlue":{"Value":0},
@@ -616,6 +619,10 @@ public partial class SmokeTestRunner : Node
                     "PlayfieldComboTextFontSize":{"Value":150},"PlayfieldComboTextVerticalPositionPercent":{"Value":50},
                     "LeftPanelGradeEnabled":{"Value":true},"LeftPanelPausesEnabled":{"Value":true},"PlayfieldGridEnabled":{"Value":true},
                     "CursorTrailGradientEnabled":{"Value":true},
+                    "BackgroundImages":{"Value":[{"Fit":2,"Placement":0,"CenterX":0.5,"CenterY":0.5,"ScaleX":1,"ScaleY":1,"Rotation":0,
+                    "FlipHorizontal":false,"TintRed":255,"TintGreen":255,"TintBlue":255,"TintOpacity":1},{"Fit":1,"Placement":1,
+                    "CenterX":0.5,"CenterY":0.5,"ScaleX":0.1,"ScaleY":0.1,"Rotation":30,"FlipHorizontal":true,"SpaceX":3,"SpaceY":0,
+                    "SpaceWidth":1,"SpaceHeight":1,"TintRed":255,"TintGreen":0,"TintBlue":0,"TintOpacity":0.5}]},
                     "CursorTrailGradient":{"Value":[{"Position":1,"Red":0,"Green":0,"Blue":255},{"Position":0,"Red":255,"Green":0,"Blue":0}]}}
                     """u8.ToArray()
                 );
@@ -627,6 +634,7 @@ public partial class SmokeTestRunner : Node
                 background.Fill(new Color(0.1f, 0.3f, 0.8f));
                 background.FillRect(new Rect2I(0, 0, 32, 36), new Color(0.8f, 0.2f, 0.5f));
                 add("backgrounds/0/background.jpg", background.SaveJpgToBuffer());
+                add("backgrounds/1/sticker.png", image.SavePngToBuffer());
                 add("colorSet/pink.txt", "#ff00ff,#00ffff"u8.ToArray());
             }
 
@@ -642,7 +650,7 @@ public partial class SmokeTestRunner : Node
             check(contents.Note != null && contents.Cursor != null && contents.Colors.Count == 2, "the pack's parts were not read");
             check(File.Exists($"{folder}/{SkinManager.NOTE_IMAGE}") && File.Exists($"{folder}/game/cursor.png"), "images were not saved");
             check(
-                File.Exists($"{folder}/{SkinManager.BACKGROUND_IMAGE}") && File.Exists($"{folder}/game/cursor_trail.png"),
+                File.Exists($"{folder}/{SkinManager.BACKGROUND_FOLDER}/0.png") && File.Exists($"{folder}/game/cursor_trail.png"),
                 "background or cursor trail was not saved"
             );
             check(
@@ -651,6 +659,12 @@ public partial class SmokeTestRunner : Node
             );
             check(File.Exists($"{folder}/{SkinManager.FONT_FILE}.ttf"), "the pack's font was not saved");
             check(!contents.HasVideoBackground, "an image background was taken for a video");
+            check(
+                contents.Style.Backgrounds is [{ InSpace: false, Fit: "cover" }, { InSpace: true, Fit: "contain", Flip: true, Tint: "ff0000" }]
+                    && Math.Abs(contents.Style.Backgrounds[1].Opacity - 0.5) < 0.01
+                    && File.Exists($"{folder}/{SkinManager.BACKGROUND_FOLDER}/1.png"),
+                "the background's layers were not read"
+            );
             check(
                 contents.Style.Hidden.Contains("Health") && contents.Style.Hidden.Contains("Score") && !contents.Style.Hidden.Contains("Misses"),
                 $"hidden HUD parts are {string.Join(", ", contents.Style.Hidden)}"
@@ -684,11 +698,13 @@ public partial class SmokeTestRunner : Node
             bool customSpaceBefore = settings.CustomSpaceColor.Value;
             bool hitEffectsBefore = settings.SpaceHitEffects.Value;
             string spaceBefore = settings.GameSpace.Value;
+            bool slowdownBefore = settings.DeathSlowdown.Value;
 
             try
             {
                 int applied = RhsSkin.ApplySettings(contents, settings);
-                check(applied == 9, $"{applied} of the pack's 9 settings were applied");
+                check(settings.DeathSlowdown.Value, "death slowdown was not turned on");
+                check(applied == 10, $"{applied} of the pack's 10 settings were applied");
                 check(settings.HalfGhost.Value && settings.GridGuides.Value, "half ghost or the playfield grid was not turned on");
                 check(Math.Abs(settings.CameraParallax.Value - 0.05) < 0.001, $"parallax is {settings.CameraParallax.Value}");
                 check(settings.CustomSpaceColor.Value && settings.SpaceColor.Value.IsEqualApprox(Colors.Blue), "the background color was not used");
@@ -705,6 +721,7 @@ public partial class SmokeTestRunner : Node
                 settings.NoteSize.Value = sizeBefore;
                 settings.Pushback.Value = pushbackBefore;
                 settings.HalfGhost.Value = halfGhostBefore;
+                settings.DeathSlowdown.Value = slowdownBefore;
                 settings.GridGuides.Value = guidesBefore;
                 settings.CameraParallax.Value = parallaxBefore;
                 settings.SpaceColor.Value = spaceColorBefore;
@@ -748,13 +765,16 @@ public partial class SmokeTestRunner : Node
                 "the note image is not used for notes"
             );
             check(skin.NoteColors.Length == 2 && skin.NoteColors[0].IsEqualApprox(new Color(1, 0, 1)), "the pack's colors are not used");
-            check(skin.BackgroundImage != null, "the pack's background is not loaded");
+            check(skin.BackgroundLayers.Count == 2, "the pack's background is not loaded");
             check(skin.HudFont != null, "the pack's font is not loaded");
 
             await play(pickMap(), 1, [new AutoplayModifier()]);
             Runner runner = Game.Instance.Runner;
             await waitUntil(() => runner.Playing && Game.Attempt.Hits > 2, 30, "the map did not start");
-            check(runner.Camera.FindChild("BackgroundImage", false, false) is MeshInstance3D, "the background is not shown in game");
+            check(
+                runner.Camera.FindChild("BackgroundEffects", false, false) is BackgroundEffects { ScreenLayers: 1, SpaceLayers: 1 },
+                "the background is not shown in game"
+            );
 
             Grid grid = descendants<Grid>(runner).First();
             check((grid.Cursor.GetActiveMaterial(0) as StandardMaterial3D)?.AlbedoTexture == skin.CursorImage, "the game still shows the old cursor");
@@ -788,6 +808,10 @@ public partial class SmokeTestRunner : Node
             Label grade = runner.HudManager.GetNodeOrNull<Label>("PanelLeft/PanelLeftViewport/Grade");
             check(grade != null && (grade.Visible || settings.SimpleHUD) && grade.Text == "SS", $"the grade shows '{grade?.Text}'");
             check(runner.Camera.FindChild("BackgroundEffects", false, false) is BackgroundEffects, "the chevrons and rays are not drawn");
+            check(
+                runner.FindChild("FailVignette", false, false) is FailVignette { Visible: true } && contents.Style.FailVignetteColor == "0000ff",
+                "the fail vignette is not shown"
+            );
 
             var rings = runner.Renderers[0].GetNode<MultiMeshInstance3D>("HitEffects/Rings");
             await waitUntil(() => rings.Multimesh.InstanceCount > 0, 10, "no splash showed on a hit");
@@ -878,10 +902,10 @@ public partial class SmokeTestRunner : Node
             Runner runner = Game.Instance.Runner;
             await waitUntil(() => runner.Playing && Game.Attempt.Hits > 0, 30, "the map did not start");
 
-            var background = runner.Camera.FindChild("BackgroundImage", false, false) as MeshInstance3D;
+            var background = runner.Camera.FindChild("BackgroundEffects", false, false) as BackgroundEffects;
             check(background != null, "the video is not shown in game");
 
-            var texture = (background.MaterialOverride as StandardMaterial3D)?.AlbedoTexture as ImageTexture;
+            var texture = background.Video as ImageTexture;
             check(texture != null && texture.GetWidth() > 0, "the video has no picture");
 
             byte[] first = texture.GetImage().GetData();
@@ -905,6 +929,90 @@ public partial class SmokeTestRunner : Node
             if (Directory.Exists(folder))
             {
                 Directory.Delete(folder, true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Plays with a skin the player installed and saves a screenshot, to compare how it looks
+    /// </summary>
+    private async Task installedSkinScreenshot()
+    {
+        string name = System.Environment.GetEnvironmentVariable("RHYTHIA_TEST_SKIN");
+
+        if (string.IsNullOrEmpty(name) || !Directory.Exists($"{Constants.USER_FOLDER}/skins/{name}"))
+        {
+            throw new SkipException("RHYTHIA_TEST_SKIN is not set to an installed skin");
+        }
+
+        var settings = SettingsManager.Instance.Settings;
+        string skinBefore = settings.Skin.Value;
+
+        try
+        {
+            settings.Skin.Value = name;
+            await play(pickMap(), 1, [new AutoplayModifier()]);
+            Runner runner = Game.Instance.Runner;
+            await waitUntil(() => runner.Playing && Game.Attempt.Hits > 3, 30, "the map did not start");
+            await seconds(1);
+            GetViewport().GetTexture().GetImage().SavePng($"{OS.GetUserDataDir()}/smoke/skin-game.png");
+            await leaveGame();
+        }
+        finally
+        {
+            settings.Skin.Value = skinBefore;
+        }
+    }
+
+    private async Task skinPackScreenshots()
+    {
+        string list = System.Environment.GetEnvironmentVariable("RHYTHIA_TEST_PACKS");
+
+        if (string.IsNullOrEmpty(list))
+        {
+            throw new SkipException("RHYTHIA_TEST_PACKS is not set");
+        }
+
+        string[] packs = list.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Directory.CreateDirectory($"{OS.GetUserDataDir()}/smoke/packs");
+        SettingsManager.Save();
+        string profileBefore = SettingsManager.GetCurrentProfile();
+        string[] profilesBefore = Directory.GetFiles($"{Constants.USER_FOLDER}/profiles");
+
+        for (int i = 0; i < packs.Length; i++)
+        {
+            string skin = RhsSkin.Install(File.ReadAllBytes(packs[i]), $"smoke-pack-{i}", "smoke", out RhsSkin.Contents contents);
+
+            try
+            {
+                // Like installing from Browse: the pack's settings go into a profile of their own
+                SettingsManager.SetCurrentProfile(skin);
+                var settings = SettingsManager.Instance.Settings;
+                RhsSkin.ApplySettings(contents, settings);
+                settings.Skin.List.Values.Add(skin);
+                settings.Skin.Value = skin;
+
+                await play(pickMap(), 1, [new AutoplayModifier()]);
+                Runner runner = Game.Instance.Runner;
+                await waitUntil(() => runner.Playing && Game.Attempt.Hits > 3, 30, "the map did not start");
+                await seconds(1);
+                GetViewport().GetTexture().GetImage().SavePng($"{OS.GetUserDataDir()}/smoke/packs/{i}.png");
+                await leaveGame();
+            }
+            finally
+            {
+                SettingsManager.SetCurrentProfile(profileBefore);
+                SettingsManager.Load();
+                SettingsMenu.Instance?.UpdateProfileSelection();
+
+                foreach (string profile in Directory.GetFiles($"{Constants.USER_FOLDER}/profiles").Except(profilesBefore))
+                {
+                    File.Delete(profile);
+                }
+
+                SettingsManager.Instance.Settings.Skin.List.Values.Remove(skin);
+                Directory.Delete($"{Constants.USER_FOLDER}/skins/{skin}", true);
+                File.Delete($"{Constants.USER_FOLDER}/colorsets/{skin}.txt");
             }
         }
     }

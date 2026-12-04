@@ -117,6 +117,18 @@ public partial class SettingsProfile
     [Order]
     public SettingsItem<bool> AutoRestartOnDeath { get; private set; }
 
+    /// <summary>
+    /// On death the song slows down to a stop before the results
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> DeathSlowdown { get; private set; }
+
+    /// <summary>
+    /// Replays start with the analysis overlay shown (H toggles it)
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> ReplayOverlay { get; private set; }
+
     #endregion
 
     #region Space
@@ -768,6 +780,22 @@ public partial class SettingsProfile
             Id = "AutoRestartOnDeath",
             Title = "Auto Restart On Death",
             Description = "On death, automatically restart the run instead of going to the results screen",
+            Section = SettingsSection.Gameplay,
+        };
+
+        DeathSlowdown = new(false)
+        {
+            Id = "DeathSlowdown",
+            Title = "Death Slowdown",
+            Description = "On death, the song slows down to a stop before the results screen",
+            Section = SettingsSection.Gameplay,
+        };
+
+        ReplayOverlay = new(true)
+        {
+            Id = "ReplayOverlay",
+            Title = "Replay Overlay",
+            Description = "Show the analysis overlay when watching a replay; H toggles it during the replay",
             Section = SettingsSection.Gameplay,
         };
 

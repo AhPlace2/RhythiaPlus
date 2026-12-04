@@ -23,6 +23,7 @@ public partial class ReplayAnalysisOverlay : Control
     private Label info;
     private HSlider seek;
     private bool enabled = true;
+    private Attempt shownAttempt;
 
     public override void _Ready()
     {
@@ -75,6 +76,15 @@ public partial class ReplayAnalysisOverlay : Control
 
     public override void _Process(double delta)
     {
+        // Each replay starts as the settings say
+        Attempt attempt = ReplayManager?.Runner?.Attempt;
+
+        if (attempt != shownAttempt)
+        {
+            shownAttempt = attempt;
+            enabled = SettingsManager.Instance.Settings.ReplayOverlay.Value;
+        }
+
         Visible = enabled && isReplay();
 
         if (!Visible)

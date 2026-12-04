@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Godot;
@@ -29,6 +31,11 @@ public partial class SkinManager : Node
     /// Optional video in a skin folder shown behind gameplay, without its extension: see <see cref="VIDEO_EXTENSIONS"/>
     /// </summary>
     public const string BACKGROUND_VIDEO = "game/background_video";
+
+    /// <summary>
+    /// Folder in a skin with the pictures of a background made of layers: see <see cref="SkinStyle.Backgrounds"/>
+    /// </summary>
+    public const string BACKGROUND_FOLDER = "game/backgrounds";
 
     public static readonly string[] VIDEO_EXTENSIONS = [".mp4", ".m4v", ".mov", ".wmv", ".avi", ".mkv", ".webm"];
 
@@ -97,6 +104,7 @@ public partial class SkinManager : Node
         skin.BackgroundImage = File.Exists($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{BACKGROUND_IMAGE}")
             ? loadTexture(BACKGROUND_IMAGE)
             : null;
+        skin.BackgroundLayers = loadBackgroundLayers(skin);
         skin.GridGuidesImage = loadTexture("game/grid_guides.png");
         skin.VisibilityAssistImage = loadTexture("game/visibility_assist.png");
         skin.PanelLeftBackgroundImage = loadTexture("game/panel_left_background.png");
@@ -238,6 +246,48 @@ public partial class SkinManager : Node
     {
         Save();
         Load();
+    }
+
+    /// <summary>
+    /// The skin's background layers; a skin without them shows its background picture, or else its video, filling the
+    /// screen
+    /// </summary>
+    private static List<(BackgroundLayer, ImageTexture)> loadBackgroundLayers(SkinProfile skin)
+    {
+        if (skin.Style.Backgrounds.Count == 0)
+        {
+            if (skin.BackgroundImage != null)
+            {
+                return [(new BackgroundLayer { File = BACKGROUND_IMAGE }, skin.BackgroundImage)];
+            }
+
+            return skin.BackgroundVideo != null ? [(new BackgroundLayer { File = BackgroundLayer.VIDEO }, null)] : [];
+        }
+
+        List<(BackgroundLayer, ImageTexture)> layers = [];
+        string folder = $"{Constants.USER_FOLDER}/skins/{SettingsManager.Instance.Settings.Skin.Value}";
+
+        foreach (BackgroundLayer layer in skin.Style.Backgrounds)
+        {
+            if (layer.File == BackgroundLayer.VIDEO)
+            {
+                if (skin.BackgroundVideo != null)
+                {
+                    layers.Add((layer, null));
+                }
+            }
+            else if (layer.File != null && !layer.File.Contains("..", StringComparison.Ordinal) && File.Exists($"{folder}/{layer.File}"))
+            {
+                ImageTexture texture = loadTexture(layer.File);
+
+                if (texture != null)
+                {
+                    layers.Add((layer, texture));
+                }
+            }
+        }
+
+        return layers;
     }
 
     private static ImageTexture loadTexture(string skinPath)

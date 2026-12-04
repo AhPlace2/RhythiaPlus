@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 
 [GlobalClass]
@@ -21,6 +22,12 @@ public partial class SkinProfile : RefCounted
     /// Path of the skin's background video, or null
     /// </summary>
     public string BackgroundVideo { get; set; }
+
+    /// <summary>
+    /// The background shown behind gameplay, bottom first, each picture with its place (see
+    /// <see cref="SkinStyle.Backgrounds"/>); the video's texture is null. Empty when the skin has no background.
+    /// </summary>
+    public List<(BackgroundLayer Layer, ImageTexture Texture)> BackgroundLayers { get; set; } = [];
 
     /// <summary>
     /// Font for the in-game HUD text, or null for the game's own fonts

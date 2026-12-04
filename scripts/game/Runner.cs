@@ -25,6 +25,12 @@ public partial class Runner : Node3D
 
     public Map Map;
     public double Speed = 1;
+
+    /// <summary>
+    /// Seconds the game has been slowing down after a death (see <see cref="SettingsProfile.DeathSlowdown"/>), or -1
+    /// </summary>
+    private double dyingFor = -1;
+    private const double death_slowdown_seconds = 1;
     public bool Paused = false;
     public bool Playing = false;
     public bool StopQueued = false;
@@ -51,8 +57,6 @@ public partial class Runner : Node3D
     public Camera3D Camera;
 
     // Far enough to sit behind every gameplay object, well inside the camera's far plane
-    private const float background_distance = 2000;
-    private MeshInstance3D backgroundImage;
     private VideoBackground backgroundVideo;
 
     // The game's own HUD fonts and label looks, to put back when the next skin does not change them
@@ -67,6 +71,7 @@ public partial class Runner : Node3D
     // Skin effects: hit effects with the notes, shapes over the background
     private HitEffects hitEffects;
     private BackgroundEffects backgroundEffects;
+    private FailVignette failVignette;
 
     // Panels before the skin moved and turned them, to put back when the game ends
     private Transform3D? panelLeftBeforeSkin;
@@ -412,7 +417,7 @@ public partial class Runner : Node3D
         };
 
     /// <summary>
-    /// Starts the skin's hit effect and background shapes for this game
+    /// Starts the skin's hit effect for this game
     /// </summary>
     private void applySkinEffects()
     {
@@ -424,10 +429,32 @@ public partial class Runner : Node3D
 
         hitEffects.Setup(this, settings);
 
-        SkinStyle style = SkinManager.Instance.Skin.Style;
-
-        if (!BackgroundEffects.Wanted(style))
+        if (FailVignette.Wanted(SkinManager.Instance.Skin.Style) && (failVignette == null || !IsInstanceValid(failVignette)))
         {
+            failVignette = new FailVignette();
+            AddChild(failVignette);
+        }
+
+        failVignette?.Setup(this);
+    }
+
+    /// <summary>
+    /// Shows the skin's background picture or video far behind the playfield, with its moving shapes
+    /// </summary>
+    private void applyBackgroundImage()
+    {
+        stopBackgroundVideo();
+
+        SkinProfile skin = SkinManager.Instance.Skin;
+
+        if (skin.BackgroundVideo != null && skin.BackgroundLayers.Exists(layer => layer.Layer.File == BackgroundLayer.VIDEO))
+        {
+            backgroundVideo = VideoBackground.Open(skin.BackgroundVideo);
+        }
+
+        if (!BackgroundEffects.Wanted(skin))
+        {
+            // Removed right away, not only queued, so the previous game's background never shows with the new one
             backgroundEffects?.GetParent()?.RemoveChild(backgroundEffects);
             backgroundEffects?.QueueFree();
             backgroundEffects = null;
@@ -440,70 +467,7 @@ public partial class Runner : Node3D
             Camera.AddChild(backgroundEffects);
         }
 
-        backgroundEffects.Setup(this, Camera.Fov, GetViewport().GetVisibleRect().Size);
-    }
-
-    /// <summary>
-    /// Shows the skin's background image far behind the playfield, filling the view
-    /// </summary>
-    private void applyBackgroundImage()
-    {
-        // Removed right away, not only queued, so the previous game's background never shows with the new one
-        if (backgroundImage != null && IsInstanceValid(backgroundImage))
-        {
-            backgroundImage.GetParent()?.RemoveChild(backgroundImage);
-            backgroundImage.QueueFree();
-        }
-
-        backgroundImage = null;
-        stopBackgroundVideo();
-
-        SkinProfile skin = SkinManager.Instance.Skin;
-        Texture2D texture = skin.BackgroundImage;
-
-        // A video plays only when the skin has no picture
-        if (texture == null && skin.BackgroundVideo != null)
-        {
-            backgroundVideo = VideoBackground.Open(skin.BackgroundVideo);
-            texture = backgroundVideo?.Texture;
-        }
-
-        if (texture == null || texture.GetHeight() == 0)
-        {
-            return;
-        }
-
-        float height = 2 * background_distance * Mathf.Tan(Mathf.DegToRad(Camera.Fov) / 2);
-        Vector2 view = GetViewport().GetVisibleRect().Size;
-        float viewAspect = view.Y > 0 ? view.X / view.Y : 16f / 9;
-        float imageAspect = texture.GetWidth() / (float)texture.GetHeight();
-
-        // Cover the view without stretching, with room for camera parallax and the playfield offset
-        Vector2 size = imageAspect > viewAspect ? new(height * imageAspect, height) : new(height * viewAspect, height * viewAspect / imageAspect);
-
-        backgroundImage = new MeshInstance3D
-        {
-            Name = "BackgroundImage",
-            Mesh = new QuadMesh { Size = size * 1.15f },
-            Position = new(0, 0, -background_distance),
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride = new StandardMaterial3D
-            {
-                AlbedoTexture = texture,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                // Drawn first among see-through objects and without depth test: it covers the space's 3D scenery
-                // (like a background in Steam Rhythia) but stays under the playfield, notes and HUD
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                NoDepthTest = true,
-                RenderPriority = (int)Material.RenderPriorityMin,
-                DisableFog = true,
-                DisableAmbientLight = true,
-                TextureFilter =
-                    backgroundVideo != null ? BaseMaterial3D.TextureFilterEnum.Linear : BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps,
-            },
-        };
-
-        Camera.AddChild(backgroundImage);
+        backgroundEffects.Setup(this, Camera.Fov, GetViewport().GetVisibleRect().Size, backgroundVideo?.Texture, Renderers[0]);
     }
 
     private void stopBackgroundVideo()
@@ -540,7 +504,22 @@ public partial class Runner : Node3D
             return;
         }
 
-        Attempt.Progress += delta * 1000 * Speed;
+        // After a death the game slows to a stop, then ends
+        double pace = 1;
+
+        if (dyingFor >= 0)
+        {
+            dyingFor += delta;
+            pace = Math.Max(0, 1 - dyingFor / death_slowdown_seconds);
+
+            if (pace <= 0)
+            {
+                dyingFor = -1;
+                QueueStop();
+            }
+        }
+
+        Attempt.Progress += delta * 1000 * Speed * pace;
 
         // De-sync corrector
 
@@ -550,7 +529,11 @@ public partial class Runner : Node3D
                 Attempt.Progress - Attempt.AudioOffset - (1000 * (SoundManager.Song.GetPlaybackPosition() + AudioServer.GetTimeSinceLastMix()));
 
             // if de-sync is over 40 milliseconds, then slightly adjust the speed of the song until under 40 milliseconds
-            if (Math.Abs(audioDelay / Speed) > Math.Max(40, delta))
+            if (dyingFor >= 0)
+            {
+                SoundManager.Song.PitchScale = (float)Math.Max(0.01, Speed * pace);
+            }
+            else if (Math.Abs(audioDelay / Speed) > Math.Max(40, delta))
             {
                 SoundManager.Song.PitchScale = (float)Math.Clamp(Speed + audioDelay / 1000, Math.Max(0.01, Speed - 0.5), Speed + 0.5);
             }
@@ -725,6 +708,7 @@ public partial class Runner : Node3D
 
         Map = Attempt.Map;
         Speed = Attempt.Speed;
+        dyingFor = -1;
 
         ObjectIndicesStart = [];
         ObjectIndicesEnd = [];
@@ -960,6 +944,7 @@ public partial class Runner : Node3D
 
         Playing = false;
         StopQueued = false;
+        dyingFor = -1;
         Attempt.Stopped = true;
         stopBackgroundVideo();
 
@@ -1129,7 +1114,14 @@ public partial class Runner : Node3D
 
             if (!Attempt.Settings.AutoRestartOnDeath && checkFail(hit, Attempt.Health))
             {
-                QueueStop();
+                if (Attempt.Settings.DeathSlowdown && !Attempt.IsReplay && Playing)
+                {
+                    dyingFor = Math.Max(dyingFor, 0);
+                }
+                else
+                {
+                    QueueStop();
+                }
             }
         }
 

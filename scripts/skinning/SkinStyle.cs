@@ -105,6 +105,25 @@ public sealed class SkinStyle
     public bool AccentFromHitNote { get; set; }
 
     /// <summary>
+    /// The pack's background, as pictures (and at most one video) laid over each other, the first at the bottom.
+    /// Empty when the skin has none, or only the plain background picture of older skins.
+    /// </summary>
+    public List<BackgroundLayer> Backgrounds { get; set; } = [];
+
+    /// <summary>
+    /// Color filling the screen under the background pictures, as #rrggbb, or null; and how strongly the space's
+    /// moving scenery (tunnel, grid or waves) shows over it, 0 for not at all
+    /// </summary>
+    public string BackgroundColor { get; set; }
+    public double SpaceOpacity { get; set; }
+
+    /// <summary>
+    /// Color, as #rrggbb, and strongest opacity of the glow around the screen's edges as health runs out; 0 for none
+    /// </summary>
+    public string FailVignetteColor { get; set; }
+    public double FailVignetteOpacity { get; set; }
+
+    /// <summary>
     /// Extra space between the playfield and the side panels, in panel pixels
     /// </summary>
     public double PanelGap { get; set; }
@@ -148,7 +167,10 @@ public sealed class SkinStyle
         && ComboSize == 100
         && ComboPosition == null
         && !ShowGrade
-        && !ShowPauses;
+        && !ShowPauses
+        && Backgrounds.Count == 0
+        && BackgroundColor == null
+        && FailVignetteOpacity == 0;
 
     public static Color? ParseColor(string html) => html != null && Color.HtmlIsValid(html) ? Color.FromHtml(html) : null;
 
@@ -171,4 +193,55 @@ public sealed class SkinStyle
     }
 
     public void Save(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, json_options));
+}
+
+/// <summary>
+/// One picture of a skin's background (see <see cref="SkinStyle.Backgrounds"/>), placed on the screen like a sticker,
+/// or in the game's space next to the playfield
+/// </summary>
+public sealed class BackgroundLayer
+{
+    /// <summary>
+    /// The value of <see cref="File"/> for the skin's background video
+    /// </summary>
+    public const string VIDEO = "video";
+
+    /// <summary>
+    /// The picture, as a path in the skin's folder, or <see cref="VIDEO"/>
+    /// </summary>
+    public string File { get; set; }
+
+    /// <summary>
+    /// How the picture fills its box: "cover" (all of the box, cutting off what does not fit), "contain" (all of the
+    /// picture) or "stretch" (the box's shape)
+    /// </summary>
+    public string Fit { get; set; } = "cover";
+
+    /// <summary>
+    /// Where the middle of the box is and how large it is, as parts of the screen's width and height; how far it is
+    /// turned, in degrees clockwise; and whether the picture is mirrored
+    /// </summary>
+    public double CenterX { get; set; } = 0.5;
+    public double CenterY { get; set; } = 0.5;
+    public double Width { get; set; } = 1;
+    public double Height { get; set; } = 1;
+    public double Rotation { get; set; }
+    public bool Flip { get; set; }
+
+    /// <summary>
+    /// Color the picture is multiplied by, as #rrggbb, and its opacity
+    /// </summary>
+    public string Tint { get; set; }
+    public double Opacity { get; set; } = 1;
+
+    /// <summary>
+    /// True when the picture stands in the game's space instead of on the screen, at <see cref="SpaceX"/>,
+    /// <see cref="SpaceY"/> in playfield units (a note is one unit) and <see cref="SpaceWidth"/> by
+    /// <see cref="SpaceHeight"/> large
+    /// </summary>
+    public bool InSpace { get; set; }
+    public double SpaceX { get; set; }
+    public double SpaceY { get; set; }
+    public double SpaceWidth { get; set; } = 1;
+    public double SpaceHeight { get; set; } = 1;
 }
