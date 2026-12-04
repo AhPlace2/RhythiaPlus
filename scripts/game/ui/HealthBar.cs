@@ -27,6 +27,7 @@ public partial class HealthBar : UIComponent
         healthBarBGTexture.Texture = SkinManager.Instance.Skin.HealthBackgroundImage;
 
         healthBarTexture.Modulate = new(0xffffffff);
+        healthBarBGTexture.Modulate = healthBarTexture.Modulate;
 
         healthBarTexture.Visible = !Runner.Attempt.Settings.SuperSimpleHUD;
         healthBarBGTexture.Visible = !Runner.Attempt.Settings.SuperSimpleHUD;

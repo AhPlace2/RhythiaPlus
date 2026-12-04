@@ -13,7 +13,9 @@ internal static partial class MediaFoundation
     public const uint MF_VERSION = 0x0002_0070;
     public const uint MF_SOURCE_READER_FIRST_VIDEO_STREAM = 0xFFFF_FFFC;
     public const uint MF_SOURCE_READER_ALL_STREAMS = 0xFFFF_FFFE;
+    public const uint MF_SOURCE_READERF_ERROR = 0x1;
     public const uint MF_SOURCE_READERF_ENDOFSTREAM = 0x2;
+    public const uint MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED = 0x20;
     public const ushort VT_I8 = 20;
 
     public static readonly Guid MF_MT_MAJOR_TYPE = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f");

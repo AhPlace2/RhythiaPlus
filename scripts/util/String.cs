@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -28,7 +29,8 @@ public class String
         double difference = now - time;
         bool future = difference < 0;
 
-        seconds = Math.Floor(difference);
+        // count the units on the absolute difference so future times reach the "in {0} ..." strings
+        seconds = Math.Floor(Math.Abs(difference));
         minutes = Math.Floor(seconds / 60);
         hours = Math.Floor(minutes / 60);
         days = Math.Floor(hours / 24);
@@ -58,11 +60,16 @@ public class String
         return value.ToString("N0", CultureInfo.CurrentCulture);
     }
 
+    private static readonly ConcurrentDictionary<int, Regex> zalgo_regexes = new();
+
     public static string SanitizeZalgo(string input, int limit = 3)
     {
-        var zalgoSpamRegex = new Regex("([\\p{M}]){" + (limit + 1) + ",}");
+        limit = Math.Max(0, limit);
 
-        return zalgoSpamRegex.Replace(input, "$1");
+        var zalgoSpamRegex = zalgo_regexes.GetOrAdd(limit, l => new Regex("\\p{M}{" + (l + 1) + ",}", RegexOptions.Compiled));
+
+        // keep the first `limit` marks of each run
+        return zalgoSpamRegex.Replace(input, match => match.Value[..limit]);
     }
 
     private static readonly Regex ansi_escape_regex = new("\u001B(?:\\[[0-?]*[ -/]*[@-~]|[@-Z\\\\-_])", RegexOptions.Compiled);

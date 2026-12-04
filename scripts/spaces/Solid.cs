@@ -5,6 +5,7 @@ namespace spaces;
 public partial class Solid : BaseSpace
 {
     private Color defaultEnvironmentColor;
+    private bool hasCover;
 
     public override void _Ready()
     {
@@ -34,38 +35,14 @@ public partial class Solid : BaseSpace
     {
         base.UpdateMap(map);
 
+        // Cover is never null (maps without one get the default texture)
+        hasCover = map.Cover != Map.DefaultCover;
+
         var color = defaultEnvironmentColor;
 
-        if (!Playing && Cover != null)
+        if (!Playing && hasCover)
         {
-            var coverImage = Cover.GetImage();
-
-            if (coverImage.IsCompressed())
-            {
-                return;
-            }
-
-            var avg = Vector3.Zero;
-            int pixelCount = 0;
-
-            for (int x = 0; x < coverImage.GetWidth(); x++)
-            {
-                for (int y = 0; y < coverImage.GetHeight(); y++)
-                {
-                    var pixel = coverImage.GetPixel(x, y);
-
-                    if (pixel.A == 0)
-                    {
-                        continue;
-                    }
-
-                    avg += new Vector3(pixel.R, pixel.G, pixel.B);
-                    pixelCount++;
-                }
-            }
-
-            avg /= pixelCount;
-            color = new(avg.X, avg.Y, avg.Z);
+            color = AverageColor(Cover.GetImage()) ?? defaultEnvironmentColor;
         }
 
         updateColor(color);
@@ -79,6 +56,6 @@ public partial class Solid : BaseSpace
             darkened = color.Darkened(0.9f);
         }
 
-        WorldEnvironment.Environment.BackgroundColor = Playing ? darkened : (Cover != null ? darkened : defaultEnvironmentColor);
+        WorldEnvironment.Environment.BackgroundColor = Playing ? darkened : (hasCover ? darkened : defaultEnvironmentColor);
     }
 }

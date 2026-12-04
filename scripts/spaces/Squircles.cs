@@ -9,6 +9,7 @@ public partial class Squircles : BaseSpace
 
     private Color defaultEnvironmentColor;
     private Color defaultParticleColor;
+    private bool hasCover;
 
     public override void _Ready()
     {
@@ -42,38 +43,14 @@ public partial class Squircles : BaseSpace
     {
         base.UpdateMap(map);
 
+        // Cover is never null (maps without one get the default texture)
+        hasCover = map.Cover != Map.DefaultCover;
+
         Color color = defaultParticleColor;
 
-        if (!Playing && Cover != null)
+        if (!Playing && hasCover)
         {
-            Image coverImage = Cover.GetImage();
-
-            if (coverImage.IsCompressed())
-            {
-                return;
-            }
-
-            Vector3 avg = Vector3.Zero;
-            int pixelCount = 0;
-
-            for (int x = 0; x < coverImage.GetWidth(); x++)
-            {
-                for (int y = 0; y < coverImage.GetHeight(); y++)
-                {
-                    Color pixel = coverImage.GetPixel(x, y);
-
-                    if (pixel.A == 0)
-                    {
-                        continue;
-                    }
-
-                    avg += new Vector3(pixel.R, pixel.G, pixel.B);
-                    pixelCount++;
-                }
-            }
-
-            avg /= pixelCount;
-            color = new(avg.X, avg.Y, avg.Z);
+            color = AverageColor(Cover.GetImage()) ?? defaultParticleColor;
         }
 
         updateColor(color);
@@ -87,7 +64,7 @@ public partial class Squircles : BaseSpace
             darkened = color.Darkened(0.9f);
         }
 
-        WorldEnvironment.Environment.BackgroundColor = Playing ? darkened : (Cover != null ? darkened : defaultEnvironmentColor);
+        WorldEnvironment.Environment.BackgroundColor = Playing ? darkened : (hasCover ? darkened : defaultEnvironmentColor);
         particlesNear.Color = color.Lightened(0.1f);
         particlesFar.Color = particlesNear.Color;
     }

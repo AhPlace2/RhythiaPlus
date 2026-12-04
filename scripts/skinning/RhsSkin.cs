@@ -211,12 +211,13 @@ public static partial class RhsSkin
 
         string skins = $"{Constants.USER_FOLDER}/skins";
         string skinName = freeSkinName(skins, sanitize(name), sourceId);
-        string target = $"{skins}/{skinName}";
 
-        if (Directory.Exists(target))
-        {
-            Directory.Delete(target, true);
-        }
+        // The skin is built in a folder of its own and swapped in at the end, so a failed install never leaves the skin
+        // it replaces half deleted. That folder is outside the skins folder, where it would show as a skin; what an
+        // earlier failed install left there is cleared first.
+        string staging = $"{Constants.USER_FOLDER}/cache/skin_install";
+        tryDeleteDirectory(staging);
+        string target = $"{staging}/{Guid.NewGuid():N}";
 
         CopyDirectory($"{skins}/default", target);
         File.Delete($"{target}/config.toml");
@@ -295,7 +296,64 @@ public static partial class RhsSkin
             File.WriteAllText($"{target}/config.toml", config);
         }
 
+        replaceDirectory(target, $"{skins}/{skinName}", staging);
+
         return skinName;
+    }
+
+    /// <summary>
+    /// Puts the finished folder <paramref name="built"/> in place of <paramref name="folder"/>. The old folder is moved
+    /// away whole into <paramref name="staging"/> first: when it cannot be, because a file in it is open, it stays as it
+    /// was and this throws.
+    /// </summary>
+    private static void replaceDirectory(string built, string folder, string staging)
+    {
+        string old = null;
+
+        if (Directory.Exists(folder))
+        {
+            // A background video playing from the old skin keeps its file open
+            VideoBackground.CloseFolder(folder);
+            old = $"{staging}/{Guid.NewGuid():N}";
+            Directory.Move(folder, old);
+        }
+
+        try
+        {
+            Directory.Move(built, folder);
+        }
+        catch
+        {
+            if (old != null)
+            {
+                Directory.Move(old, folder);
+            }
+
+            throw;
+        }
+
+        if (old != null)
+        {
+            tryDeleteDirectory(old);
+        }
+    }
+
+    /// <summary>
+    /// Deletes a folder that is only in the way; one that cannot be deleted now is left for the next try
+    /// </summary>
+    private static void tryDeleteDirectory(string folder)
+    {
+        try
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Logger.Log($"Could not delete {folder}: {exception.Message}");
+        }
     }
 
     /// <summary>

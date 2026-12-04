@@ -31,7 +31,8 @@ public partial class Tunnel : BaseSpace
         // Ring movement
         if (settings.SpaceEffects)
         {
-            rings.Position = Vector3.Back * (float)(Time.GetTicksMsec() / 1000f * settings.ApproachRate / 2) % ring_loop_end;
+            // Double math, wrapped before the float cast: a float clock loses precision after long uptimes
+            rings.Position = Vector3.Back * (float)(Time.GetTicksMsec() / 1000.0 * settings.ApproachRate / 2 % ring_loop_end);
         }
 
         // Hit FX

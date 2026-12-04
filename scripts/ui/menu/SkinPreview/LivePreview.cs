@@ -60,6 +60,9 @@ public partial class LivePreview : Node3D
     private VideoBackground video;
     private string videoPath;
 
+    // When the video file was last written, so a reloaded skin reopens its video only when the file changed
+    private DateTime videoStamp;
+
     /// <summary>
     /// A note reached the grid: true when the cursor hit it
     /// </summary>
@@ -134,8 +137,8 @@ public partial class LivePreview : Node3D
     {
         hitEffects.Setup(null, SettingsManager.Instance.Settings);
 
-        // A reloaded skin may have a new video at the same path
-        closeVideo();
+        // A reloaded skin keeps its playing video unless the file changed or was closed (see updateVideo); the skin is
+        // loaded several times when a profile is switched, and opening a video waits for its first frame
         applyBackground();
 
         // After the HUD parts of the preview took the new skin's pictures
@@ -227,14 +230,17 @@ public partial class LivePreview : Node3D
     private void updateVideo(SkinProfile skin)
     {
         string wanted = wantedVideo(skin);
+        DateTime stamp = wanted != null ? System.IO.File.GetLastWriteTimeUtc(wanted) : default;
 
-        if (wanted == videoPath)
+        // A new video file at the same path (a reinstalled skin) is opened again, and so is one closed to replace it
+        if (wanted == videoPath && stamp == videoStamp && video?.Closed != true)
         {
             return;
         }
 
         closeVideo();
         videoPath = wanted;
+        videoStamp = stamp;
         video = wanted != null ? VideoBackground.Open(wanted) : null;
     }
 
@@ -243,6 +249,7 @@ public partial class LivePreview : Node3D
         video?.Dispose();
         video = null;
         videoPath = null;
+        videoStamp = default;
     }
 
     /// <summary>

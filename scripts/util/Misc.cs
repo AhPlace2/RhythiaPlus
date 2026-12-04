@@ -126,6 +126,13 @@ public class Misc
             return null;
         }
 
+        // A small file can declare a size that takes gigabytes once decoded
+        if (RhsSkin.ImageTooLarge(buffer))
+        {
+            Logger.Log($"Skipped image from buffer: larger than {RhsSkin.MAX_IMAGE_SIDE} pixels");
+            return null;
+        }
+
         Image img = new Image();
 
         bool isPng = buffer[0] == 137 && buffer[1] == 80 && buffer[2] == 78 && buffer[3] == 71;

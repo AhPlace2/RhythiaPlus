@@ -1,8 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
 
 public class Bindable<T> : IDisposable
 {
-    public EventHandler<BindableEventArgs<T>> ValueChanged;
+    public event EventHandler<BindableEventArgs<T>> ValueChanged;
 
     public string Name { get; }
 
@@ -14,6 +15,12 @@ public class Bindable<T> : IDisposable
         set
         {
             var old = field;
+
+            if (EqualityComparer<T>.Default.Equals(old, value))
+            {
+                return;
+            }
+
             field = value;
             ValueChanged?.Invoke(this, new BindableEventArgs<T>(value, old));
         }
@@ -34,5 +41,5 @@ public class Bindable<T> : IDisposable
 
     public void Dispose() => ValueChanged = null;
 
-    public override string ToString() => Value.ToString();
+    public override string ToString() => Value?.ToString() ?? "null";
 }

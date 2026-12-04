@@ -36,7 +36,7 @@ public partial class Conspiracy : BaseSpace
         {
             scrollingQuestionMarkTexture.Uv1Offset += Vector3.Up * (float)delta / 10;
 
-            icons.Position = iconsStartPos + Vector3.Up * (float)Mathf.Sin(Time.GetTicksMsec() / 1000f);
+            icons.Position = iconsStartPos + Vector3.Up * (float)Mathf.Sin(Time.GetTicksMsec() / 1000.0);
 
             if (scrollingText.Position.Z < scrolling_text_loop_end)
             {

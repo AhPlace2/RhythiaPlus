@@ -26,7 +26,8 @@ public partial class KeybindsManager : Node
     {
         var settings = SettingsManager.Instance.Settings;
 
-        if (@event is InputEventKey eventKey && eventKey.Pressed)
+        // every shortcut here toggles, so ignore key repeat from holding the key down
+        if (@event is InputEventKey eventKey && eventKey.Pressed && !eventKey.Echo)
         {
             switch (eventKey.Keycode)
             {

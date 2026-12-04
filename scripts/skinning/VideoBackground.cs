@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading;
@@ -21,15 +23,24 @@ public sealed class VideoBackground : IDisposable
 
     public Vector2I Size { get; private set; }
 
+    // Every video playing, so the ones playing from a skin folder can be stopped before the folder is replaced
+    private static readonly Lock open_lock = new();
+    private static readonly List<VideoBackground> open_videos = [];
+
     private readonly string path;
     private readonly ManualResetEventSlim firstFrame = new();
     private readonly Lock frameLock = new();
+
+    // Frame buffers not in use, filled again instead of new ones: at most one is being decoded, one waits and one is
+    // being shown, so two spares are always enough
+    private readonly Stack<byte[]> spares = new();
     private Thread thread;
     private volatile bool stopping;
     private byte[] pending;
-    private byte[] spare;
+    private Vector2I pendingSize;
     private Image image;
-    private string error;
+    private volatile string error;
+    private bool errorLogged;
 
     private VideoBackground(string path)
     {
@@ -53,6 +64,12 @@ public sealed class VideoBackground : IDisposable
 
         var video = new VideoBackground(path);
         video.thread = new Thread(video.run) { IsBackground = true, Name = "Background video" };
+
+        lock (open_lock)
+        {
+            open_videos.Add(video);
+        }
+
         video.thread.Start();
 
         // The first frame says how large the video is
@@ -74,11 +91,20 @@ public sealed class VideoBackground : IDisposable
     public void Update()
     {
         byte[] frame;
+        Vector2I size;
 
         lock (frameLock)
         {
             frame = pending;
+            size = pendingSize;
             pending = null;
+        }
+
+        // Decoding errors after the first frame have no one else to report them; the last frame stays
+        if (error != null && !errorLogged)
+        {
+            errorLogged = true;
+            Logger.Error($"Background video {path} stopped: {error}");
         }
 
         if (frame == null)
@@ -86,28 +112,80 @@ public sealed class VideoBackground : IDisposable
             return;
         }
 
-        if (image == null)
+        Size = size;
+
+        if (image == null || image.GetWidth() != size.X || image.GetHeight() != size.Y)
         {
-            image = Image.CreateFromData(Size.X, Size.Y, false, Image.Format.Rgba8, frame);
-            Texture = ImageTexture.CreateFromImage(image);
+            // First frame, or the video's frame size changed; the texture stays the same object for whoever shows it
+            image = Image.CreateFromData(size.X, size.Y, false, Image.Format.Rgba8, frame);
+
+            if (Texture == null)
+            {
+                Texture = ImageTexture.CreateFromImage(image);
+            }
+            else
+            {
+                Texture.SetImage(image);
+            }
         }
         else
         {
-            image.SetData(Size.X, Size.Y, false, Image.Format.Rgba8, frame);
+            image.SetData(size.X, size.Y, false, Image.Format.Rgba8, frame);
             Texture.Update(image);
         }
 
         lock (frameLock)
         {
-            spare = frame;
+            recycle(frame);
         }
     }
 
+    /// <summary>
+    /// True once the video stopped playing: disposed, or stopped by <see cref="CloseFolder"/>. It keeps showing its last
+    /// frame; open it again to play it again.
+    /// </summary>
+    public bool Closed => stopping;
+
     public void Dispose()
     {
-        stopping = true;
-        thread?.Join(TimeSpan.FromSeconds(2));
+        stop();
         firstFrame.Dispose();
+    }
+
+    /// <summary>
+    /// Stops every video playing from inside <paramref name="folder"/>, so the folder's files can be deleted or replaced.
+    /// Safe to call from any thread.
+    /// </summary>
+    public static void CloseFolder(string folder)
+    {
+        string prefix =
+            System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(folder)) + System.IO.Path.DirectorySeparatorChar;
+        VideoBackground[] inside;
+
+        lock (open_lock)
+        {
+            inside = [.. open_videos.Where(video => System.IO.Path.GetFullPath(video.path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))];
+        }
+
+        foreach (VideoBackground video in inside)
+        {
+            video.stop();
+        }
+    }
+
+    /// <summary>
+    /// Stops decoding, which closes the video file. The texture keeps the last frame.
+    /// </summary>
+    private void stop()
+    {
+        stopping = true;
+
+        lock (open_lock)
+        {
+            open_videos.Remove(this);
+        }
+
+        thread?.Join(TimeSpan.FromSeconds(2));
     }
 
     private void run()
@@ -142,19 +220,30 @@ public sealed class VideoBackground : IDisposable
 
         try
         {
-            MediaFoundation.Check(MediaFoundation.MFCreateAttributes(out MediaFoundation.IMFAttributes attributes, 1));
-            // Lets the reader convert to RGB and scale
-            attributes.SetUINT32(MediaFoundation.MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1);
-            MediaFoundation.Check(MediaFoundation.MFCreateSourceReaderFromURL(path, attributes, out MediaFoundation.IMFSourceReader reader));
+            MediaFoundation.IMFAttributes attributes = null;
+            MediaFoundation.IMFSourceReader reader = null;
 
             try
             {
+                MediaFoundation.Check(MediaFoundation.MFCreateAttributes(out attributes, 1));
+                // Lets the reader convert to RGB and scale
+                attributes.SetUINT32(MediaFoundation.MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1);
+                MediaFoundation.Check(MediaFoundation.MFCreateSourceReaderFromURL(path, attributes, out reader));
+
                 play(reader);
             }
             finally
             {
-                Marshal.ReleaseComObject(reader);
-                Marshal.ReleaseComObject(attributes);
+                // Also when opening failed, so nothing is left for the garbage collector after Media Foundation shut down
+                if (reader != null)
+                {
+                    Marshal.ReleaseComObject(reader);
+                }
+
+                if (attributes != null)
+                {
+                    Marshal.ReleaseComObject(attributes);
+                }
             }
         }
         finally
@@ -172,8 +261,16 @@ public sealed class VideoBackground : IDisposable
         reader.SetStreamSelection(video_stream, true);
 
         reader.GetNativeMediaType(video_stream, 0, out MediaFoundation.IMFMediaType native);
-        Vector2I nativeSize = MediaFoundation.GetSize(native);
-        Marshal.ReleaseComObject(native);
+        Vector2I nativeSize;
+
+        try
+        {
+            nativeSize = MediaFoundation.GetSize(native);
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(native);
+        }
 
         Vector2I wanted = fit(nativeSize);
 
@@ -182,12 +279,7 @@ public sealed class VideoBackground : IDisposable
             throw new InvalidOperationException("the video format is not supported (a codec may be missing)");
         }
 
-        reader.GetCurrentMediaType(video_stream, out MediaFoundation.IMFMediaType current);
-        Vector2I size = MediaFoundation.GetSize(current);
-        int stride = current.GetUINT32(MediaFoundation.MF_MT_DEFAULT_STRIDE, out uint defaultStride) == 0 ? (int)defaultStride : size.X * 4;
-        Marshal.ReleaseComObject(current);
-
-        Size = size;
+        (Vector2I size, int stride) = currentFormat(reader);
         long clockStart = System.Diagnostics.Stopwatch.GetTimestamp();
         long loopOffset = 0;
         long lastTime = 0;
@@ -195,35 +287,45 @@ public sealed class VideoBackground : IDisposable
         while (!stopping)
         {
             reader.ReadSample(video_stream, 0, out _, out uint flags, out long time, out MediaFoundation.IMFSample sample);
+            byte[] frame;
 
-            if ((flags & MediaFoundation.MF_SOURCE_READERF_ENDOFSTREAM) != 0)
+            try
+            {
+                // The reader gives nothing more after an error; reading on would only spin
+                if ((flags & MediaFoundation.MF_SOURCE_READERF_ERROR) != 0)
+                {
+                    throw new InvalidOperationException("the video could not be decoded any further");
+                }
+
+                if ((flags & MediaFoundation.MF_SOURCE_READERF_ENDOFSTREAM) != 0)
+                {
+                    // Loop: start again from the beginning, after the last frame's time
+                    var start = new MediaFoundation.PropVariant { Type = MediaFoundation.VT_I8, Value = 0 };
+                    reader.SetCurrentPosition(Guid.Empty, ref start);
+                    loopOffset += Math.Max(lastTime, 1);
+                    continue;
+                }
+
+                // The decoder's output changed, for example its frame size; this sample already has the new format
+                if ((flags & MediaFoundation.MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) != 0)
+                {
+                    (size, stride) = currentFormat(reader);
+                }
+
+                if (sample == null)
+                {
+                    continue;
+                }
+
+                frame = takeBuffer(size);
+                copyFrame(sample, frame, size, stride);
+            }
+            finally
             {
                 if (sample != null)
                 {
                     Marshal.ReleaseComObject(sample);
                 }
-
-                // Loop: start again from the beginning, after the last frame's time
-                var start = new MediaFoundation.PropVariant { Type = MediaFoundation.VT_I8, Value = 0 };
-                reader.SetCurrentPosition(Guid.Empty, ref start);
-                loopOffset += Math.Max(lastTime, 1);
-                continue;
-            }
-
-            if (sample == null)
-            {
-                continue;
-            }
-
-            byte[] frame = takeBuffer(size);
-
-            try
-            {
-                copyFrame(sample, frame, size, stride);
-            }
-            finally
-            {
-                Marshal.ReleaseComObject(sample);
             }
 
             lastTime = time;
@@ -239,7 +341,10 @@ public sealed class VideoBackground : IDisposable
 
             lock (frameLock)
             {
+                // A frame the main thread did not take in time is filled again later, not left to the garbage collector
+                recycle(pending);
                 pending = frame;
+                pendingSize = size;
             }
 
             if (!firstFrame.IsSet)
@@ -249,14 +354,56 @@ public sealed class VideoBackground : IDisposable
         }
     }
 
+    /// <summary>
+    /// The size and row stride of the frames the reader gives now
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static (Vector2I Size, int Stride) currentFormat(MediaFoundation.IMFSourceReader reader)
+    {
+        reader.GetCurrentMediaType(MediaFoundation.MF_SOURCE_READER_FIRST_VIDEO_STREAM, out MediaFoundation.IMFMediaType current);
+
+        try
+        {
+            Vector2I size = MediaFoundation.GetSize(current);
+            int stride = current.GetUINT32(MediaFoundation.MF_MT_DEFAULT_STRIDE, out uint defaultStride) == 0 ? (int)defaultStride : size.X * 4;
+
+            return (size, stride);
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(current);
+        }
+    }
+
     private byte[] takeBuffer(Vector2I size)
     {
+        int length = size.X * size.Y * 4;
+
         lock (frameLock)
         {
-            byte[] buffer = spare;
-            spare = null;
+            // Buffers of an earlier frame size are dropped
+            while (spares.Count > 0)
+            {
+                byte[] buffer = spares.Pop();
 
-            return buffer != null && buffer.Length == size.X * size.Y * 4 ? buffer : new byte[size.X * size.Y * 4];
+                if (buffer.Length == length)
+                {
+                    return buffer;
+                }
+            }
+        }
+
+        return new byte[length];
+    }
+
+    /// <summary>
+    /// Keeps a frame buffer to fill again. Call with <see cref="frameLock"/> held.
+    /// </summary>
+    private void recycle(byte[] buffer)
+    {
+        if (buffer != null && spares.Count < 2)
+        {
+            spares.Push(buffer);
         }
     }
 

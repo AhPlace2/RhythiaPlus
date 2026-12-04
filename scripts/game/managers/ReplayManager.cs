@@ -121,17 +121,31 @@ public partial class ReplayManager : Node
             file.StoreFloat(frame[2]);
         }
 
-        file.Seek(file.GetLength());
-        file.Store64(attempt.FirstNote);
-        file.Store64(attempt.Sum);
+        // a later note can be judged while an earlier one is still in its hit window, so judged notes aren't
+        // always FirstNote..FirstNote+Sum; store up to the last judged note and mark unjudged ones in between as 255
+        int low = Math.Min((int)attempt.FirstNote, attempt.HitsInfo.Length);
+        int high = low;
 
-        int low = Math.Max(0, (int)attempt.FirstNote);
-        int high = Math.Clamp((int)(attempt.FirstNote + attempt.Sum), low, int.MaxValue);
+        for (int i = Math.Min(attempt.Map.Notes.Length, attempt.HitsInfo.Length) - 1; i >= low; i--)
+        {
+            if (attempt.Map.Notes[i].LastResult != HitResult.None)
+            {
+                high = i + 1;
+                break;
+            }
+        }
+
+        file.Seek(file.GetLength());
+        file.Store64((ulong)low);
+        file.Store64((ulong)(high - low));
+
         float[] hitsInfo = attempt.HitsInfo[low..high];
 
         for (int i = 0; i < hitsInfo.Length; i++)
         {
-            file.Store8((byte)(hitsInfo[i] == -1 ? 255 : Math.Min(254, hitsInfo[i] * (254f / 55f))));
+            bool judged = attempt.Map.Notes[low + i].LastResult != HitResult.None;
+
+            file.Store8((byte)(!judged || hitsInfo[i] == -1 ? 255 : Math.Min(254, hitsInfo[i] * (254f / 55f))));
         }
 
         file.Store64((ulong)attempt.ReplaySkips.Count);

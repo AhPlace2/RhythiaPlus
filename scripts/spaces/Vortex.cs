@@ -67,7 +67,7 @@ public partial class Vortex : BaseSpace
         // Rotation
         if (settings.SpaceEffects)
         {
-            squircles.Rotation = Vector3.Forward * (Time.GetTicksMsec() / 8000f);
+            squircles.Rotation = Vector3.Forward * (float)(Time.GetTicksMsec() / 8000.0 % Mathf.Tau);
         }
 
         // Hit FX

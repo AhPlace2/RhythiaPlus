@@ -119,7 +119,7 @@ public partial class PlaytestOverlay : Panel
             }
 
             double value = util.Misc.ParseDoubleInput(input);
-            value = Math.Clamp(value, 0, map.Length);
+            value = Math.Clamp(value, 0, map.Length / 1000.0); // value is in seconds, map.Length in milliseconds
 
             valueEdit.Text = util.String.FormatTime(value);
         }
