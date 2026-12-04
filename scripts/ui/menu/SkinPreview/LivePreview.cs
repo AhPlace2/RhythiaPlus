@@ -6,7 +6,7 @@ using Godot;
 /// changing them: approach rate and distance, fade in and out, note size and opacity, pushback, field of view,
 /// camera parallax, cursor scale and opacity, and the skin's note colors. One note per loop is missed on purpose
 /// so <see cref="HudPreview"/> can show miss popups and the health bar. The skin's background, hit effect and HUD look
-/// show like in game.
+/// show like in game, laid out for the game window's shape and cut off at the sides, with the skin's video playing.
 /// </summary>
 public partial class LivePreview : Node3D
 {
@@ -53,6 +53,12 @@ public partial class LivePreview : Node3D
     // What the background was laid out for, to lay it out again when the view or the field of view changes
     private Vector2 backgroundView;
     private float backgroundFov;
+    private float backgroundAspect;
+
+    // The skin's background video, played only while the preview shows; the path is kept after a failed open so it
+    // is not tried again every frame
+    private VideoBackground video;
+    private string videoPath;
 
     /// <summary>
     /// A note reached the grid: true when the cursor hit it
@@ -121,11 +127,15 @@ public partial class LivePreview : Node3D
     public override void _ExitTree()
     {
         SkinManager.Instance.Loaded -= applySkin;
+        closeVideo();
     }
 
     private void applySkin(SkinProfile skin)
     {
         hitEffects.Setup(null, SettingsManager.Instance.Settings);
+
+        // A reloaded skin may have a new video at the same path
+        closeVideo();
         applyBackground();
 
         // After the HUD parts of the preview took the new skin's pictures
@@ -175,6 +185,7 @@ public partial class LivePreview : Node3D
             Background?.QueueFree();
             Background = null;
             removeSpace();
+            closeVideo();
 
             return;
         }
@@ -185,10 +196,53 @@ public partial class LivePreview : Node3D
             camera.AddChild(Background);
         }
 
+        updateVideo(skin);
         backgroundView = GetViewport().GetVisibleRect().Size;
         backgroundFov = camera.Fov;
-        Background.Setup(null, backgroundFov, backgroundView, null, this);
+        backgroundAspect = gameAspect();
+        Background.Setup(null, backgroundFov, backgroundView, video?.Texture, this, backgroundAspect);
         applySpace(skin);
+    }
+
+    private bool shown => IsVisibleInTree() && SettingsMenu.Instance?.WasSkinPreviewToggled != false;
+
+    /// <summary>
+    /// The shape of the game window, which the game lays the skin's background out for
+    /// </summary>
+    private float gameAspect()
+    {
+        Vector2 window = GetTree().Root.GetVisibleRect().Size;
+
+        return window.X > 0 && window.Y > 0 ? window.X / window.Y : 16f / 9;
+    }
+
+    /// <summary>
+    /// The background video the preview should play now, or null
+    /// </summary>
+    private string wantedVideo(SkinProfile skin) =>
+        shown && skin.BackgroundVideo != null && skin.BackgroundLayers.Exists(layer => layer.Layer.File == BackgroundLayer.VIDEO)
+            ? skin.BackgroundVideo
+            : null;
+
+    private void updateVideo(SkinProfile skin)
+    {
+        string wanted = wantedVideo(skin);
+
+        if (wanted == videoPath)
+        {
+            return;
+        }
+
+        closeVideo();
+        videoPath = wanted;
+        video = wanted != null ? VideoBackground.Open(wanted) : null;
+    }
+
+    private void closeVideo()
+    {
+        video?.Dispose();
+        video = null;
+        videoPath = null;
     }
 
     /// <summary>
@@ -269,18 +323,29 @@ public partial class LivePreview : Node3D
 
     public override void _Process(double delta)
     {
-        bool shown = IsVisibleInTree() && SettingsMenu.Instance?.WasSkinPreviewToggled != false;
+        bool shown = this.shown;
 
-        // The space is drawn only while the preview shows
+        // The space and the video are drawn only while the preview shows
         spaceView?.RenderTargetUpdateMode = shown ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
 
         if (!shown)
         {
             running = false;
+            closeVideo();
             return;
         }
 
-        if (Background != null && (GetViewport().GetVisibleRect().Size != backgroundView || !Mathf.IsEqualApprox(camera.Fov, backgroundFov)))
+        video?.Update();
+
+        if (
+            Background != null
+            && (
+                GetViewport().GetVisibleRect().Size != backgroundView
+                || !Mathf.IsEqualApprox(camera.Fov, backgroundFov)
+                || !Mathf.IsEqualApprox(gameAspect(), backgroundAspect)
+                || wantedVideo(SkinManager.Instance.Skin) != videoPath
+            )
+        )
         {
             applyBackground();
         }

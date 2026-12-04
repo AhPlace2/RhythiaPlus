@@ -69,6 +69,12 @@ public partial class SmokeTestRunner : Node
         tests.Add(("A skin's background video plays in game (set RHYTHIA_TEST_VIDEO to a video file)", backgroundVideoPlays));
         tests.Add(("An installed skin plays and is captured (set RHYTHIA_TEST_SKIN to its name)", installedSkinScreenshot));
         tests.Add(("Skin packs install, play and are captured (set RHYTHIA_TEST_PACKS to .rhs files split by ;)", skinPackScreenshots));
+        tests.Add(
+            (
+                "Installed skins show in the settings preview, video included (set RHYTHIA_TEST_PREVIEW_SKINS to names split by ;)",
+                previewSkinScreenshots
+            )
+        );
         tests.Add(("Map filters popup opens and filters the list", mapFilters));
         tests.Add(("Sorting by Date Added lists the newest maps first", sortByDateAdded));
         tests.Add(("Clicking a toast runs its action", clickableToast));
@@ -1273,6 +1279,58 @@ public partial class SmokeTestRunner : Node
                 Directory.Delete($"{Constants.USER_FOLDER}/skins/{skin}", true);
                 File.Delete($"{Constants.USER_FOLDER}/colorsets/{skin}.txt");
             }
+        }
+    }
+
+    private async Task previewSkinScreenshots()
+    {
+        string list = System.Environment.GetEnvironmentVariable("RHYTHIA_TEST_PREVIEW_SKINS");
+
+        if (string.IsNullOrEmpty(list))
+        {
+            throw new SkipException("RHYTHIA_TEST_PREVIEW_SKINS is not set");
+        }
+
+        var settings = SettingsManager.Instance.Settings;
+        string skinBefore = settings.Skin.Value;
+        SettingsMenu menu = SettingsMenu.Instance;
+        Directory.CreateDirectory($"{OS.GetUserDataDir()}/smoke/preview");
+
+        try
+        {
+            menu.ShowMenu(true);
+            await seconds(0.4);
+
+            if (!menu.WasSkinPreviewToggled)
+            {
+                menu.ToggleSkinPreview();
+            }
+
+            foreach (string name in list.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                settings.Skin.Value = name;
+                await seconds(1.5);
+
+                var preview = (LivePreview)menu.FindChild("LivePreview", true, false);
+                SkinProfile skin = SkinManager.Instance.Skin;
+
+                if (VideoBackground.Supported && skin.BackgroundVideo != null)
+                {
+                    check(preview.Background?.Video != null, $"{name}: the preview does not play the skin's video");
+                }
+
+                var panel = menu.GetNode<Control>("SkinPreviewPanel");
+                Rect2I area = new((Vector2I)panel.GetGlobalRect().Position, (Vector2I)panel.GetGlobalRect().Size);
+                GetViewport().GetTexture().GetImage().GetRegion(area).SavePng($"{OS.GetUserDataDir()}/smoke/preview/{name}.png");
+            }
+
+            menu.ToggleSkinPreview();
+            menu.HideMenu();
+            await seconds(0.4);
+        }
+        finally
+        {
+            settings.Skin.Value = skinBefore;
         }
     }
 

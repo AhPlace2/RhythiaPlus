@@ -220,8 +220,13 @@ public partial class BackgroundEffects : MeshInstance3D
     /// <paramref name="view"/> pixels. <paramref name="video"/> is the texture of the playing video, or null.
     /// Pictures placed in the space go in <paramref name="playfield"/>, which has the notes' units. Without a
     /// <paramref name="runner"/>, the accent follows the hits passed to <see cref="NoteHit"/>.
+    /// <para>
+    /// With a <paramref name="screenAspect"/>, pictures and shapes are laid out for a screen of that shape as high as
+    /// the view and cut off at the sides, so a narrower view (the settings preview) shows the middle of what the game
+    /// window shows, rather than the skin's boxes squeezed to the view's own shape.
+    /// </para>
     /// </summary>
-    public void Setup(Runner runner, float fov, Vector2 view, Texture2D video, Node3D playfield)
+    public void Setup(Runner runner, float fov, Vector2 view, Texture2D video, Node3D playfield, float screenAspect = 0)
     {
         this.runner = runner;
         SkinProfile skin = SkinManager.Instance.Skin;
@@ -235,7 +240,10 @@ public partial class BackgroundEffects : MeshInstance3D
         ((QuadMesh)Mesh).Size = new Vector2(height * view.X / view.Y, height) * 1.05f;
 
         screen.Size = (Vector2I)view;
-        screenRoot.Size = view;
+
+        Vector2 layout = screenAspect > 0 ? new(Mathf.Max(view.X, view.Y * screenAspect), view.Y) : view;
+        screenRoot.Size = layout;
+        screenRoot.Position = (view - layout) / 2;
 
         foreach (Node child in screenRoot.GetChildren())
         {
@@ -267,11 +275,11 @@ public partial class BackgroundEffects : MeshInstance3D
             }
             else
             {
-                addScreenPicture(layer, texture, view);
+                addScreenPicture(layer, texture, layout);
             }
         }
 
-        addShapes(view);
+        addShapes(layout);
         setAccent(accentColor());
 
         // Like Steam Rhythia, the skin's color fills the screen behind its pictures, while the game shows the skin's
