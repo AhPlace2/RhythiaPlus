@@ -12,6 +12,11 @@ public partial class SkinProfile : RefCounted
     /// </summary>
     public ImageTexture CursorTrailImage { get; set; } = new();
 
+    /// <summary>
+    /// Image shown behind gameplay, or null when the skin has none
+    /// </summary>
+    public ImageTexture BackgroundImage { get; set; }
+
     public ImageTexture GridImage { get; set; } = new();
 
     public ImageTexture GridGuidesImage { get; set; } = new();

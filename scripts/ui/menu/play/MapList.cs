@@ -142,7 +142,9 @@ public partial class MapList : Panel, ISkinnable
 
         MapManager.MapUpdated += map => UpdateMaps();
 
+        // Scenes are cached: the menu leaves the tree for every song and comes back, but _Ready runs only once
         MapFilters.Changed += UpdateMaps;
+        TreeEntered += () => MapFilters.Changed += UpdateMaps;
         TreeExiting += () => MapFilters.Changed -= UpdateMaps;
 
         MapManager.MapDeleted += map =>

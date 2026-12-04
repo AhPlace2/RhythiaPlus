@@ -21,6 +21,11 @@ public partial class SmokeTestRunner : Node
     public const string SCREENSHOT_ARGUMENT = "--ui-screenshots";
     public const string RECORD_ARGUMENT = "--record-gameplay";
 
+    /// <summary>
+    /// Runs only the tests whose name contains the text after this argument, for example --smoke-only=Browse|Settings
+    /// </summary>
+    public const string ONLY_ARGUMENT = "--smoke-only=";
+
     private const string prefix = "[SMOKE]";
 
     private sealed class SkipException(string reason) : Exception(reason);
@@ -57,6 +62,8 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Browse lists skin assets", browseListsSkins));
         tests.Add(("Browse filters maps by difficulty", browseDifficultyFilter));
         tests.Add(("Steam skin packs (.rhs) install as a skin with a note image", rhsSkinInstall));
+        tests.Add(("Installing a skin pack from Browse selects it in settings", browseInstallsSkinPack));
+        tests.Add(("Menus keep working after playing a map (later tests check filters and the now-playing card)", menusAfterPlaying));
         tests.Add(("Map filters popup opens and filters the list", mapFilters));
         tests.Add(("Sorting by Date Added lists the newest maps first", sortByDateAdded));
         tests.Add(("Clicking a toast runs its action", clickableToast));
@@ -99,6 +106,16 @@ public partial class SmokeTestRunner : Node
 
     private async Task runAll()
     {
+        string only = OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith(ONLY_ARGUMENT, StringComparison.Ordinal));
+
+        if (only != null)
+        {
+            string[] filters = only[ONLY_ARGUMENT.Length..].Split('|', StringSplitOptions.RemoveEmptyEntries);
+            tests.RemoveAll(test =>
+                test.Name != "Boot reaches the main menu" && !filters.Any(filter => test.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))
+            );
+        }
+
         log($"Running {tests.Count} tests{(offline ? " (offline)" : "")}");
 
         foreach ((string name, Func<Task> run) in tests)
@@ -582,6 +599,11 @@ public partial class SmokeTestRunner : Node
                 add("config", "{}"u8.ToArray());
                 add("noteSkin/note.png", image.SavePngToBuffer());
                 add("cursorSkin/cursor.png", image.SavePngToBuffer());
+                add("cursorTrailSkin/trail.png", image.SavePngToBuffer());
+                Image background = Image.CreateEmpty(64, 36, false, Image.Format.Rgb8);
+                background.Fill(new Color(0.1f, 0.3f, 0.8f));
+                background.FillRect(new Rect2I(0, 0, 32, 36), new Color(0.8f, 0.2f, 0.5f));
+                add("backgrounds/0/background.jpg", background.SaveJpgToBuffer());
                 add("colorSet/pink.txt", "#ff00ff,#00ffff"u8.ToArray());
             }
 
@@ -596,6 +618,10 @@ public partial class SmokeTestRunner : Node
             check(skinName == name, $"installed as '{skinName}'");
             check(contents.Note != null && contents.Cursor != null && contents.Colors.Count == 2, "the pack's parts were not read");
             check(File.Exists($"{folder}/{SkinManager.NOTE_IMAGE}") && File.Exists($"{folder}/game/cursor.png"), "images were not saved");
+            check(
+                File.Exists($"{folder}/{SkinManager.BACKGROUND_IMAGE}") && File.Exists($"{folder}/game/cursor_trail.png"),
+                "background or cursor trail was not saved"
+            );
             check(
                 File.ReadAllText($"{folder}/config.toml").Contains($"note_colors = \"{name}\"", StringComparison.Ordinal),
                 "skin config does not use its colorset"
@@ -613,6 +639,14 @@ public partial class SmokeTestRunner : Node
                 "the note image is not used for notes"
             );
             check(skin.NoteColors.Length == 2 && skin.NoteColors[0].IsEqualApprox(new Color(1, 0, 1)), "the pack's colors are not used");
+            check(skin.BackgroundImage != null, "the pack's background is not loaded");
+
+            await play(pickMap(), 1, [new AutoplayModifier()]);
+            Runner runner = Game.Instance.Runner;
+            await waitUntil(() => runner.Playing && Game.Attempt.Hits > 2, 30, "the map did not start");
+            check(runner.Camera.FindChild("BackgroundImage", false, false) is MeshInstance3D, "the background is not shown in game");
+            GetViewport().GetTexture().GetImage().SavePng($"{OS.GetUserDataDir()}/smoke/rhs-game.png");
+            await leaveGame();
 
             settings.NoteMesh.Value = "squircle";
             check(
@@ -638,6 +672,99 @@ public partial class SmokeTestRunner : Node
 
         check(!Directory.Exists(folder) && !File.Exists(colorset), "test skin was not cleaned up");
         await seconds(0.1);
+    }
+
+    private async Task browseInstallsSkinPack()
+    {
+        requireOnline();
+
+        var settings = SettingsManager.Instance.Settings;
+        string skinBefore = settings.Skin.Value;
+        string[] foldersBefore = Directory.GetDirectories($"{Constants.USER_FOLDER}/skins");
+
+        Panel browse = await openMenu("Browse");
+        await click(findButton(browse, "Skins"));
+
+        VBoxContainer results = (VBoxContainer)descendants<ScrollContainer>(browse).First().GetChild(0);
+        OptionButton type = descendants<OptionButton>(browse).First(option => option.Name == "AssetType");
+
+        try
+        {
+            check(type.Selected == 0, "the asset type is not Skins (.rhs)");
+
+            // Wait for the list to settle so the button clicked is not on a row that is being replaced
+            Label status = descendants<Label>(browse).First(label => label.Name == "Status");
+            await waitUntil(
+                () => status.Text.EndsWith("assets", StringComparison.Ordinal) && !status.Text.StartsWith("No", StringComparison.Ordinal),
+                30,
+                $"no skin packs listed: '{status.Text}'"
+            );
+            await seconds(0.3);
+
+            Button install = descendants<Button>(results)
+                .First(button => button.Text == "Install" && button.IsVisibleInTree() && !button.IsQueuedForDeletion());
+            await click(install);
+            await waitUntil(() => install.Text is "Installed" or "Retry", 60, $"install stuck at '{install.Text}'");
+            check(install.Text == "Installed", "installing the skin pack failed");
+
+            string installed = Directory
+                .GetDirectories($"{Constants.USER_FOLDER}/skins")
+                .Except(foldersBefore)
+                .Select(Path.GetFileName)
+                .FirstOrDefault();
+            check(installed != null, "no skin folder was made");
+            check(settings.Skin.Value == installed, $"selected skin is '{settings.Skin.Value}' instead of '{installed}'");
+            check(settings.Skin.List.Values.Contains(installed), "the skin is not in the Skin list");
+
+            var settingsMenu = SettingsMenu.Instance;
+            OptionButton skinOption = (OptionButton)((Control)settingsMenu.FindChild("Skin", true, false)).FindChild("OptionButton", true, false);
+            check(
+                Enumerable.Range(0, skinOption.ItemCount).Any(i => skinOption.GetItemText(i) == installed),
+                "the skin is missing from the settings dropdown"
+            );
+        }
+        finally
+        {
+            settings.Skin.Value = skinBefore;
+
+            foreach (string folder in Directory.GetDirectories($"{Constants.USER_FOLDER}/skins").Except(foldersBefore))
+            {
+                settings.Skin.List.Values.Remove(Path.GetFileName(folder));
+                Directory.Delete(folder, true);
+                File.Delete($"{Constants.USER_FOLDER}/colorsets/{Path.GetFileName(folder)}.txt");
+            }
+
+            SettingsMenu.Instance?.RefreshList(settings.Skin);
+            await click(findButton(browse, "Maps"));
+            await openMenu("Home");
+        }
+    }
+
+    /// <summary>
+    /// The menu is cached and leaves the tree while a map plays; anything that only subscribed in _Ready used to go deaf
+    /// </summary>
+    private async Task menusAfterPlaying()
+    {
+        await play(pickMap(), 1, [new AutoplayModifier()]);
+        await waitUntil(() => Game.Instance.Runner.Playing && Game.Attempt.Hits > 0, 30, "the map did not start");
+        await leaveGame();
+
+        check(NowPlayingPopup.Instance != null, "the now-playing card lost its instance");
+
+        MapList list = MapList.Instance;
+        int all = list.Maps.Count;
+
+        try
+        {
+            MapFilters.Reset();
+            MapFilters.FavoritesOnly = true;
+            MapFilters.NotifyChanged();
+            check(list.Maps.Count != all || all == 0 || list.Maps.All(map => map.Favorite), "the map list ignored a filter change");
+        }
+        finally
+        {
+            MapFilters.Reset();
+        }
     }
 
     private static bool throws(Action action)
@@ -1059,7 +1186,10 @@ public partial class SmokeTestRunner : Node
             MapFilters.Difficulties.Add(difficulty);
             MapFilters.NotifyChanged();
 
-            check(list.Maps.Count > 0 && list.Maps.All(map => map.Difficulty == difficulty), $"difficulty {difficulty} filter is wrong");
+            check(
+                list.Maps.Count > 0 && list.Maps.All(map => map.Difficulty == difficulty),
+                $"difficulty {difficulty} filter is wrong: {list.Maps.Count} maps listed"
+            );
         }
 
         MapFilters.Reset();

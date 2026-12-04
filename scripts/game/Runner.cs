@@ -50,6 +50,10 @@ public partial class Runner : Node3D
     [Export]
     public Camera3D Camera;
 
+    // Far enough to sit behind every gameplay object, well inside the camera's far plane
+    private const float background_distance = 2000;
+    private MeshInstance3D backgroundImage;
+
     [Export]
     public Godot.Collections.Array<Renderer> Renderers;
 
@@ -86,6 +90,53 @@ public partial class Runner : Node3D
 
         gridMesh = (QuadMesh)Grid.Mesh;
         gridGuidesMesh = (QuadMesh)GridGuides.Mesh;
+    }
+
+    /// <summary>
+    /// Shows the skin's background image far behind the playfield, filling the view
+    /// </summary>
+    private void applyBackgroundImage()
+    {
+        backgroundImage?.QueueFree();
+        backgroundImage = null;
+
+        ImageTexture texture = SkinManager.Instance.Skin.BackgroundImage;
+
+        if (texture == null || texture.GetHeight() == 0)
+        {
+            return;
+        }
+
+        float height = 2 * background_distance * Mathf.Tan(Mathf.DegToRad(Camera.Fov) / 2);
+        Vector2 view = GetViewport().GetVisibleRect().Size;
+        float viewAspect = view.Y > 0 ? view.X / view.Y : 16f / 9;
+        float imageAspect = texture.GetWidth() / (float)texture.GetHeight();
+
+        // Cover the view without stretching, with room for camera parallax and the playfield offset
+        Vector2 size = imageAspect > viewAspect ? new(height * imageAspect, height) : new(height * viewAspect, height * viewAspect / imageAspect);
+
+        backgroundImage = new MeshInstance3D
+        {
+            Name = "BackgroundImage",
+            Mesh = new QuadMesh { Size = size * 1.15f },
+            Position = new(0, 0, -background_distance),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoTexture = texture,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                // Drawn first among see-through objects and without depth test: it covers the space's 3D scenery
+                // (like a background in Steam Rhythia) but stays under the playfield, notes and HUD
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                NoDepthTest = true,
+                RenderPriority = (int)Material.RenderPriorityMin,
+                DisableFog = true,
+                DisableAmbientLight = true,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps,
+            },
+        };
+
+        Camera.AddChild(backgroundImage);
     }
 
     public override void _Process(double delta)
@@ -384,6 +435,7 @@ public partial class Runner : Node3D
             autoplayHandler = null;
         }
         Camera.Fov = (float)(double)settings.FoV;
+        applyBackgroundImage();
 
         // temp until skinning support
         (Renderers[0] as NoteRenderer)

@@ -94,7 +94,13 @@ public partial class NowPlayingPopup : PanelContainer
             }
         };
 
+        // Scenes are cached: the menu leaves the tree for every song and comes back, but _Ready runs only once
         SoundManager.Instance.JukeboxPlayed += onPlayed;
+        TreeEntered += () =>
+        {
+            Instance = this;
+            SoundManager.Instance.JukeboxPlayed += onPlayed;
+        };
 
         // The first song can start before the menu exists; show it if it has only just begun
         if (SoundManager.Map != null && SoundManager.Song.Playing && SoundManager.Song.GetPlaybackPosition() < 3)

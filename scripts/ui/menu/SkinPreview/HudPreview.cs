@@ -80,6 +80,13 @@ public partial class HudPreview : Node
         preview.NoteJudged += onNoteJudged;
         preview.Restarted += reset;
 
+        // Scenes are cached: the menu leaves the tree for every song and comes back, but _Ready runs only once
+        TreeEntered += () =>
+        {
+            preview.NoteJudged += onNoteJudged;
+            preview.Restarted += reset;
+        };
+
         reset();
     }
 

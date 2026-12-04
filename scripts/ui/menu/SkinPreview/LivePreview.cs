@@ -94,6 +94,13 @@ public partial class LivePreview : Node3D
 
         applySkin(SkinManager.Instance.Skin);
         SkinManager.Instance.Loaded += applySkin;
+
+        // Scenes are cached: the menu leaves the tree for every song and comes back, but _Ready runs only once
+        TreeEntered += () =>
+        {
+            applySkin(SkinManager.Instance.Skin);
+            SkinManager.Instance.Loaded += applySkin;
+        };
     }
 
     public override void _ExitTree()

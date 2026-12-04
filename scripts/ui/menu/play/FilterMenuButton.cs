@@ -37,7 +37,9 @@ public partial class FilterMenuButton : Button
             panel.Visible = toggled;
         };
 
+        // Scenes are cached: the menu leaves the tree for every song and comes back, but _Ready runs only once
         MapFilters.Changed += updateIndicator;
+        TreeEntered += () => MapFilters.Changed += updateIndicator;
         TreeExiting += () => MapFilters.Changed -= updateIndicator;
 
         updateIndicator();

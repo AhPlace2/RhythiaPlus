@@ -175,7 +175,9 @@ public partial class BrowseMenu : Panel
 
         selectTab(BrowseTab.Maps, false);
 
+        // Scenes are cached: the menu leaves the tree for every song and comes back, but _Ready runs only once
         SoundManager.PreviewStopped += onPreviewStopped;
+        TreeEntered += () => SoundManager.PreviewStopped += onPreviewStopped;
         TreeExiting += () => SoundManager.PreviewStopped -= onPreviewStopped;
 
         VisibilityChanged += () =>

@@ -248,6 +248,8 @@ public partial class SettingsMenu : ColorRect
         setupSearch();
 
         Rhythia.Instance.FilesDropped += onFilesDropped;
+        // Scenes are cached: the menu leaves the tree for every song and comes back, but _Ready runs only once
+        TreeEntered += () => Rhythia.Instance.FilesDropped += onFilesDropped;
 
         Logger.Log($"SETTINGS MENU: {(Time.GetTicksUsec() - start) / 1000}ms");
 

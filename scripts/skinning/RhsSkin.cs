@@ -9,8 +9,8 @@ using Godot;
 
 /// <summary>
 /// Turns a Steam Rhythia skin pack (.rhs) into a Rhythia Plus skin. An .rhs file is a zip with a settings file and
-/// folders for the cursor, border, note image, colorset, font and backgrounds. The cursor, border, note image and
-/// colorset are carried over; the font, backgrounds and gameplay settings are not.
+/// folders for the cursor, cursor trail, border, note image, colorset, font and backgrounds. Everything but the font and
+/// the gameplay settings is carried over; borders and colorsets that are built into Steam Rhythia are not in the file.
 /// </summary>
 public static partial class RhsSkin
 {
@@ -29,9 +29,11 @@ public static partial class RhsSkin
         public Image Cursor;
         public Image Border;
         public Image Note;
+        public Image CursorTrail;
+        public Image Background;
         public List<Color> Colors = [];
 
-        public bool IsEmpty => Cursor == null && Border == null && Note == null && Colors.Count == 0;
+        public bool IsEmpty => Cursor == null && Border == null && Note == null && CursorTrail == null && Background == null && Colors.Count == 0;
     }
 
     /// <summary>
@@ -51,6 +53,8 @@ public static partial class RhsSkin
             Cursor = readImage(archive, "cursorSkin/"),
             Border = readImage(archive, "borderSkin/"),
             Note = readImage(archive, "noteSkin/"),
+            CursorTrail = readImage(archive, "cursorTrailSkin/"),
+            Background = readImage(archive, "backgrounds/"),
         };
 
         ZipArchiveEntry colorSet = entriesIn(archive, "colorSet/").FirstOrDefault();
@@ -93,6 +97,8 @@ public static partial class RhsSkin
         contents.Cursor?.SavePng($"{target}/game/cursor.png");
         contents.Border?.SavePng($"{target}/game/grid.png");
         contents.Note?.SavePng($"{target}/{SkinManager.NOTE_IMAGE}");
+        contents.CursorTrail?.SavePng($"{target}/game/cursor_trail.png");
+        contents.Background?.SavePng($"{target}/{SkinManager.BACKGROUND_IMAGE}");
 
         string config = File.Exists($"{skins}/default/config.toml") ? File.ReadAllText($"{skins}/default/config.toml") : "";
 

@@ -19,6 +19,11 @@ public partial class SkinManager : Node
     /// </summary>
     public const string NOTE_IMAGE = "game/note.png";
 
+    /// <summary>
+    /// Optional image in a skin folder shown behind gameplay
+    /// </summary>
+    public const string BACKGROUND_IMAGE = "game/background.png";
+
     public SkinProfile Skin { get; set; } = new SkinProfile();
 
     public override void _Ready()
@@ -66,6 +71,9 @@ public partial class SkinManager : Node
         skin.CursorImage = loadTexture("game/cursor.png");
         skin.CursorTrailImage = loadTexture("game/cursor_trail.png") ?? skin.CursorImage;
         skin.GridImage = loadTexture("game/grid.png");
+        skin.BackgroundImage = File.Exists($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{BACKGROUND_IMAGE}")
+            ? loadTexture(BACKGROUND_IMAGE)
+            : null;
         skin.GridGuidesImage = loadTexture("game/grid_guides.png");
         skin.VisibilityAssistImage = loadTexture("game/visibility_assist.png");
         skin.PanelLeftBackgroundImage = loadTexture("game/panel_left_background.png");
