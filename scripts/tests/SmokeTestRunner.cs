@@ -1319,9 +1319,28 @@ public partial class SmokeTestRunner : Node
                     check(preview.Background?.Video != null, $"{name}: the preview does not play the skin's video");
                 }
 
+                // Clean captures: earlier tests' toasts and the now-playing card would cover the preview
+                foreach (
+                    CanvasItem toast in SceneManager
+                        .Scene.GetChildren()
+                        .OfType<CanvasItem>()
+                        .Where(node => node.Name.ToString().StartsWith("NotificationToast_", StringComparison.Ordinal))
+                )
+                {
+                    toast.Visible = false;
+                }
+
+                if (NowPlayingPopup.Instance != null)
+                {
+                    NowPlayingPopup.Instance.Visible = false;
+                }
+
+                await seconds(0.2);
                 var panel = menu.GetNode<Control>("SkinPreviewPanel");
                 Rect2I area = new((Vector2I)panel.GetGlobalRect().Position, (Vector2I)panel.GetGlobalRect().Size);
-                GetViewport().GetTexture().GetImage().GetRegion(area).SavePng($"{OS.GetUserDataDir()}/smoke/preview/{name}.png");
+                Image window = GetViewport().GetTexture().GetImage();
+                window.GetRegion(area).SavePng($"{OS.GetUserDataDir()}/smoke/preview/{name}.png");
+                window.SavePng($"{OS.GetUserDataDir()}/smoke/preview/{name}-window.png");
             }
 
             menu.ToggleSkinPreview();
