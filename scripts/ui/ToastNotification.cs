@@ -11,7 +11,7 @@ public partial class ToastNotification : Node
 
     private static readonly PackedScene template = GD.Load<PackedScene>("res://prefabs/notification.tscn");
 
-    private static float maxToastWidth = 500f;
+    private static float maxToastWidth = 620f;
 
     private static int toastNextId = 0;
 
@@ -62,7 +62,9 @@ public partial class ToastNotification : Node
 
         notification.GetNode<ColorRect>("HBoxContainer/Severity").Color = color;
         notification.ResetSize();
-        notification.Position += Vector2.Up * (notification.Size.Y + 8);
+        // Sit above the jukebox bar in the menu so the toast is not lost in the spectrum
+        float bottom = SceneManager.Scene is MainMenu mainMenu ? mainMenu.Jukebox.Size.Y : 0;
+        notification.Position += Vector2.Up * (notification.Size.Y + 8 + bottom);
 
         foreach (string toast in toasts)
         {
@@ -104,7 +106,7 @@ public partial class ToastNotification : Node
         }
 
         // Clickable toasts stay a little longer so there is time to reach them
-        await Task.WhenAny(wait(onClick != null ? 7 : 4), clicked.Task);
+        await Task.WhenAny(wait(onClick != null ? 8 : 6), clicked.Task);
 
         _ = queueTween(
             () =>

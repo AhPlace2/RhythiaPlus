@@ -46,7 +46,7 @@
 - **Sort by Date Added** to find your newest maps, plus map filters and collections.
 - **Gameplay extras:** Sudden Death modifier, pitch lock, rebindable keys, colorset editor, playfield offset, per-map offset.
 - **Replay analysis overlay** with a hit timing bar, miss markers and frame stats.
-- **Quality of life:** settings search, `Ctrl+1…9` / `Ctrl+Tab` menu shortcuts, clickable notifications.
+- **Quality of life:** a "now playing" card with the song cover on Home, larger clickable notifications, settings search, `Ctrl+1…9` / `Ctrl+Tab` menu shortcuts.
 - **Fixes**, including a crash on exit in release builds.
 - **Own user folder** and a one-click import from an existing Rhythia install.
 

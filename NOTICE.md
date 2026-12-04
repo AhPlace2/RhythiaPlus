@@ -23,7 +23,7 @@ Modified by AhPlace2, starting 2026-12-04. Changes compared to the upstream `ind
 - Gameplay: Sudden Death modifier, pitch lock, incompatible-modifier handling,
   rebindable keys, colorset editor, playfield offset, skinnable cursor trail
 - Replay analysis overlay (hit timing bar, miss markers, frame stats)
-- Settings search, top bar keyboard shortcuts, clickable notifications
+- Settings search, top bar keyboard shortcuts, larger clickable notifications, a "now playing" card with the song cover on the Home tab
 - Bug fixes, including a crash on exit in release builds and several map metadata issues
 - In-game smoke tests and a QA script (`tools/qa.ps1`)
 - Several open upstream pull requests merged early (#156, #184, #189, #190, #191,

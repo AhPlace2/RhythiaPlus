@@ -58,6 +58,7 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Map filters popup opens and filters the list", mapFilters));
         tests.Add(("Sorting by Date Added lists the newest maps first", sortByDateAdded));
         tests.Add(("Clicking a toast runs its action", clickableToast));
+        tests.Add(("A new song shows its cover on Home, but not on other tabs", nowPlayingPopup));
         tests.Add(("Every visible setting has a settings panel", settingsPanelsExist));
         tests.Add(("Settings search filters settings across categories", settingsSearch));
         tests.Add(("Right-clicking a setting title resets it", settingsRightClickReset));
@@ -189,6 +190,17 @@ public partial class SmokeTestRunner : Node
             }
 
             await openMenu("Home");
+
+            Map coverMap = MapManager.Maps.FirstOrDefault(map => map.Cover != Map.DefaultCover);
+
+            if (coverMap != null)
+            {
+                SoundManager.PlayJukebox(coverMap, false);
+                _ = ToastNotification.Notify("Downloaded a map, click to open it in Play", 0, true, true, () => { });
+                await seconds(1.2);
+                await shot("now-playing");
+                await waitUntil(() => NowPlayingPopup.Instance == null || !NowPlayingPopup.Instance.Visible, 10, "now playing card stayed");
+            }
 
             SettingsMenu settings = SettingsMenu.Instance;
             settings.ShowMenu(true);
@@ -536,6 +548,36 @@ public partial class SmokeTestRunner : Node
         await click(sort.GetNode<Button>($"{sortButtons}/Alphabetical"));
         check(list.Sorting.Value == MapList.SortType.Alphabetical && list.Ascending.Value, "Alphabetical did not go back to A to Z");
         sort.ButtonPressed = false;
+    }
+
+    private async Task nowPlayingPopup()
+    {
+        Map map =
+            MapManager.Maps.FirstOrDefault(map =>
+                map.Cover != Map.DefaultCover && File.Exists($"{MapUtil.MapsFolder}/{map.Name}/audio.{map.AudioExt}")
+            ) ?? throw new SkipException("needs an installed map with a cover and audio");
+        await openMenu("Home");
+        SoundManager.PlayJukebox(map, false);
+        await seconds(0.5);
+
+        NowPlayingPopup popup = NowPlayingPopup.Instance;
+        check(popup != null && popup.Visible, "no now playing card on Home");
+        check(popup.Map == map, "the card shows a different map");
+        check(popup.CoverTexture == map.Cover, "the card does not show the cover");
+
+        Rect2 screen = popup.GetViewportRect();
+        check(screen.Encloses(popup.GetGlobalRect()), "the card is not fully on screen");
+
+        // It fades out by itself
+        await waitUntil(() => !popup.Visible, 10, "the card did not go away");
+
+        // Other tabs stay clean
+        await openMenu("Play");
+        SoundManager.PlayJukebox(map, false);
+        await seconds(0.5);
+        check(!popup.Visible, "the card showed outside Home");
+
+        await openMenu("Home");
     }
 
     private async Task clickableToast()

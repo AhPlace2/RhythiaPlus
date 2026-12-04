@@ -5,28 +5,30 @@
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_chelt"]
 content_margin_left = 0.0
-content_margin_top = 0.0
-content_margin_right = 0.0
-content_margin_bottom = 0.0
-bg_color = Color(0, 0, 0, 0.49803922)
+content_margin_top = 10.0
+content_margin_right = 16.0
+content_margin_bottom = 10.0
+bg_color = Color(0, 0, 0, 0.8)
+corner_radius_top_left = 6
+corner_radius_bottom_left = 6
 corner_detail = 5
 
 [sub_resource type="LabelSettings" id="LabelSettings_jovrf"]
 font = ExtResource("2_bcotu")
-font_size = 14
+font_size = 22
 
 [node name="NotificationTemplate" type="PanelContainer" unique_id=1672628379]
 auto_translate_mode = 2
 visible = false
 z_index = 10
-custom_minimum_size = Vector2(270, 25)
+custom_minimum_size = Vector2(400, 52)
 anchors_preset = -1
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_right = 275.0
-offset_bottom = 25.0
+offset_right = 420.0
+offset_bottom = 52.0
 grow_horizontal = 0
 grow_vertical = 0
 tooltip_auto_translate_mode = 2
@@ -35,15 +37,16 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_chelt")
 
 [node name="HBoxContainer" type="HBoxContainer" parent="." unique_id=374732989]
 layout_mode = 2
+theme_override_constants/separation = 14
 
 [node name="Severity" type="ColorRect" parent="HBoxContainer" unique_id=1120152739]
-custom_minimum_size = Vector2(1, 0)
+custom_minimum_size = Vector2(5, 0)
 layout_mode = 2
 size_flags_horizontal = 0
 color = Color(0, 1, 0, 1)
 
 [node name="Label" type="Label" parent="HBoxContainer" unique_id=893023024]
-custom_minimum_size = Vector2(270, 25)
+custom_minimum_size = Vector2(340, 28)
 layout_mode = 2
 size_flags_horizontal = 3
 theme = ExtResource("1_3cmdo")

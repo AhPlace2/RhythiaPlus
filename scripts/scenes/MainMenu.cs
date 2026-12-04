@@ -35,6 +35,8 @@ public partial class MainMenu : BaseScene
 
         CurrentMenu = HomeMenu;
 
+        AddChild(new NowPlayingPopup(this));
+
         Input.MouseMode = SettingsManager.Instance.Settings.UseCursorInMenus ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
 
         addBrowseMenu();
