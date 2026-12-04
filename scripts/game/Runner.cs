@@ -64,6 +64,8 @@ public partial class Runner : Node3D
     private readonly Dictionary<Label, LabelSettings> originalLabelSettings = [];
     private readonly Dictionary<Label3D, Font> originalLabel3DFonts = [];
     private readonly Dictionary<Label3D, Color> originalLabel3DColors = [];
+    private readonly Dictionary<Label3D, Color> originalLabel3DOutlines = [];
+    private readonly Dictionary<CanvasItem, Color> originalItemColors = [];
 
     // HUD parts a skin hid that the game does not show again by itself
     private readonly List<Node3D> hiddenBySkin = [];
@@ -280,9 +282,27 @@ public partial class Runner : Node3D
             if (!originalLabel3DColors.ContainsKey(combo))
             {
                 originalLabel3DColors[combo] = combo.Modulate;
+                originalLabel3DOutlines[combo] = combo.OutlineModulate;
             }
 
-            combo.Modulate = SkinStyle.ParseColor(style.ComboColor) ?? originalLabel3DColors[combo];
+            Color? comboColor = SkinStyle.ParseColor(style.ComboColor);
+            combo.Modulate = comboColor ?? originalLabel3DColors[combo];
+
+            // The combo's outline fades with it
+            Color outline = originalLabel3DOutlines[combo];
+            outline.A *= comboColor?.A ?? 1;
+            combo.OutlineModulate = outline;
+        }
+
+        // The ring around the combo multiplier takes the skin's color and opacity
+        if (HudManager.GetNodeOrNull("PanelLeft/PanelLeftViewport/MultiplierProgress") is CanvasItem ring)
+        {
+            if (!originalItemColors.ContainsKey(ring))
+            {
+                originalItemColors[ring] = ring.Modulate;
+            }
+
+            ring.Modulate = SkinStyle.ParseColor(style.ComboRingColor) ?? originalItemColors[ring];
         }
 
         float panelTransparency = 1 - (float)Math.Clamp(style.PanelOpacity ?? 1, 0, 1);

@@ -428,6 +428,12 @@ public static partial class RhsSkin
             style.ComboColor = combo.ToHtml(true);
         }
 
+        if (rgb(settings, "ComboRingColor") is Color ring)
+        {
+            ring.A = (float)Math.Clamp(number(settings, "ComboRingOpacity") ?? 1, 0, 1);
+            style.ComboRingColor = ring.ToHtml(true);
+        }
+
         if (number(settings, "PanelOpacity") is double panelOpacity)
         {
             style.PanelOpacity = Math.Clamp(panelOpacity, 0, 1);
@@ -653,6 +659,13 @@ public static partial class RhsSkin
         editImage($"{game}/grid.png", rgb(settings, "BorderColor"), null, number(settings, "BorderOpacity") ?? 1);
         editImage($"{game}/grid_guides.png", rgb(settings, "PlayfieldGridColor"), null, number(settings, "PlayfieldGridOpacity") ?? 1);
         editImage($"{game}/health.png", null, rgb(settings, "HealthBarColor"), number(settings, "HealthBarAlpha") ?? 1);
+
+        // The game's own health bar has a red track, which would tint a bar in the pack's color; it gets the dark
+        // track of the progress bar instead
+        if (rgb(settings, "HealthBarColor") != null)
+        {
+            editImage($"{game}/health_background.png", null, new Color(40 / 255f, 40 / 255f, 40 / 255f), number(settings, "HealthBarAlpha") ?? 1);
+        }
         editImage($"{game}/progress.png", null, rgb(settings, "SongProgressBarColor"), number(settings, "SongProgressBarAlpha") ?? 1);
 
         Color? panel = rgb(settings, "PanelColor");

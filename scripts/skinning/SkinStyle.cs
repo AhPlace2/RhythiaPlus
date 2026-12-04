@@ -46,6 +46,11 @@ public sealed class SkinStyle
     public string ComboColor { get; set; }
 
     /// <summary>
+    /// Color of the ring around the combo multiplier on the left panel, as #rrggbbaa
+    /// </summary>
+    public string ComboRingColor { get; set; }
+
+    /// <summary>
     /// Opacity of the side panels, 0 to 1
     /// </summary>
     public double? PanelOpacity { get; set; }
@@ -155,6 +160,7 @@ public sealed class SkinStyle
         Hidden.Count == 0
         && TextColor == null
         && ComboColor == null
+        && ComboRingColor == null
         && PanelOpacity == null
         && !TrailShrink
         && TrailGradient.Count == 0
