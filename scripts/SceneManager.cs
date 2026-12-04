@@ -41,6 +41,17 @@ public partial class SceneManager : Node
         }
     }
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete)
+        {
+            var skin = SkinManager.Instance?.Skin;
+
+            util.Misc.FreeDetached([.. Scenes.Values, Space, skin?.GameSpace, skin?.MenuSpace]);
+            Scenes.Clear();
+        }
+    }
+
     public static void ReloadCurrentScene()
     {
         Load(activeScenePath, true);
@@ -152,6 +163,14 @@ public partial class SceneManager : Node
         }
 
         Space.GetParent().RemoveChild(Space);
+
+        // A skin reload replaces the skin's spaces; the old one is no longer used anywhere
+        var skin = SkinManager.Instance.Skin;
+
+        if (Space != skin.GameSpace && Space != skin.MenuSpace)
+        {
+            Space.QueueFree();
+        }
 
         Space = null;
     }

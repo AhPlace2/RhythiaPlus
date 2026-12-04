@@ -613,6 +613,14 @@ public partial class MapList : Panel, ISkinnable
         tween.TweenProperty(selectionCursor, "modulate", Color.Color8(255, 255, 255, (byte)(display ? 255 : 0)), 0.1);
     }
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete)
+        {
+            util.Misc.FreeDetached([.. mapButtonCache, .. containerCache]);
+        }
+    }
+
     private void clear()
     {
         hoveredButton = null;

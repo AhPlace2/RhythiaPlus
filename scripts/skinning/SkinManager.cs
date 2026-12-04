@@ -171,6 +171,9 @@ public partial class SkinManager : Node
 
         // Spaces
 
+        // Unused ones from the previous load; a space in use is freed by SceneManager once it is removed
+        util.Misc.FreeDetached([skin.GameSpace, skin.MenuSpace]);
+
         skin.GameSpace = loadSpace($"res://prefabs/spaces/{(settings.GameSpace == "skin" ? skin.Config.GameSpace : settings.GameSpace)}.tscn");
         skin.MenuSpace = loadSpace($"res://prefabs/spaces/{(settings.MenuSpace == "skin" ? skin.Config.MenuSpace : settings.MenuSpace)}.tscn");
 

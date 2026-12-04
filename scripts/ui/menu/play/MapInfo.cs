@@ -17,6 +17,14 @@ public partial class MapInfo : AspectRatioContainer
     private readonly PackedScene infoContainerTemplate = ResourceLoader.Load<PackedScene>("res://prefabs/map_info_container.tscn");
     private Stack<MapInfoContainer> infoContainerCache = [];
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete)
+        {
+            util.Misc.FreeDetached(infoContainerCache);
+        }
+    }
+
     public override void _Ready()
     {
         Instance = this;

@@ -11,6 +11,22 @@ public class Misc
 {
     public static GodotObject OBJParser = (GodotObject)GD.Load<GDScript>("res://scripts/util/OBJParser.gd").New();
 
+    /// <summary>
+    /// Frees nodes that are kept outside the scene tree for reuse (cached scenes, spaces, list items).
+    /// On exit Godot only frees the tree; detached nodes were left to engine shutdown, after the renderer
+    /// was gone, which corrupted the heap and crashed release builds.
+    /// </summary>
+    public static void FreeDetached(IEnumerable<Node> nodes)
+    {
+        foreach (Node node in nodes)
+        {
+            if (node != null && GodotObject.IsInstanceValid(node) && node.GetParent() == null)
+            {
+                node.Free();
+            }
+        }
+    }
+
     public static Texture2D GetModIcon(string mod)
     {
         var skin = SkinManager.Instance.Skin;

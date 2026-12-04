@@ -107,15 +107,17 @@ public partial class SettingsMenu : ColorRect
 
         settingTemplate.Visible = false;
 
+        List<Node> controlTemplates = [];
+
         foreach (Node child in settingTemplate.GetChildren())
         {
             if (child.Name == "Title")
             {
                 continue;
             }
-            ;
 
             settingTemplate.RemoveChild(child);
+            controlTemplates.Add(child);
         }
 
         double start = Time.GetTicksUsec();
@@ -238,6 +240,9 @@ public partial class SettingsMenu : ColorRect
 
             settingTemplate.QueueFree();
         }
+
+        // Detached templates are not freed with the menu
+        util.Misc.FreeDetached(controlTemplates);
 
         setupSearch();
 
