@@ -73,6 +73,12 @@ public partial class Runner : Node3D
     private BackgroundEffects backgroundEffects;
     private FailVignette failVignette;
 
+    /// <summary>
+    /// Panel texts the skin made larger: the size it asks for, and the text that size was last fitted to
+    /// </summary>
+    private readonly Dictionary<Label, (int Size, string Text)> scaledPanelLabels = [];
+    private readonly Dictionary<Label, Vector2> originalLabelSizes = [];
+
     // Panels before the skin moved and turned them, to put back when the game ends
     private Transform3D? panelLeftBeforeSkin;
     private Transform3D? panelRightBeforeSkin;
@@ -130,6 +136,7 @@ public partial class Runner : Node3D
         FontFile font = SkinManager.Instance.Skin.HudFont;
         Color? textColor = SkinStyle.ParseColor(SkinManager.Instance.Skin.Style.TextColor);
         float textScale = (float)SkinManager.Instance.Skin.Style.TextScale;
+        scaledPanelLabels.Clear();
 
         foreach (Node node in HudManager.FindChildren("*", "", true, false))
         {
@@ -139,6 +146,7 @@ public partial class Runner : Node3D
                 {
                     originalLabelFonts[label] = label.GetThemeFont("font");
                     originalLabelSettings[label] = label.LabelSettings;
+                    originalLabelSizes[label] = label.Size;
                 }
 
                 label.AddThemeFontOverride("font", font ?? originalLabelFonts[label]);
@@ -161,6 +169,11 @@ public partial class Runner : Node3D
                     }
 
                     label.LabelSettings = labelSettings;
+
+                    if (scale != 1)
+                    {
+                        scaledPanelLabels[label] = (labelSettings.FontSize, null);
+                    }
                 }
                 else
                 {
@@ -185,6 +198,39 @@ public partial class Runner : Node3D
 
                 label3D.Font = font ?? originalLabel3DFonts[label3D];
             }
+        }
+    }
+
+    /// <summary>
+    /// Shrinks panel texts that the skin made larger when they no longer fit their place, so long numbers are not
+    /// cut off and do not run into each other
+    /// </summary>
+    private void fitPanelLabels()
+    {
+        foreach ((Label label, (int size, string text) fitted) in scaledPanelLabels.ToList())
+        {
+            if (!IsInstanceValid(label) || label.Text == fitted.text || label.LabelSettings == null)
+            {
+                continue;
+            }
+
+            // The place the text had before the skin made it larger, which grows with the text
+            Font font = label.LabelSettings.Font ?? label.GetThemeFont("font");
+            Vector2 room = originalLabelSizes.GetValueOrDefault(label, label.Size);
+
+            if (label.GetParent() is SubViewport viewport)
+            {
+                room = new(Math.Min(room.X, viewport.Size.X), room.Y);
+            }
+
+            Vector2 needed = font.GetStringSize(label.Text, HorizontalAlignment.Left, -1, fitted.size);
+            needed.Y = Math.Max(needed.Y, font.GetHeight(fitted.size));
+            float fit = Math.Min(needed.X > room.X && room.X > 0 ? room.X / needed.X : 1, needed.Y > room.Y && room.Y > 0 ? room.Y / needed.Y : 1);
+
+            // Never smaller than the game's own size
+            int smallest = originalLabelSettings.GetValueOrDefault(label)?.FontSize ?? 1;
+            label.LabelSettings.FontSize = Math.Max(Math.Min(smallest, fitted.size), (int)(fitted.size * fit));
+            scaledPanelLabels[label] = (fitted.size, label.Text);
         }
     }
 
@@ -485,6 +531,7 @@ public partial class Runner : Node3D
     {
         backgroundVideo?.Update();
         updatePanelExtras();
+        fitPanelLabels();
 
         // more reliable
         ulong now = Time.GetTicksUsec();

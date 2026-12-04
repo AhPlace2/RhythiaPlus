@@ -826,7 +826,7 @@ public partial class SmokeTestRunner : Node
 
             // The next skin without a style gets the game's own HUD back
             FontFile packFont = skin.HudFont;
-            settings.Skin.Value = skinBefore;
+            settings.Skin.Value = "default";
             await play(pickMap(), 1, [new AutoplayModifier()]);
             await waitUntil(() => runner.Playing && Game.Attempt.Hits > 0, 30, "the map did not start again");
             check(runner.HudManager.GetNode<Node3D>("Health").Visible, "the health bar stayed hidden after changing skins");
