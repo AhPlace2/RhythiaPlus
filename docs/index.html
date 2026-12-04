@@ -72,13 +72,19 @@
   h2 { font-size: 30px; margin: 0 0 8px; }
   .lead { color: var(--muted); margin: 0 0 32px; }
 
-  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 900px) {
+    .features { grid-template-columns: repeat(2, 1fr); }
+    .feature:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  }
+  @media (max-width: 600px) { .features { grid-template-columns: 1fr; } }
   .feature { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
   .feature h3 { margin: 0 0 6px; font-size: 17px; }
   .feature p { margin: 0; color: var(--muted); font-size: 15px; }
   .feature .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); margin-right: 8px; transform: rotate(-26deg); }
 
-  .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  @media (max-width: 700px) { .gallery { grid-template-columns: 1fr; } }
   .gallery figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
   .gallery img { display: block; width: 100%; height: auto; cursor: zoom-in; }
   .gallery figure.wide { grid-column: 1 / -1; }
@@ -142,10 +148,10 @@
     <h2>What's new in Plus</h2>
     <p class="lead">Made for Rhythia Plus:</p>
     <div class="features">
-      <div class="feature"><h3><span class="dot"></span>Song previews in Browse</h3><p>Click a map from rhythia.com and hear it before you download it, with a details panel for cover, stats and difficulty.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Song previews in Browse</h3><p>Click a map from rhythia.com to hear it before you download it, with its cover, stats and difficulty.</p></div>
       <div class="feature"><h3><span class="dot"></span>Straight to Play</h3><p>Click the download notification and the new map opens in the song list, ready to play.</p></div>
-      <div class="feature"><h3><span class="dot"></span>Smooth endless browsing</h3><p>Momentum scrolling, and more maps load automatically as you scroll.</p></div>
-      <div class="feature"><h3><span class="dot"></span>A settings preview that plays</h3><p>Rhythia's settings preview was a still picture. Now notes, cursor and camera move in it, so approach rate, fade, FOV, parallax and cursor scale show as you change them. The HUD plays along, and the selected skin shows like in game, with its background, video and hit effect.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Smooth endless browsing</h3><p>Momentum scrolling, and more maps load on their own as you scroll.</p></div>
+      <div class="feature"><h3><span class="dot"></span>A settings preview that plays</h3><p>Rhythia's preview was a still picture. Now notes, cursor, camera and HUD move as you change settings, and your skin shows like in game.</p></div>
       <div class="feature"><h3><span class="dot"></span>Your own hit sounds</h3><p>Choose an mp3, ogg or wav in Settings, or drag it onto the setting.</p></div>
       <div class="feature"><h3><span class="dot"></span>Now playing</h3><p>A card with the song cover on Home. Hover the song title to see it again.</p></div>
       <div class="feature"><h3><span class="dot"></span>Sort by Date Added</h3><p>Find the maps you added last at the top of the song list.</p></div>
