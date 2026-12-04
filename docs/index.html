@@ -81,6 +81,7 @@
   .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
   .gallery figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
   .gallery img { display: block; width: 100%; height: auto; cursor: zoom-in; }
+  .gallery figure.wide { grid-column: 1 / -1; }
   .gallery figcaption { padding: 10px 14px; color: var(--muted); font-size: 14px; }
 
   .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
@@ -147,9 +148,10 @@
       <div class="feature"><h3><span class="dot"></span>Sort by Date Added</h3><p>Find your newest maps first, plus filters and collections in the song list.</p></div>
       <div class="feature"><h3><span class="dot"></span>More ways to play</h3><p>Sudden Death, pitch lock, rebindable keys, colorset editor, playfield and per-map offset.</p></div>
       <div class="feature"><h3><span class="dot"></span>Replay analysis</h3><p>A hit timing bar, miss markers and frame stats while watching replays.</p></div>
-      <div class="feature"><h3><span class="dot"></span>Live settings preview</h3><p>Notes, cursor and camera move in the preview, so approach rate, fade, FOV, parallax, cursor scale and HUD settings show as you change them.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Live settings preview</h3><p>Notes, cursor and camera move in the preview, so approach rate, fade, FOV, parallax and cursor scale show as you change them. The HUD plays along with popups, the health bar and HUD toggles.</p></div>
       <div class="feature"><h3><span class="dot"></span>Your own hit sounds</h3><p>Choose an mp3, ogg or wav in Settings, or drag it onto the setting.</p></div>
-      <div class="feature"><h3><span class="dot"></span>Quality of life</h3><p>A now-playing card with the song cover, larger clickable notifications, settings search, Ctrl+1…9 menu shortcuts and many fixes.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Discord status</h3><p>Shows the song you are listening to or playing, its cover for maps from rhythia.com, and a button to get Rhythia Plus.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Quality of life</h3><p>A now-playing card with the song cover (hover the song title to see it again), modifiers in columns, larger clickable notifications, settings search, Ctrl+1…9 menu shortcuts and many fixes.</p></div>
       <div class="feature"><h3><span class="dot"></span>Bring your Rhythia data</h3><p>On first start, import maps, scores, replays, skins and settings from Rhythia in one click.</p></div>
     </div>
   </div>
@@ -160,12 +162,13 @@
     <h2>Screenshots</h2>
     <p class="lead">Click a screenshot to enlarge it.</p>
     <div class="gallery">
-      <figure><img src="media/home.jpg" alt="Main menu" loading="lazy"><figcaption>Main menu</figcaption></figure>
-      <figure><img src="media/play.jpg" alt="Song list" loading="lazy"><figcaption>Song list</figcaption></figure>
+      <figure><img src="media/home.jpg" alt="Home with the now-playing card" loading="lazy"><figcaption>Home with the now-playing card</figcaption></figure>
+      <figure><img src="media/play.jpg" alt="Song list with modifiers in columns" loading="lazy"><figcaption>Song list and modifiers</figcaption></figure>
       <figure><img src="media/browse.jpg" alt="Browsing rhythia.com maps with a preview playing" loading="lazy"><figcaption>Browse rhythia.com with previews</figcaption></figure>
       <figure><img src="media/filters.jpg" alt="Map filters" loading="lazy"><figcaption>Filters and collections</figcaption></figure>
-      <figure><img src="media/settings.jpg" alt="Settings" loading="lazy"><figcaption>Settings with search</figcaption></figure>
-      <figure><img src="media/gameplay.jpg" alt="Gameplay" loading="lazy"><figcaption>Gameplay</figcaption></figure>
+      <figure class="wide"><img src="media/settings.jpg" alt="Settings with the live preview playing notes and the HUD" loading="lazy"><figcaption>Live settings preview: notes, camera, cursor and HUD react as you change settings</figcaption></figure>
+      <figure class="wide"><img src="media/sounds.jpg" alt="Audio settings with Choose File, Preview and Default for hit and miss sounds" loading="lazy"><figcaption>Pick your own hit and miss sounds</figcaption></figure>
+      <figure class="wide"><img src="media/gameplay.jpg" alt="Gameplay" loading="lazy"><figcaption>Gameplay</figcaption></figure>
     </div>
   </div>
 </section>

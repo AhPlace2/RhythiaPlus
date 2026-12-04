@@ -59,13 +59,17 @@ The full list is in [NOTICE.md](NOTICE.md) and the git history.
 
 ## Screenshots
 
-| Main menu | Map list |
+| Home with the now-playing card | Song list and modifiers |
 |---|---|
-| ![Main menu](docs/media/home.jpg) | ![Map list](docs/media/play.jpg) |
+| ![Home with the now-playing card](docs/media/home.jpg) | ![Song list and modifiers](docs/media/play.jpg) |
 | **Browse rhythia.com with previews** | **Filters and collections** |
 | ![Browse](docs/media/browse.jpg) | ![Filters](docs/media/filters.jpg) |
-| **Settings** | **Gameplay** |
-| ![Settings](docs/media/settings.jpg) | ![Gameplay](docs/media/gameplay.jpg) |
+| **Live settings preview with the HUD playing** | **Your own hit and miss sounds** |
+| ![Live settings preview](docs/media/settings.jpg) | ![Hit and miss sound picker](docs/media/sounds.jpg) |
+
+<p align="center">
+  <img src="docs/media/gameplay.jpg" alt="Gameplay" width="640"/>
+</p>
 
 A short gameplay video is on the [website](https://ahplace2.github.io/RhythiaPlus/).
 
