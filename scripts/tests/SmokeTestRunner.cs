@@ -609,7 +609,14 @@ public partial class SmokeTestRunner : Node
                     "HealthBarEnabled":{"Value":false},"RightPanelScoreEnabled":{"Value":false},"RightPanelPointsEnabled":{"Value":false},
                     "InterfaceTextColorRed":{"Value":0},"InterfaceTextColorGreen":{"Value":255},"InterfaceTextColorBlue":{"Value":0},
                     "PlayfieldComboTextColorRed":{"Value":255},"PlayfieldComboTextColorGreen":{"Value":255},"PlayfieldComboTextColorBlue":{"Value":0},
-                    "PlayfieldComboTextOpacity":{"Value":0.5},"PanelOpacity":{"Value":0.5},"CursorTrailShrinkOverTime":{"Value":true}}
+                    "PlayfieldComboTextOpacity":{"Value":0.5},"PanelOpacity":{"Value":0.5},"CursorTrailShrinkOverTime":{"Value":true},
+                    "HitEffect":{"Value":"splash"},"HitEffectColorRed":{"Value":255},"HitEffectColorGreen":{"Value":255},"HitEffectColorBlue":{"Value":255},
+                    "BackgroundChevronEnabled":{"Value":true},"BackgroundRaysEnabled":{"Value":true},
+                    "PanelGap":{"Value":30},"PanelAngle":{"Value":0.1},"InterfaceValuesFontSize":{"Value":1.5},
+                    "PlayfieldComboTextFontSize":{"Value":150},"PlayfieldComboTextVerticalPositionPercent":{"Value":50},
+                    "LeftPanelGradeEnabled":{"Value":true},"LeftPanelPausesEnabled":{"Value":true},"PlayfieldGridEnabled":{"Value":true},
+                    "CursorTrailGradientEnabled":{"Value":true},
+                    "CursorTrailGradient":{"Value":[{"Position":1,"Red":0,"Green":0,"Blue":255},{"Position":0,"Red":255,"Green":0,"Blue":0}]}}
                     """u8.ToArray()
                 );
                 add("interfaceFont/font.ttf", Godot.FileAccess.GetFileAsBytes("res://fonts/Comfortaa/Comfortaa-Bold.ttf"));
@@ -650,6 +657,14 @@ public partial class SmokeTestRunner : Node
             );
             check(File.Exists($"{folder}/{SkinManager.STYLE_FILE}"), "the HUD style was not saved");
             check(
+                contents.Style.HitEffect == "splash" && contents.Style.Chevrons && contents.Style.Rays && contents.Style.ShowGrade,
+                "the pack's effects were not read"
+            );
+            check(
+                contents.Style.TrailGradient.SequenceEqual(["ff0000", "0000ff"]),
+                $"the trail gradient is {string.Join(", ", contents.Style.TrailGradient)}"
+            );
+            check(
                 File.ReadAllText($"{folder}/config.toml").Contains("game_space = \"tunnel\"", StringComparison.Ordinal),
                 "the space is not the tunnel"
             );
@@ -662,6 +677,8 @@ public partial class SmokeTestRunner : Node
             double fadeBefore = settings.FadeIn.Value;
             double sizeBefore = settings.NoteSize.Value;
             bool pushbackBefore = settings.Pushback.Value;
+            bool halfGhostBefore = settings.HalfGhost.Value;
+            bool guidesBefore = settings.GridGuides.Value;
             double parallaxBefore = settings.CameraParallax.Value;
             Color spaceColorBefore = settings.SpaceColor.Value;
             bool customSpaceBefore = settings.CustomSpaceColor.Value;
@@ -671,7 +688,8 @@ public partial class SmokeTestRunner : Node
             try
             {
                 int applied = RhsSkin.ApplySettings(contents, settings);
-                check(applied == 7, $"{applied} of the pack's 7 settings were applied");
+                check(applied == 9, $"{applied} of the pack's 9 settings were applied");
+                check(settings.HalfGhost.Value && settings.GridGuides.Value, "half ghost or the playfield grid was not turned on");
                 check(Math.Abs(settings.CameraParallax.Value - 0.05) < 0.001, $"parallax is {settings.CameraParallax.Value}");
                 check(settings.CustomSpaceColor.Value && settings.SpaceColor.Value.IsEqualApprox(Colors.Blue), "the background color was not used");
                 check(settings.GameSpace.Value == "skin", "the space does not follow the skin");
@@ -686,6 +704,8 @@ public partial class SmokeTestRunner : Node
                 settings.FadeIn.Value = fadeBefore;
                 settings.NoteSize.Value = sizeBefore;
                 settings.Pushback.Value = pushbackBefore;
+                settings.HalfGhost.Value = halfGhostBefore;
+                settings.GridGuides.Value = guidesBefore;
                 settings.CameraParallax.Value = parallaxBefore;
                 settings.SpaceColor.Value = spaceColorBefore;
                 settings.CustomSpaceColor.Value = customSpaceBefore;
@@ -758,6 +778,25 @@ public partial class SmokeTestRunner : Node
                 Math.Abs(runner.HudManager.GetNode<GeometryInstance3D>("PanelLeft").Transparency - 0.5f) < 0.01,
                 "the panel opacity is not the pack's"
             );
+            check(
+                Math.Abs(Math.Abs(runner.PanelLeft.Transform.Basis.GetEuler().Y) - (float)(0.1 * Math.PI)) < 0.01,
+                $"the panel is turned {runner.PanelLeft.Transform.Basis.GetEuler().Y}, not by the pack's angle"
+            );
+            check(runner.HudManager.GetNode<Label3D>("Combo/Label").FontSize == 96, "the combo number is not 1.5 times as large");
+            check(accuracy.LabelSettings.FontSize > 50, $"the panel numbers are {accuracy.LabelSettings.FontSize} large, not scaled up");
+
+            Label grade = runner.HudManager.GetNodeOrNull<Label>("PanelLeft/PanelLeftViewport/Grade");
+            check(grade != null && (grade.Visible || settings.SimpleHUD) && grade.Text == "SS", $"the grade shows '{grade?.Text}'");
+            check(runner.Camera.FindChild("BackgroundEffects", false, false) is BackgroundEffects, "the chevrons and rays are not drawn");
+
+            var rings = runner.Renderers[0].GetNode<MultiMeshInstance3D>("HitEffects/Rings");
+            await waitUntil(() => rings.Multimesh.InstanceCount > 0, 10, "no splash showed on a hit");
+
+            // The same skin with the break effect instead
+            skin.Style.HitEffect = "break";
+            var pieces = runner.Renderers[0].GetNode<MultiMeshInstance3D>("HitEffects/Pieces");
+            await waitUntil(() => pieces.Multimesh.InstanceCount > 0, 10, "no pieces showed on a hit");
+            skin.Style.HitEffect = "splash";
             GetViewport().GetTexture().GetImage().SavePng($"{OS.GetUserDataDir()}/smoke/rhs-game.png");
             await leaveGame();
 
@@ -767,6 +806,11 @@ public partial class SmokeTestRunner : Node
             await play(pickMap(), 1, [new AutoplayModifier()]);
             await waitUntil(() => runner.Playing && Game.Attempt.Hits > 0, 30, "the map did not start again");
             check(runner.HudManager.GetNode<Node3D>("Health").Visible, "the health bar stayed hidden after changing skins");
+            check(runner.Camera.FindChild("BackgroundEffects", false, false) == null, "the chevrons and rays stayed after changing skins");
+            check(
+                Math.Abs(Math.Abs(runner.PanelLeft.Transform.Basis.GetEuler().Y) - Mathf.DegToRad(10)) < 0.01,
+                "the panels stayed turned after changing skins"
+            );
             check(Math.Abs(runner.HudManager.GetNode<GeometryInstance3D>("PanelLeft").Transparency) < 0.01, "the panels stayed see-through");
             check(
                 runner.HudManager.GetNode<Label>("PanelRight/PanelRightViewport/Accuracy").LabelSettings?.Font != packFont,

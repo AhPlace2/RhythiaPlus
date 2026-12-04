@@ -55,7 +55,100 @@ public sealed class SkinStyle
     /// </summary>
     public bool TrailShrink { get; set; }
 
-    public bool IsEmpty => Hidden.Count == 0 && TextColor == null && ComboColor == null && PanelOpacity == null && !TrailShrink;
+    /// <summary>
+    /// Colors the cursor trail fades through, from new to old, as #rrggbb; empty for the trail image's own colors
+    /// </summary>
+    public List<string> TrailGradient { get; set; } = [];
+
+    /// <summary>
+    /// What a hit note leaves: "splash" (a ring), "break" (pieces), or null for nothing
+    /// </summary>
+    public string HitEffect { get; set; }
+
+    /// <summary>
+    /// Color of the hit effect as #rrggbb; null uses the note's color
+    /// </summary>
+    public string HitEffectColor { get; set; }
+
+    public double SplashRadius { get; set; } = 1;
+    public double SplashThickness { get; set; } = 0.1;
+    public double SplashOpacity { get; set; } = 1;
+    public double BreakSpeed { get; set; } = 1;
+    public double BreakStartOpacity { get; set; } = 1;
+    public double BreakFallSpeed { get; set; } = 1;
+    public int BreakPieces { get; set; } = 2;
+    public double BreakRandomness { get; set; }
+
+    /// <summary>
+    /// Arrow shapes that move out from the playfield, drawn over the background
+    /// </summary>
+    public bool Chevrons { get; set; }
+    public double ChevronOpacity { get; set; } = 0.25;
+    public double ChevronWidth { get; set; } = 12;
+    public double ChevronGap { get; set; } = 1250;
+    public double ChevronSpeed { get; set; } = 0.7;
+    public double ChevronSmallSize { get; set; } = 430;
+    public double ChevronLargeSize { get; set; } = 435;
+
+    /// <summary>
+    /// Light rays that turn slowly around the playfield, drawn over the background
+    /// </summary>
+    public bool Rays { get; set; }
+    public double RaysIntensity { get; set; } = 0.4;
+    public double RaysOpacity { get; set; } = 0.2;
+    public double RaysWidth { get; set; } = 12;
+
+    /// <summary>
+    /// Color of the chevrons and rays as #rrggbb, and whether they take the color of the last hit note instead
+    /// </summary>
+    public string AccentColor { get; set; }
+    public bool AccentFromHitNote { get; set; }
+
+    /// <summary>
+    /// Extra space between the playfield and the side panels, in panel pixels
+    /// </summary>
+    public double PanelGap { get; set; }
+
+    /// <summary>
+    /// How far the side panels turn toward the player, as a fraction of a half turn; null keeps the game's angle
+    /// </summary>
+    public double? PanelAngle { get; set; }
+
+    /// <summary>
+    /// Size of the numbers on the side panels, 1 for the game's size
+    /// </summary>
+    public double TextScale { get; set; } = 1;
+
+    /// <summary>
+    /// Size of the combo number on the playfield, 100 for the game's size, and its height from the top of the
+    /// playfield in percent; null keeps the game's place
+    /// </summary>
+    public double ComboSize { get; set; } = 100;
+    public double? ComboPosition { get; set; }
+
+    /// <summary>
+    /// Extra panel texts: the grade for the current accuracy and how often the game was paused
+    /// </summary>
+    public bool ShowGrade { get; set; }
+    public bool ShowPauses { get; set; }
+
+    public bool IsEmpty =>
+        Hidden.Count == 0
+        && TextColor == null
+        && ComboColor == null
+        && PanelOpacity == null
+        && !TrailShrink
+        && TrailGradient.Count == 0
+        && HitEffect == null
+        && !Chevrons
+        && !Rays
+        && PanelGap == 0
+        && PanelAngle == null
+        && TextScale == 1
+        && ComboSize == 100
+        && ComboPosition == null
+        && !ShowGrade
+        && !ShowPauses;
 
     public static Color? ParseColor(string html) => html != null && Color.HtmlIsValid(html) ? Color.FromHtml(html) : null;
 

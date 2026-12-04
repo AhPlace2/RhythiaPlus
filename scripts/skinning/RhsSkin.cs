@@ -55,6 +55,8 @@ public static partial class RhsSkin
     private static readonly (string Pack, Func<SettingsProfile, SettingsItem<bool>> Setting)[] flag_settings =
     [
         ("PushBack", settings => settings.Pushback),
+        ("HalfGhost", settings => settings.HalfGhost),
+        ("PlayfieldGridEnabled", settings => settings.GridGuides),
         ("CursorTrailEnabled", settings => settings.CursorTrail),
     ];
 
@@ -427,6 +429,62 @@ public static partial class RhsSkin
 
         style.TrailShrink = flag(settings, "CursorTrailShrinkOverTime") == true;
 
+        if (
+            flag(settings, "CursorTrailGradientEnabled") == true
+            && settings.TryGetValue("CursorTrailGradient", out JsonElement gradient)
+            && gradient.ValueKind == JsonValueKind.Array
+        )
+        {
+            style.TrailGradient =
+            [
+                .. gradient
+                    .EnumerateArray()
+                    .Where(stop => stop.ValueKind == JsonValueKind.Object)
+                    .Select(stop => stop.EnumerateObject().ToDictionary(property => property.Name, property => property.Value))
+                    .OrderBy(stop => number(stop, "Position") ?? 0)
+                    .Select(stop => rgb(stop, "")?.ToHtml(false))
+                    .Where(color => color != null),
+            ];
+        }
+
+        if (settings.TryGetValue("HitEffect", out JsonElement hitEffect) && hitEffect.ValueKind == JsonValueKind.String)
+        {
+            string effect = hitEffect.GetString()?.ToLowerInvariant();
+            style.HitEffect = effect is "splash" or "break" ? effect : null;
+        }
+
+        style.HitEffectColor = rgb(settings, "HitEffectColor")?.ToHtml(false);
+        style.SplashRadius = number(settings, "SplashEffectRadius") ?? style.SplashRadius;
+        style.SplashThickness = number(settings, "SplashEffectThickness") ?? style.SplashThickness;
+        style.SplashOpacity = number(settings, "SplashEffectOpacity") ?? style.SplashOpacity;
+        style.BreakSpeed = number(settings, "BreakEffectSpeed") ?? style.BreakSpeed;
+        style.BreakStartOpacity = number(settings, "BreakEffectStartOpacity") ?? style.BreakStartOpacity;
+        style.BreakFallSpeed = number(settings, "BreakEffectFallSpeed") ?? style.BreakFallSpeed;
+        style.BreakPieces = (int)Math.Clamp(number(settings, "BreakEffectPieceCount") ?? style.BreakPieces, 1, 16);
+        style.BreakRandomness = number(settings, "BreakEffectRandomization") ?? style.BreakRandomness;
+
+        style.Chevrons = flag(settings, "BackgroundChevronEnabled") == true;
+        style.ChevronOpacity = number(settings, "BackgroundChevronOpacity") ?? style.ChevronOpacity;
+        style.ChevronWidth = number(settings, "BackgroundChevronWidth") ?? style.ChevronWidth;
+        style.ChevronGap = number(settings, "BackgroundChevronGap") ?? style.ChevronGap;
+        style.ChevronSpeed = number(settings, "BackgroundChevronSpeedMultiplier") ?? style.ChevronSpeed;
+        style.ChevronSmallSize = number(settings, "BackgroundChevronSmallSize") ?? style.ChevronSmallSize;
+        style.ChevronLargeSize = number(settings, "BackgroundChevronLargeSize") ?? style.ChevronLargeSize;
+        style.Rays = flag(settings, "BackgroundRaysEnabled") == true;
+        style.RaysIntensity = number(settings, "BackgroundRaysIntensity") ?? style.RaysIntensity;
+        style.RaysOpacity = number(settings, "BackgroundRaysOpacity") ?? style.RaysOpacity;
+        style.RaysWidth = number(settings, "BackgroundRaysWidth") ?? style.RaysWidth;
+        style.AccentColor = rgb(settings, "BackgroundAccent")?.ToHtml(false);
+        style.AccentFromHitNote = flag(settings, "BackgroundAccentFromHitNote") == true;
+
+        style.PanelGap = number(settings, "PanelGap") ?? 0;
+        style.PanelAngle = number(settings, "PanelAngle");
+        style.TextScale = Math.Clamp(number(settings, "InterfaceValuesFontSize") ?? 1, 0.25, 4);
+        style.ComboSize = Math.Clamp(number(settings, "PlayfieldComboTextFontSize") ?? 100, 10, 400);
+        style.ComboPosition = number(settings, "PlayfieldComboTextVerticalPositionPercent");
+        style.ShowGrade = flag(settings, "LeftPanelGradeEnabled") == true;
+        style.ShowPauses = flag(settings, "LeftPanelPausesEnabled") == true;
+
         return style;
     }
 
@@ -477,6 +535,7 @@ public static partial class RhsSkin
 
         editImage($"{game}/cursor_trail.png", trail, null, trailOpacity);
         editImage($"{game}/grid.png", rgb(settings, "BorderColor"), null, number(settings, "BorderOpacity") ?? 1);
+        editImage($"{game}/grid_guides.png", rgb(settings, "PlayfieldGridColor"), null, number(settings, "PlayfieldGridOpacity") ?? 1);
         editImage($"{game}/health.png", null, rgb(settings, "HealthBarColor"), number(settings, "HealthBarAlpha") ?? 1);
         editImage($"{game}/progress.png", null, rgb(settings, "SongProgressBarColor"), number(settings, "SongProgressBarAlpha") ?? 1);
 

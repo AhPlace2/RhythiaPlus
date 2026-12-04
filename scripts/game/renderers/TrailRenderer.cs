@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 // this isn't actually a renderer
@@ -83,6 +84,7 @@ public partial class TrailRenderer : Node
     {
         float size = ((Vector2)cursor.Mesh.Get("size")).X;
         bool shrink = SkinManager.Instance.Skin.Style.TrailShrink;
+        Color[] gradient = trailGradient();
         cursorTrail.Multimesh.InstanceCount = activeTrailsData.Count;
 
         for (int j = 0; j < activeTrailsData.Count; j++)
@@ -116,7 +118,41 @@ public partial class TrailRenderer : Node
             }
 
             cursorTrail.Multimesh.SetInstanceTransform(j, transform);
-            cursorTrail.Multimesh.SetInstanceColor(j, new Color(1, 1, 1, alpha));
+            Color color = gradient.Length == 0 ? Colors.White : sampleGradient(gradient, step);
+            color.A = alpha;
+            cursorTrail.Multimesh.SetInstanceColor(j, color);
         }
+    }
+
+    private string[] gradientSource;
+    private Color[] gradientColors = [];
+
+    /// <summary>
+    /// The skin's trail colors, parsed again only when the skin changes
+    /// </summary>
+    private Color[] trailGradient()
+    {
+        var source = SkinManager.Instance.Skin.Style.TrailGradient;
+
+        if (gradientSource == null || !gradientSource.AsSpan().SequenceEqual(source.ToArray()))
+        {
+            gradientSource = [.. source];
+            gradientColors = [.. source.Select(SkinStyle.ParseColor).Where(color => color != null).Select(color => color.Value)];
+        }
+
+        return gradientColors;
+    }
+
+    private static Color sampleGradient(Color[] colors, float position)
+    {
+        if (colors.Length == 1)
+        {
+            return colors[0];
+        }
+
+        float scaled = Math.Clamp(position, 0, 1) * (colors.Length - 1);
+        int index = Math.Min((int)scaled, colors.Length - 2);
+
+        return colors[index].Lerp(colors[index + 1], scaled - index);
     }
 }

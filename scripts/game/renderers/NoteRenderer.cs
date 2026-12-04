@@ -72,6 +72,7 @@ public partial class NoteRenderer : Renderer, IRenderer<Note>
         float fadeOut = (float)(double)Settings.FadeOut / 100;
         float noteOpacity = (float)(double)Settings.NoteOpacity;
         float noteOpacityExponent = Math.Max(Mathf.Epsilon, (float)(double)Settings.NoteOpacityExponent);
+        bool halfGhost = Settings.HalfGhost && attempt.UseFadeOut;
         bool pushback = attempt.Modifiers.Any(mod => mod is FlashlightModifier) ? false : Settings.Pushback;
         float hitWindowDepth = pushback ? (float)Constants.HIT_WINDOW * ar / 1000 : 0;
         var transform = new Transform3D(new(noteSize / 2, 0, 0), new(0, noteSize / 2, 0), new(0, 0, noteSize / 2), Vector3.Zero);
@@ -110,6 +111,12 @@ public partial class NoteRenderer : Renderer, IRenderer<Note>
             if (fadeOut > 0 && attempt.UseFadeOut)
             {
                 note.Opacity -= 1 - Math.Min(1, (1 - progress) / fadeOut);
+            }
+
+            // The Ghost modifier's fade over the first half of the approach, but down to half
+            if (halfGhost)
+            {
+                note.Opacity -= Math.Clamp((ad - depth) / (ad / 2), 0, 1) / 2;
             }
 
             note.Transform.Origin = new(note.X, note.Y, -depth);

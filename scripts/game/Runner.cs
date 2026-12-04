@@ -64,6 +64,20 @@ public partial class Runner : Node3D
     // HUD parts a skin hid that the game does not show again by itself
     private readonly List<Node3D> hiddenBySkin = [];
 
+    // Skin effects: hit effects with the notes, shapes over the background
+    private HitEffects hitEffects;
+    private BackgroundEffects backgroundEffects;
+
+    // Panels before the skin moved and turned them, to put back when the game ends
+    private Transform3D? panelLeftBeforeSkin;
+    private Transform3D? panelRightBeforeSkin;
+
+    // The combo number's own size and place, and the extra panel texts a skin can add
+    private int comboFontSize = -1;
+    private Vector3 comboPosition;
+    private Label gradeLabel;
+    private Label pausesLabel;
+
     [Export]
     public Godot.Collections.Array<Renderer> Renderers;
 
@@ -110,6 +124,7 @@ public partial class Runner : Node3D
     {
         FontFile font = SkinManager.Instance.Skin.HudFont;
         Color? textColor = SkinStyle.ParseColor(SkinManager.Instance.Skin.Style.TextColor);
+        float textScale = (float)SkinManager.Instance.Skin.Style.TextScale;
 
         foreach (Node node in HudManager.FindChildren("*", "", true, false))
         {
@@ -127,11 +142,13 @@ public partial class Runner : Node3D
                 LabelSettings original = originalLabelSettings[label];
                 bool panelText = label.GetParent() is SubViewport viewport && viewport.Name.ToString().StartsWith("Panel", StringComparison.Ordinal);
                 Color? color = panelText ? textColor : null;
+                float scale = panelText ? textScale : 1;
 
-                if (original != null && (font != null || color != null))
+                if (original != null && (font != null || color != null || scale != 1))
                 {
                     var labelSettings = (LabelSettings)original.Duplicate();
                     labelSettings.Font = font ?? original.Font;
+                    labelSettings.FontSize = Math.Max(1, (int)Math.Round(original.FontSize * scale));
 
                     if (color is Color rgb)
                     {
@@ -226,6 +243,204 @@ public partial class Runner : Node3D
                 geometry.Transparency = panelTransparency;
             }
         }
+
+        applyPanelLayout(style);
+        applyComboLayout(style);
+        applyPanelExtras(style);
+    }
+
+    /// <summary>
+    /// Moves the side panels apart by the skin's gap and turns them by its angle. The gap is in panel pixels, 100 to a
+    /// unit; the angle is a fraction of a half turn, which puts the game's own angle of 10 degrees near 0.05.
+    /// </summary>
+    private void applyPanelLayout(SkinStyle style)
+    {
+        undoPanelLayout();
+
+        if (style.PanelGap == 0 && style.PanelAngle == null)
+        {
+            return;
+        }
+
+        panelLeftBeforeSkin = PanelLeft.Transform;
+        panelRightBeforeSkin = PanelRight.Transform;
+
+        float gap = (float)Math.Clamp(style.PanelGap, -200, 400) / 100;
+
+        foreach ((MeshInstance3D panel, float side) in new[] { (PanelLeft, -1f), (PanelRight, 1f) })
+        {
+            Transform3D transform = panel.Transform;
+            transform.Origin += new Vector3(side * gap, 0, 0);
+
+            if (style.PanelAngle is double angle)
+            {
+                // Turned toward the playfield, the same way the game turns it, around the panel's own middle
+                float turn = transform.Basis.GetEuler().Y;
+                float direction = turn == 0 ? -side : Math.Sign(turn);
+                transform.Basis = new Basis(Vector3.Up, direction * (float)Math.Clamp(angle * Math.PI, -Math.PI / 3, Math.PI / 3));
+            }
+
+            panel.Transform = transform;
+        }
+    }
+
+    private void undoPanelLayout()
+    {
+        if (panelLeftBeforeSkin is Transform3D left)
+        {
+            PanelLeft.Transform = left;
+        }
+
+        if (panelRightBeforeSkin is Transform3D right)
+        {
+            PanelRight.Transform = right;
+        }
+
+        panelLeftBeforeSkin = null;
+        panelRightBeforeSkin = null;
+    }
+
+    /// <summary>
+    /// Sizes the combo number on the playfield and places it at the skin's height, in percent of the playfield from its
+    /// top edge
+    /// </summary>
+    private void applyComboLayout(SkinStyle style)
+    {
+        if (HudManager.GetNodeOrNull("Combo/Label") is not Label3D combo)
+        {
+            return;
+        }
+
+        if (comboFontSize < 0)
+        {
+            comboFontSize = combo.FontSize;
+            comboPosition = combo.Position;
+        }
+
+        combo.FontSize = Math.Max(1, (int)Math.Round(comboFontSize * style.ComboSize / 100));
+
+        if (style.ComboPosition is double percent)
+        {
+            // The playfield seen at the label's depth: same size on screen as the grid at the camera's distance
+            float depth = Camera.Position.Z - comboPosition.Z;
+            float half = (float)(Constants.GRID_SIZE / 2) * depth / Math.Max(0.01f, Camera.Position.Z);
+            combo.Position = new Vector3(comboPosition.X, half - (float)Math.Clamp(percent, -50, 150) / 100 * 2 * half, comboPosition.Z);
+        }
+        else
+        {
+            combo.Position = comboPosition;
+        }
+    }
+
+    /// <summary>
+    /// Adds the grade and pause count to the left panel when the skin wants them
+    /// </summary>
+    private void applyPanelExtras(SkinStyle style)
+    {
+        var viewport = HudManager.GetNodeOrNull<SubViewport>("PanelLeft/PanelLeftViewport");
+
+        if (viewport == null)
+        {
+            return;
+        }
+
+        Label score = viewport.GetNode<Label>("Score");
+        gradeLabel ??= panelLabel(viewport, score, "Grade", 0.13f, 1);
+        pausesLabel ??= panelLabel(viewport, score, "Pauses", 0.95f, 0.5f);
+
+        bool panelShown = !settings.SimpleHUD && !settings.SuperSimpleHUD;
+        gradeLabel.Visible = style.ShowGrade && panelShown;
+        pausesLabel.Visible = style.ShowPauses && panelShown;
+        gradeLabel.LabelSettings = score.LabelSettings;
+        pausesLabel.LabelSettings = (LabelSettings)score.LabelSettings.Duplicate();
+        pausesLabel.LabelSettings.FontSize = Math.Max(1, score.LabelSettings.FontSize / 2);
+        updatePanelExtras();
+    }
+
+    private static Label panelLabel(SubViewport viewport, Label template, string name, float height, float scale)
+    {
+        var label = new Label
+        {
+            Name = name,
+            AnchorLeft = 0,
+            AnchorRight = 1,
+            AnchorTop = height,
+            AnchorBottom = height,
+            OffsetTop = -40 * scale,
+            OffsetBottom = 40 * scale,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            AutoTranslateMode = AutoTranslateModeEnum.Disabled,
+            Theme = template.Theme,
+        };
+
+        viewport.AddChild(label);
+
+        return label;
+    }
+
+    private void updatePanelExtras()
+    {
+        if (Attempt == null)
+        {
+            return;
+        }
+
+        if (gradeLabel?.Visible == true)
+        {
+            gradeLabel.Text = Grade(Attempt.Hits + Attempt.Misses == 0 ? 100 : Attempt.Accuracy);
+        }
+
+        if (pausesLabel?.Visible == true)
+        {
+            pausesLabel.Text = string.Format(util.I18n.LocaleCulture, util.I18n.Tr("{0} pauses"), Attempt.Pauses);
+        }
+    }
+
+    /// <summary>
+    /// Grade for an accuracy in percent
+    /// </summary>
+    public static string Grade(double accuracy) =>
+        accuracy switch
+        {
+            >= 100 => "SS",
+            >= 95 => "S",
+            >= 90 => "A",
+            >= 80 => "B",
+            >= 70 => "C",
+            _ => "D",
+        };
+
+    /// <summary>
+    /// Starts the skin's hit effect and background shapes for this game
+    /// </summary>
+    private void applySkinEffects()
+    {
+        if (hitEffects == null || !IsInstanceValid(hitEffects))
+        {
+            hitEffects = new HitEffects { Name = "HitEffects" };
+            Renderers[0].AddChild(hitEffects);
+        }
+
+        hitEffects.Setup(this, settings);
+
+        SkinStyle style = SkinManager.Instance.Skin.Style;
+
+        if (!BackgroundEffects.Wanted(style))
+        {
+            backgroundEffects?.GetParent()?.RemoveChild(backgroundEffects);
+            backgroundEffects?.QueueFree();
+            backgroundEffects = null;
+            return;
+        }
+
+        if (backgroundEffects == null || !IsInstanceValid(backgroundEffects))
+        {
+            backgroundEffects = new BackgroundEffects();
+            Camera.AddChild(backgroundEffects);
+        }
+
+        backgroundEffects.Setup(this, Camera.Fov, GetViewport().GetVisibleRect().Size);
     }
 
     /// <summary>
@@ -305,6 +520,7 @@ public partial class Runner : Node3D
     public override void _Process(double delta)
     {
         backgroundVideo?.Update();
+        updatePanelExtras();
 
         // more reliable
         ulong now = Time.GetTicksUsec();
@@ -603,6 +819,7 @@ public partial class Runner : Node3D
         applyBackgroundImage();
         applyHudFont();
         applyHudStyle();
+        applySkinEffects();
 
         // temp until skinning support
         (Renderers[0] as NoteRenderer)
@@ -642,6 +859,12 @@ public partial class Runner : Node3D
     public void Pause(bool? pause = null)
     {
         Playing = pause ?? !Playing;
+
+        if (!Playing && Attempt != null && !Attempt.Stopped)
+        {
+            Attempt.Pauses++;
+        }
+
         SoundManager.Song.PitchScale = (float)Speed;
         SoundManager.Song.StreamPaused = !Playing;
 
@@ -1003,6 +1226,8 @@ public partial class Runner : Node3D
     /// </summary>
     private void resetHudItems()
     {
+        undoPanelLayout();
+
         PanelLeft.Translate(new Vector3(-(float)panelOffset, 0, 0));
         PanelRight.Translate(new Vector3((float)panelOffset, 0, 0));
         gridMesh.Size = gridOriginalSize;

@@ -203,6 +203,12 @@ public partial class SettingsProfile
     [Order]
     public SettingsItem<double> NoteOpacityExponent { get; private set; }
 
+    /// <summary>
+    /// Notes fade like the Ghost modifier as they come close, but only to half their opacity
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> HalfGhost { get; private set; }
+
     #endregion
 
     #region Cursor
@@ -980,6 +986,14 @@ public partial class SettingsProfile
                 MinValue = 1,
                 MaxValue = 2,
             },
+        };
+
+        HalfGhost = new(false)
+        {
+            Id = "HalfGhost",
+            Title = "Half Ghost",
+            Description = "Notes fade like the Ghost modifier as they come close, but only to half their opacity",
+            Section = SettingsSection.Notes,
         };
 
         #endregion

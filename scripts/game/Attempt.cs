@@ -22,6 +22,11 @@ public partial class Attempt : RefCounted
     public bool UseFadeOut = true;
     public bool IsReplay = false;
     public bool Stopped = false;
+
+    /// <summary>
+    /// How often the player paused this attempt
+    /// </summary>
+    public int Pauses;
     public bool Paused = false;
     public bool Alive = true;
     public bool CanSkip = false;
