@@ -1406,7 +1406,15 @@ public partial class BrowseMenu : Panel
 
             installedSkinAssets.Add(key);
             button.Text = "Installed";
-            _ = ToastNotification.Notify(string.Format(util.I18n.LocaleCulture, util.I18n.Tr("Installed {0}"), name), 0, true, false);
+            // Installed assets are applied right away; the toast points at the setting that switches them
+            string setting = type == "colorset" ? "Colors" : "Skin";
+            _ = ToastNotification.Notify(
+                string.Format(util.I18n.LocaleCulture, util.I18n.Tr("Installed and applied {0}. Click to change it in settings"), name),
+                0,
+                true,
+                false,
+                () => SettingsMenu.Instance?.ShowSetting(setting)
+            );
         }
         catch (Exception exception)
         {

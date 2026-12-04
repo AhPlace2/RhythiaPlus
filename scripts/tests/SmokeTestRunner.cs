@@ -59,6 +59,11 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Sorting by Date Added lists the newest maps first", sortByDateAdded));
         tests.Add(("Clicking a toast runs its action", clickableToast));
         tests.Add(("A new song shows its cover on Home, but not on other tabs", nowPlayingPopup));
+        tests.Add(("Hovering the song title on Home slides its cover up", jukeboxHoverCover));
+        tests.Add(("Modifiers are stacked in columns of three", modifierColumns));
+        tests.Add(("Extras credits Rhythia Plus and links point at its repo", extrasLinks));
+        tests.Add(("Live preview follows note, camera and cursor settings", livePreview));
+        tests.Add(("Custom hit sound can be set from a file and reset", customHitSound));
         tests.Add(("Every visible setting has a settings panel", settingsPanelsExist));
         tests.Add(("Settings search filters settings across categories", settingsSearch));
         tests.Add(("Right-clicking a setting title resets it", settingsRightClickReset));
@@ -180,6 +185,10 @@ public partial class SmokeTestRunner : Node
             await shot("play-sort");
             sort.ButtonPressed = false;
 
+            MapList.Instance.Select(pickMap(), false);
+            await seconds(0.8);
+            await shot("play-map");
+
             if (RhythiaImport.SourceFolder != null)
             {
                 OptionPopup import = RhythiaImport.Offer();
@@ -200,11 +209,24 @@ public partial class SmokeTestRunner : Node
                 await seconds(1.2);
                 await shot("now-playing");
                 await waitUntil(() => NowPlayingPopup.Instance == null || !NowPlayingPopup.Instance.Visible, 10, "now playing card stayed");
+
+                Button songTitle = mainMenu().Jukebox.GetNode<Button>("Title/GoTo");
+                songTitle.EmitSignal(Control.SignalName.MouseEntered);
+                await seconds(0.5);
+                await shot("hover-cover");
+                songTitle.EmitSignal(Control.SignalName.MouseExited);
+                await seconds(0.4);
             }
 
             SettingsMenu settings = SettingsMenu.Instance;
             settings.ShowMenu(true);
             await seconds(0.4);
+
+            if (!settings.WasSkinPreviewToggled)
+            {
+                settings.ToggleSkinPreview();
+                await seconds(0.6);
+            }
 
             foreach (Button section in descendants<Button>(settings.GetNode("Holder/Sidebar")).Where(button => button.IsVisibleInTree()).ToList())
             {
@@ -212,6 +234,7 @@ public partial class SmokeTestRunner : Node
                 await shot($"settings-{section.Text.ToLowerInvariant()}");
             }
 
+            settings.ToggleSkinPreview();
             settings.HideMenu();
             await seconds(0.4);
 
@@ -578,6 +601,185 @@ public partial class SmokeTestRunner : Node
         check(!popup.Visible, "the card showed outside Home");
 
         await openMenu("Home");
+    }
+
+    private async Task jukeboxHoverCover()
+    {
+        Map map =
+            MapManager.Maps.FirstOrDefault(map =>
+                map.Cover != Map.DefaultCover && File.Exists($"{MapUtil.MapsFolder}/{map.Name}/audio.{map.AudioExt}")
+            ) ?? throw new SkipException("needs an installed map with a cover and audio");
+        MainMenu menu = mainMenu();
+        await openMenu("Home");
+        SoundManager.PlayJukebox(map, false);
+        await waitUntil(() => NowPlayingPopup.Instance == null || !NowPlayingPopup.Instance.Visible, 10, "now playing card stayed");
+
+        JukeboxPanel jukebox = menu.Jukebox;
+        Button title = jukebox.GetNode<Button>("Title/GoTo");
+
+        title.EmitSignal(Control.SignalName.MouseEntered);
+        await seconds(0.4);
+        check(jukebox.HoverCoverShown, "the cover did not slide up on hover");
+
+        Control cover = (Control)menu.FindChild("HoverCover", false, false);
+        check(cover != null && cover.GetGlobalRect().End.Y <= jukebox.GlobalPosition.Y + 16, "the cover is not above the jukebox bar");
+
+        title.EmitSignal(Control.SignalName.MouseExited);
+        await seconds(0.4);
+        check(!jukebox.HoverCoverShown, "the cover stayed after the mouse left");
+
+        // Not on other tabs
+        await openMenu("Play");
+        title.EmitSignal(Control.SignalName.MouseEntered);
+        await seconds(0.4);
+        check(!jukebox.HoverCoverShown, "the cover showed outside Home");
+        title.EmitSignal(Control.SignalName.MouseExited);
+        await openMenu("Home");
+    }
+
+    private async Task modifierColumns()
+    {
+        Panel play = await openMenu("Play");
+        Modifiers modifiers = descendants<Modifiers>(play).FirstOrDefault();
+        check(modifiers != null, "no modifiers panel in Play");
+
+        HBoxContainer container = descendants<HBoxContainer>(modifiers).First(box => box.GetChildren().OfType<VBoxContainer>().Any());
+        List<VBoxContainer> columns = [.. container.GetChildren().OfType<VBoxContainer>()];
+        int buttons = columns.Sum(column => column.GetChildren().OfType<Button>().Count());
+
+        check(buttons == Rhythia.Modifiers.Length, $"expected {Rhythia.Modifiers.Length} modifier buttons, found {buttons}");
+        check(columns.All(column => column.GetChildCount() <= 3), "a column holds more than three modifiers");
+        check(columns.Count == (Rhythia.Modifiers.Length + 2) / 3, "modifiers are not packed into columns of three");
+    }
+
+    private async Task extrasLinks()
+    {
+        MainMenu menu = mainMenu();
+        Panel extras = await openMenu("Extras");
+        Node credits = extras.GetNode("Contributors/ScrollContainer/VBoxContainer");
+
+        check(credits.GetChild(0).Name == "AhPlace2", "AhPlace2 is not credited first");
+        check(credits.HasNode("RhythiaHeader"), "no Rhythia contributors heading");
+        check(!menu.TopBar.GetNode<Control>("LinkButtons/Discord").Visible, "the Rhythia Discord button is still shown");
+
+        string feedback = (string)menu.TopBar.GetNode("LinkButtons/Feedback/Button").Get("Link");
+        check(feedback.StartsWith("https://github.com/AhPlace2/RhythiaPlus", StringComparison.Ordinal), $"feedback still goes to {feedback}");
+
+        await openMenu("Home");
+    }
+
+    private async Task livePreview()
+    {
+        SettingsMenu settings = SettingsMenu.Instance;
+        SettingsProfile profile = SettingsManager.Instance.Settings;
+        double fov = profile.FoV.Value;
+        double cursorScale = profile.CursorScale.Value;
+
+        settings.ShowMenu(true);
+        await seconds(0.4);
+
+        if (!settings.WasSkinPreviewToggled)
+        {
+            settings.ToggleSkinPreview();
+        }
+
+        try
+        {
+            LivePreview preview = (LivePreview)settings.FindChild("LivePreview", true, false);
+            check(preview != null, "no live preview");
+
+            await seconds(1);
+            check(preview.VisibleNotes > 0, "the preview shows no notes");
+
+            Camera3D camera = preview.GetParent().GetNode<Camera3D>("Camera3D");
+            MeshInstance3D cursor = preview.GetParent().GetNode<MeshInstance3D>("Grid/Cursor");
+
+            profile.FoV.Value = 90;
+            profile.CursorScale.Value = 2;
+            await seconds(0.2);
+
+            check(Mathf.IsEqualApprox(camera.Fov, 90), "the preview camera ignores the field of view");
+            check(Mathf.IsEqualApprox(cursor.Scale.X, 2), "the preview cursor ignores the cursor scale");
+
+            Vector2 before = preview.CursorPosition;
+            await seconds(0.3);
+            check(preview.CursorPosition != before, "the preview cursor does not move");
+        }
+        finally
+        {
+            profile.FoV.Value = fov;
+            profile.CursorScale.Value = cursorScale;
+            settings.ToggleSkinPreview();
+            settings.HideMenu();
+            await seconds(0.4);
+        }
+    }
+
+    private async Task customHitSound()
+    {
+        string folder = $"{OS.GetUserDataDir()}/smoke";
+        Directory.CreateDirectory(folder);
+        string wav = $"{folder}/beep.wav";
+        File.WriteAllBytes(wav, testWav());
+
+        string existing = CustomSounds.PathFor(CustomSounds.HIT);
+        byte[] backup = existing == null ? null : File.ReadAllBytes(existing);
+
+        try
+        {
+            check(CustomSounds.Set(CustomSounds.HIT, wav), "a wav file was refused");
+            check(CustomSounds.PathFor(CustomSounds.HIT)?.EndsWith(".wav", StringComparison.Ordinal) == true, "the sound was not stored");
+            check(SoundManager.HitSound.Stream is AudioStreamWav, "the hit sound is not the chosen file");
+
+            string text = $"{folder}/notes.txt";
+            File.WriteAllText(text, "not a sound");
+            check(!CustomSounds.Set(CustomSounds.HIT, text), "a text file was accepted as a sound");
+
+            CustomSounds.Reset(CustomSounds.HIT);
+            check(CustomSounds.PathFor(CustomSounds.HIT) == null, "reset left the custom sound");
+            check(SoundManager.HitSound.Stream is not AudioStreamWav, "reset did not go back to the skin's sound");
+        }
+        finally
+        {
+            if (backup != null)
+            {
+                File.WriteAllBytes(existing, backup);
+                SkinManager.Load();
+            }
+        }
+
+        await seconds(0.1);
+    }
+
+    /// <summary>
+    /// A tenth of a second of 440 Hz as a 16-bit mono wav
+    /// </summary>
+    private static byte[] testWav()
+    {
+        const int rate = 22050;
+        int samples = rate / 10;
+        using MemoryStream stream = new();
+        using BinaryWriter writer = new(stream);
+
+        writer.Write("RIFF"u8.ToArray());
+        writer.Write(36 + samples * 2);
+        writer.Write("WAVEfmt "u8.ToArray());
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)1);
+        writer.Write(rate);
+        writer.Write(rate * 2);
+        writer.Write((short)2);
+        writer.Write((short)16);
+        writer.Write("data"u8.ToArray());
+        writer.Write(samples * 2);
+
+        for (int i = 0; i < samples; i++)
+        {
+            writer.Write((short)(Math.Sin(2 * Math.PI * 440 * i / rate) * 8000));
+        }
+
+        return stream.ToArray();
     }
 
     private async Task clickableToast()

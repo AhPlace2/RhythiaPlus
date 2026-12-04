@@ -142,8 +142,8 @@ public partial class SkinManager : Node
 
         // Sounds
 
-        skin.HitSoundBuffer = loadSound("hit.mp3");
-        skin.MissSoundBuffer = loadSound("miss.mp3");
+        skin.HitSoundBuffer = loadCustomSound(CustomSounds.HIT) ?? loadSound("hit.mp3");
+        skin.MissSoundBuffer = loadCustomSound(CustomSounds.MISS) ?? loadSound("miss.mp3");
         skin.FailSoundBuffer = loadSound("fail.mp3");
         skin.MenuMusicBuffer = loadSound("menu.mp3");
 
@@ -219,6 +219,15 @@ public partial class SkinManager : Node
         image.GenerateMipmaps();
 
         return ImageTexture.CreateFromImage(image);
+    }
+
+    /// <summary>
+    /// A sound the player picked in game, which wins over the skin's sound
+    /// </summary>
+    private static byte[] loadCustomSound(string name)
+    {
+        string path = CustomSounds.PathFor(name);
+        return path == null ? null : File.ReadAllBytes(path);
     }
 
     private static byte[] loadSound(string skinPath)

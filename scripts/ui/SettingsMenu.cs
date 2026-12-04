@@ -46,6 +46,7 @@ public partial class SettingsMenu : ColorRect
         hideButton = GetNode<Button>("Hide");
         holder = GetNode<Panel>("Holder");
         skinPreviewPanel = GetNode<Panel>("SkinPreviewPanel");
+        skinPreviewPanel.GetNode("SkinPreview/SubViewport").AddChild(new LivePreview());
         header = holder.GetNode<Panel>("Header");
         showSkinPreview = header.GetNode<Button>("ShowSkinPreview");
         refreshPreview = header.GetNode<Button>("RefreshSkinPreview");
@@ -246,6 +247,8 @@ public partial class SettingsMenu : ColorRect
 
         setupSearch();
 
+        Rhythia.Instance.FilesDropped += onFilesDropped;
+
         Logger.Log($"SETTINGS MENU: {(Time.GetTicksUsec() - start) / 1000}ms");
 
         HideMenu();
@@ -362,8 +365,77 @@ public partial class SettingsMenu : ColorRect
         searchBox.TextChanged += applySearch;
         searchBox.TextSubmitted += _ => searchBox.ReleaseFocus();
 
-        sidebar.AddChild(searchBox);
-        sidebar.MoveChild(searchBox, 0);
+        // A margin keeps the focus border inside the scroll area instead of clipped at its edge
+        MarginContainer searchMargin = new() { Name = "SearchMargin" };
+        searchMargin.AddThemeConstantOverride("margin_left", 12);
+        searchMargin.AddThemeConstantOverride("margin_right", 10);
+        searchMargin.AddThemeConstantOverride("margin_top", 6);
+        searchMargin.AddThemeConstantOverride("margin_bottom", 6);
+        searchMargin.AddChild(searchBox);
+
+        sidebar.AddChild(searchMargin);
+        sidebar.MoveChild(searchMargin, 0);
+    }
+
+    public override void _ExitTree()
+    {
+        Rhythia.Instance?.FilesDropped -= onFilesDropped;
+    }
+
+    /// <summary>
+    /// A sound file dropped on the hit or miss sound setting becomes that sound
+    /// </summary>
+    private void onFilesDropped(string[] files)
+    {
+        string sound = files.FirstOrDefault(CustomSounds.IsSoundFile);
+
+        if (sound == null)
+        {
+            return;
+        }
+
+        string target = null;
+
+        if (Shown)
+        {
+            Vector2 mouse = GetViewport().GetMousePosition();
+
+            foreach ((string id, string name) in new[] { ("HitSoundFile", CustomSounds.HIT), ("MissSoundFile", CustomSounds.MISS) })
+            {
+                if (settingPanels.TryGetValue(id, out Panel panel) && panel.IsVisibleInTree() && panel.GetGlobalRect().HasPoint(mouse))
+                {
+                    target = name;
+                }
+            }
+        }
+
+        if (target != null)
+        {
+            CustomSounds.Set(target, sound);
+            return;
+        }
+
+        _ = ToastNotification.Notify(
+            "To use this sound, drop it on Hit Sound File or Miss Sound File in Settings. Click to go there",
+            1,
+            true,
+            true,
+            () => ShowSetting("Sound File")
+        );
+    }
+
+    /// <summary>
+    /// Opens the settings with the search box filled in, so a setting can be pointed at from anywhere
+    /// </summary>
+    public void ShowSetting(string query)
+    {
+        if (!Shown)
+        {
+            ShowMenu(true);
+        }
+
+        searchBox.Text = query;
+        applySearch(query);
     }
 
     private void applySearch(string query)

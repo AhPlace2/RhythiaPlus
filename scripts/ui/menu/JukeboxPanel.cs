@@ -17,6 +17,12 @@ public partial class JukeboxPanel : Panel, ISkinnable
     private Button selectButton;
     private AudioSpectrum spectrum;
     private ShaderMaterial spectrumMaterial;
+    private PanelContainer hoverCover;
+    private TextureRect hoverCoverImage;
+    private Tween hoverTween;
+
+    private const float hover_cover_size = 200;
+    private const float hover_slide = 24;
 
     public override void _Ready()
     {
@@ -50,11 +56,15 @@ public partial class JukeboxPanel : Panel, ISkinnable
         selectButton.MouseEntered += () =>
         {
             title.SelfModulate = Color.Color8(255, 255, 255);
+            showHoverCover();
         };
         selectButton.MouseExited += () =>
         {
             title.SelfModulate = Color.Color8(255, 255, 255, 190);
+            hideHoverCover();
         };
+
+        setupHoverCover();
 
         if (SettingsManager.Instance.Settings.AutoplayJukebox)
         {
@@ -87,6 +97,11 @@ public partial class JukeboxPanel : Panel, ISkinnable
 
         var skin = SkinManager.Instance.Skin;
         pauseButton.TextureNormal = SoundManager.IsJukeboxPaused() ? skin.JukeboxPlayImage : skin.JukeboxPauseImage;
+
+        if (IsInstanceValid(hoverCover) && hoverCover.Visible && !onHome())
+        {
+            hideHoverCover();
+        }
     }
 
     public override void _Input(InputEvent @event)
@@ -106,6 +121,98 @@ public partial class JukeboxPanel : Panel, ISkinnable
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// The cover that slides up above the song title while it is hovered on the Home tab
+    /// </summary>
+    public bool HoverCoverShown => IsInstanceValid(hoverCover) && hoverCover.Visible && hoverCover.Modulate.A > 0.5f;
+
+    private void setupHoverCover()
+    {
+        hoverCover = new()
+        {
+            Name = "HoverCover",
+            Visible = false,
+            ZIndex = 5,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+
+        StyleBoxFlat style = new()
+        {
+            BgColor = new(0, 0, 0, 0.78f),
+            ContentMarginLeft = 6,
+            ContentMarginRight = 6,
+            ContentMarginTop = 6,
+            ContentMarginBottom = 6,
+        };
+        style.SetCornerRadiusAll(8);
+        hoverCover.AddThemeStyleboxOverride("panel", style);
+
+        hoverCoverImage = new()
+        {
+            CustomMinimumSize = new(hover_cover_size, hover_cover_size),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        hoverCover.AddChild(hoverCoverImage);
+
+        // The jukebox bar clips its children, so the cover lives in the menu above it
+        GetParent().CallDeferred(Node.MethodName.AddChild, hoverCover);
+    }
+
+    private static bool onHome() => SceneManager.Scene is MainMenu menu && menu.CurrentMenu == menu.HomeMenu;
+
+    private void showHoverCover()
+    {
+        if (Map == null || !onHome())
+        {
+            return;
+        }
+
+        Texture2D cover = Map.Cover;
+
+        if (cover == null || cover == Map.DefaultCover)
+        {
+            return;
+        }
+
+        hoverCoverImage.Texture = cover;
+        hoverCover.ResetSize();
+
+        // Centred over the song title, just above the jukebox bar
+        float x = selectButton.GlobalPosition.X + selectButton.Size.X / 2 - hoverCover.Size.X / 2;
+        float screenWidth = GetViewportRect().Size.X;
+        Vector2 target = new(Math.Clamp(x, 8, screenWidth - hoverCover.Size.X - 8), GlobalPosition.Y - hoverCover.Size.Y + 8);
+
+        if (!hoverCover.Visible)
+        {
+            hoverCover.Position = target + Vector2.Down * hover_slide;
+            hoverCover.Modulate = Colors.Transparent;
+        }
+
+        hoverCover.Visible = true;
+        hoverTween?.Kill();
+        hoverTween = CreateTween().SetParallel();
+        hoverTween.TweenProperty(hoverCover, "position", target, 0.25).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+        hoverTween.TweenProperty(hoverCover, "modulate", Colors.White, 0.2);
+    }
+
+    private void hideHoverCover()
+    {
+        if (!hoverCover.Visible)
+        {
+            return;
+        }
+
+        Vector2 target = new(hoverCover.Position.X, GlobalPosition.Y - hoverCover.Size.Y + 8 + hover_slide);
+
+        hoverTween?.Kill();
+        hoverTween = CreateTween().SetParallel();
+        hoverTween.TweenProperty(hoverCover, "position", target, 0.2).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+        hoverTween.TweenProperty(hoverCover, "modulate", Colors.Transparent, 0.2);
+        hoverTween.Chain().TweenCallback(Callable.From(() => hoverCover.Visible = false));
     }
 
     public void ClearMap()
@@ -130,6 +237,12 @@ public partial class JukeboxPanel : Panel, ISkinnable
         {
             title.Text = map.PrettyTitle;
             selectButton.Disabled = false;
+
+            // A new song while hovering swaps the cover
+            if (hoverCover?.Visible == true && selectButton.IsHovered())
+            {
+                showHoverCover();
+            }
             pauseButton.TextureNormal = SkinManager.Instance.Skin.JukeboxPauseImage;
         }
     }

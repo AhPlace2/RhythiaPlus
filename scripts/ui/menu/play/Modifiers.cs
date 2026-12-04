@@ -13,6 +13,11 @@ public partial class Modifiers : Panel
 
     private List<Button> buttons = [];
 
+    /// <summary>
+    /// Modifiers are stacked in columns of this many, side by side, so more fit without scrolling
+    /// </summary>
+    private const int rows = 3;
+
     public override void _Ready()
     {
         container.RemoveChild(templateButton);
@@ -36,8 +41,18 @@ public partial class Modifiers : Panel
             child.QueueFree();
         }
 
+        container.AddThemeConstantOverride("separation", 6);
+        VBoxContainer column = null;
+
         foreach (var mod in Rhythia.Modifiers)
         {
+            if (column == null || column.GetChildCount() >= rows)
+            {
+                column = new() { Alignment = BoxContainer.AlignmentMode.Center, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+                column.AddThemeConstantOverride("separation", 6);
+                container.AddChild(column);
+            }
+
             var button = templateButton.Duplicate() as Button;
 
             button.Name = mod.Name;
@@ -51,7 +66,7 @@ public partial class Modifiers : Panel
                 Lobby.SetModifier(mod, !Lobby.Modifiers.Select(mod => mod.Name).Contains(mod.Name));
             };
 
-            container.AddChild(button);
+            column.AddChild(button);
             buttons.Add(button);
         }
 

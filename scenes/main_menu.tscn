@@ -1749,7 +1749,7 @@ anchor_right = 1.0
 offset_top = 8.0
 grow_horizontal = 2
 tooltip_auto_translate_mode = 1
-text = "CONTRIBUTORS"
+text = "CREDITS"
 label_settings = SubResource("LabelSettings_5g0q6")
 horizontal_alignment = 1
 
@@ -1770,6 +1770,46 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 12
+
+[node name="AhPlace2" type="RichTextLabel" parent="Menus/Extras/Contributors/ScrollContainer/VBoxContainer" unique_id=1937406215]
+modulate = Color(1, 0.5411765, 0.6, 1)
+layout_mode = 2
+mouse_filter = 1
+bbcode_enabled = true
+text = "[font_size=24][u]AhPlace2
+[color=ffffffbb][font_size=16]Developer of Rhythia Plus"
+fit_content = true
+horizontal_alignment = 1
+
+[node name="Button" type="Button" parent="Menus/Extras/Contributors/ScrollContainer/VBoxContainer/AhPlace2" unique_id=1937406216]
+show_behind_parent = true
+clip_contents = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+mouse_default_cursor_shape = 2
+flat = true
+script = ExtResource("44_ybca7")
+Link = "https://github.com/AhPlace2"
+
+[node name="Spacer" type="Control" parent="Menus/Extras/Contributors/ScrollContainer/VBoxContainer" unique_id=1937406217]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="RhythiaHeader" type="RichTextLabel" parent="Menus/Extras/Contributors/ScrollContainer/VBoxContainer" unique_id=1937406218]
+modulate = Color(1, 1, 1, 0.75)
+layout_mode = 2
+mouse_filter = 1
+bbcode_enabled = true
+text = "[font_size=22][b]RHYTHIA CONTRIBUTORS[/b]
+[color=ffffffaa][font_size=14]Rhythia Plus is built on their work"
+fit_content = true
+horizontal_alignment = 1
 
 [node name="nyuwaea" type="RichTextLabel" parent="Menus/Extras/Contributors/ScrollContainer/VBoxContainer" unique_id=424408434]
 modulate = Color(0.8156863, 0.7411765, 1, 1)
@@ -1987,7 +2027,7 @@ alignment = 2
 [node name="Feedback" type="TextureButton" parent="TopBar/LinkButtons" unique_id=169604797]
 layout_mode = 2
 size_flags_vertical = 4
-tooltip_text = "Feedback form"
+tooltip_text = "Report a bug or suggest a feature"
 focus_mode = 0
 mouse_default_cursor_shape = 2
 texture_normal = ExtResource("46_41a2d")
@@ -2004,7 +2044,7 @@ grow_vertical = 2
 mouse_filter = 1
 flat = true
 script = ExtResource("44_ybca7")
-Link = "https://forms.gle/eyGTBKJskSmAux8P8"
+Link = "https://github.com/AhPlace2/RhythiaPlus/issues"
 
 [node name="GitHub" type="TextureButton" parent="TopBar/LinkButtons" unique_id=1795081095]
 layout_mode = 2
@@ -2029,6 +2069,7 @@ script = ExtResource("44_ybca7")
 Link = "https://github.com/AhPlace2/RhythiaPlus"
 
 [node name="Discord" type="TextureButton" parent="TopBar/LinkButtons" unique_id=36147158]
+visible = false
 layout_mode = 2
 size_flags_vertical = 4
 tooltip_text = "Our official Discord"

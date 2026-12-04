@@ -628,6 +628,7 @@ color = Color(1, 1, 1, 0)
 layout_mode = 1
 anchors_preset = -1
 anchor_right = 1.0
+offset_left = 10.0
 offset_bottom = 50.0
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -649,7 +650,7 @@ layout_mode = 1
 anchors_preset = -1
 anchor_right = 0.6
 anchor_bottom = 1.0
-offset_left = 8.0
+offset_left = 18.0
 offset_top = 2.0
 offset_right = -8.0
 grow_horizontal = 2
@@ -682,7 +683,7 @@ anchor_bottom = 0.9250001
 offset_left = -0.1000061
 offset_right = -11.940033
 theme = ExtResource("3_tipki")
-text = "Toggle Skin Preview"
+text = "Toggle Live Preview"
 
 [node name="Profiles" type="OptionButton" parent="Settings/Holder/Header" unique_id=716644348]
 auto_translate_mode = 2
@@ -800,7 +801,7 @@ offset_top = -12.0
 offset_right = -1.0
 offset_bottom = 11.0
 grow_horizontal = 2
-text = "SKIN PREVIEW"
+text = "LIVE PREVIEW"
 horizontal_alignment = 1
 
 [node name="SkinPreview" type="SubViewportContainer" parent="Settings/SkinPreviewPanel" unique_id=2122293191]

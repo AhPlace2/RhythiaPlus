@@ -411,6 +411,18 @@ public partial class SettingsProfile
     public SettingsItem<bool> EnableMissSound { get; private set; }
 
     /// <summary>
+    /// Picks a custom hit sound file
+    /// </summary>
+    [Order]
+    public SettingsItem<Variant> HitSoundFile { get; private set; }
+
+    /// <summary>
+    /// Picks a custom miss sound file
+    /// </summary>
+    [Order]
+    public SettingsItem<Variant> MissSoundFile { get; private set; }
+
+    /// <summary>
     /// Enables menu music playback
     /// </summary>
     [Order]
@@ -1298,6 +1310,9 @@ public partial class SettingsProfile
             Section = SettingsSection.Audio,
         };
 
+        HitSoundFile = soundFileSetting(CustomSounds.HIT);
+        MissSoundFile = soundFileSetting(CustomSounds.MISS);
+
         EnableMenuMusic = new(true)
         {
             Id = "EnableMenuMusic",
@@ -1721,6 +1736,38 @@ public partial class SettingsProfile
 
         return dictionary;
     }
+
+    private static SettingsItem<Variant> soundFileSetting(string name) =>
+        new(default)
+        {
+            Id = name == CustomSounds.HIT ? "HitSoundFile" : "MissSoundFile",
+            Title = $"{CustomSounds.Label(name)} File",
+            Description =
+                $"Pick your own {CustomSounds.Label(name).ToLowerInvariant()} (mp3, ogg or wav). You can also drop a sound file onto this setting.",
+            Section = SettingsSection.Audio,
+            Buttons =
+            [
+                new()
+                {
+                    Title = "Choose File",
+                    Description = "Pick a sound file",
+                    OnPressed = () => CustomSounds.Choose(name),
+                },
+                new()
+                {
+                    Title = "Preview",
+                    Description = "Play the current sound",
+                    OnPressed = () => CustomSounds.Preview(name),
+                },
+                new()
+                {
+                    Title = "Default",
+                    Description = "Use the skin's sound again",
+                    OnPressed = () => CustomSounds.Reset(name),
+                },
+            ],
+            SaveToDisk = false,
+        };
 
     private void updateApproachTime()
     {

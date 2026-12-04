@@ -24,6 +24,9 @@ Modified by AhPlace2, starting 2026-12-04. Changes compared to the upstream `ind
   rebindable keys, colorset editor, playfield offset, skinnable cursor trail
 - Replay analysis overlay (hit timing bar, miss markers, frame stats)
 - Settings search, top bar keyboard shortcuts, larger clickable notifications, a "now playing" card with the song cover on the Home tab
+- A live settings preview with moving notes, camera and cursor
+- Custom hit and miss sounds chosen in game (file picker or drag and drop)
+- Modifiers in columns of three; Rhythia Plus credits, its own issue tracker for feedback
 - Bug fixes, including a crash on exit in release builds and several map metadata issues
 - In-game smoke tests and a QA script (`tools/qa.ps1`)
 - Several open upstream pull requests merged early (#156, #184, #189, #190, #191,

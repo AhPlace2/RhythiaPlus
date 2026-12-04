@@ -23,6 +23,10 @@ public class Audio
         {
             stream = AudioStreamOggVorbis.LoadFromBuffer(buffer);
         }
+        else if (isWav(buffer))
+        {
+            stream = AudioStreamWav.LoadFromBuffer(buffer);
+        }
         else
         {
             stream = new AudioStreamMP3() { Data = buffer };
@@ -30,6 +34,31 @@ public class Audio
 
         return stream;
     }
+
+    /// <summary>
+    /// Whether <paramref name="buffer"/> holds an mp3, ogg or wav sound the game can play
+    /// </summary>
+    public static bool CanPlay(byte[] buffer)
+    {
+        if (buffer == null || buffer.Length < 12)
+        {
+            return false;
+        }
+
+        bool ogg = Encoding.UTF8.GetString(buffer[0..4]) == "OggS";
+        bool mp3 = Encoding.UTF8.GetString(buffer[0..3]) == "ID3" || (buffer[0] == 0xFF && (buffer[1] & 0xE0) == 0xE0);
+
+        if (!ogg && !mp3 && !isWav(buffer))
+        {
+            return false;
+        }
+
+        AudioStream stream = LoadStream(buffer);
+        return stream != null && stream.GetLength() > 0;
+    }
+
+    private static bool isWav(byte[] buffer) =>
+        buffer.Length >= 12 && Encoding.UTF8.GetString(buffer[0..4]) == "RIFF" && Encoding.UTF8.GetString(buffer[8..12]) == "WAVE";
 
     public static AudioStream LoadFromFile(string path)
     {
