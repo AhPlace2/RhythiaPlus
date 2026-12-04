@@ -63,6 +63,11 @@ public partial class BrowseMenu : Panel
         public string Status = "";
         public string Cover = "";
         public string LargeCover = "";
+
+        /// <summary>
+        /// Full cover image on rhythia.com, remembered for Discord rich presence
+        /// </summary>
+        public string Image = "";
         public DateTime? Created;
         public bool Explicit;
         public double Stars;
@@ -623,6 +628,7 @@ public partial class BrowseMenu : Panel
         };
 
         map.LargeCover = map.Cover;
+        map.Image = map.Cover;
 
         if (beatmap.TryGetProperty("previewImage", out JsonElement preview) && preview.ValueKind == JsonValueKind.Object)
         {
@@ -646,6 +652,11 @@ public partial class BrowseMenu : Panel
         }
 
         map.LibraryMap = findLibraryMap(map.Title, map.Owner);
+
+        if (map.LibraryMap != null)
+        {
+            OnlineCovers.Remember(map.LibraryMap.Name, map.Image);
+        }
 
         return map;
     }
@@ -921,6 +932,7 @@ public partial class BrowseMenu : Panel
                 SoundManager.UpdateJukeboxQueue();
 
                 map.LibraryMap = MapManager.Maps.FirstOrDefault(other => other.Name == decoded.Name) ?? findLibraryMap(map.Title, map.Owner);
+                OnlineCovers.Remember(map.LibraryMap?.Name ?? decoded.Name, map.Image);
             }
             finally
             {

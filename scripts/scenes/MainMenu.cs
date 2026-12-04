@@ -21,6 +21,16 @@ public partial class MainMenu : BaseScene
     {
         base._Ready();
 
+        // Back from a map: show the song that keeps playing, or that nothing plays yet
+        if (SoundManager.Song?.Playing == true && SoundManager.Map != null)
+        {
+            Discord.ListeningTo(SoundManager.Map);
+        }
+        else
+        {
+            Discord.InMenus();
+        }
+
         menuHolder = GetNode<Panel>("Menus");
 
         HomeMenu = menuHolder.GetNode<Panel>("Home");

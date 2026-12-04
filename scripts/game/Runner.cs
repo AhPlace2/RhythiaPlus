@@ -398,6 +398,7 @@ public partial class Runner : Node3D
 
         SoundManager.BeginGameplayScope(Attempt.Map);
         SoundManager.UpdateVolume();
+        Discord.Playing(Attempt);
 
         if (Attempt.Map.AudioBuffer != null)
         {

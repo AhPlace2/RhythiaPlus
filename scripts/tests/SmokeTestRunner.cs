@@ -65,6 +65,7 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Live preview follows note, camera and cursor settings", livePreview));
         tests.Add(("Live preview plays the HUD: popups, health, counters and toggles", hudPreview));
         tests.Add(("Custom hit sound can be set from a file and reset", customHitSound));
+        tests.Add(("Discord shows Rhythia Plus, the map cover and a download button", discordPresence));
         tests.Add(("Every visible setting has a settings panel", settingsPanelsExist));
         tests.Add(("Settings search filters settings across categories", settingsSearch));
         tests.Add(("Right-clicking a setting title resets it", settingsRightClickReset));
@@ -769,6 +770,46 @@ public partial class SmokeTestRunner : Node
             settings.HideMenu();
             await seconds(0.4);
         }
+    }
+
+    private async Task discordPresence()
+    {
+        Map map = MapManager.Maps.FirstOrDefault(map => !map.Ephemeral);
+        check(map != null, "no map to test with");
+
+        string known = OnlineCovers.Get(map.Name);
+
+        try
+        {
+            OnlineCovers.Forget(map.Name);
+            Discord.ListeningTo(map);
+
+            check(Discord.Presence.Type == DiscordRPC.ActivityType.Listening, "the menu song is not shown as listening");
+            check(Discord.Presence.Details == map.PrettyTitle.Trim(), $"details show '{Discord.Presence.Details}'");
+            check(Discord.Presence.Assets.LargeImageKey == "rhythia_plus", "maps without an online cover do not use the Rhythia Plus icon");
+            check(Discord.Presence.Buttons?.FirstOrDefault()?.Url == Discord.DOWNLOAD_URL, "no download button");
+
+            const string cover = "https://static.rhythia.com/beatmap-img-test";
+            OnlineCovers.Remember(map.Name, cover);
+            Discord.ListeningTo(map);
+
+            check(Discord.Presence.Assets.LargeImageKey == cover, "the map's online cover is not shown");
+            check(Discord.Presence.Assets.SmallImageKey == "rhythia_plus", "the Rhythia Plus icon is not the small image");
+
+            Discord.InMenus();
+            check(Discord.Presence.Details == "In the menus", "presence does not go back to the menus");
+        }
+        finally
+        {
+            OnlineCovers.Forget(map.Name);
+
+            if (known != null)
+            {
+                OnlineCovers.Remember(map.Name, known);
+            }
+        }
+
+        await frame();
     }
 
     private async Task customHitSound()
