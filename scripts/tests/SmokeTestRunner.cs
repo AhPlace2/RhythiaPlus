@@ -48,8 +48,11 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Every top bar button opens its menu", topBarButtonsOpenMenus));
         tests.Add(("Every menu fills the screen", menusFillScreen));
         tests.Add(("Browse lists maps from rhythia.com", browseListsMaps));
+        tests.Add(("Browse downloads a map and its toast opens it in Play", browseDownloadOpensInPlay));
         tests.Add(("Browse lists skin assets", browseListsSkins));
         tests.Add(("Map filters popup opens and filters the list", mapFilters));
+        tests.Add(("Sorting by Date Added lists the newest maps first", sortByDateAdded));
+        tests.Add(("Clicking a toast runs its action", clickableToast));
         tests.Add(("Every visible setting has a settings panel", settingsPanelsExist));
         tests.Add(("Settings search filters settings across categories", settingsSearch));
         tests.Add(("Right-clicking a setting title resets it", settingsRightClickReset));
@@ -142,6 +145,9 @@ public partial class SmokeTestRunner : Node
                     VBoxContainer results = (VBoxContainer)descendants<ScrollContainer>(panel).First().GetChild(0);
                     await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Any(), 30, "no browse rows");
                     await shot("browse-maps");
+                    await click(results.GetChildren().OfType<PanelContainer>().First());
+                    await waitUntil(() => SoundManager.PreviewPlaying, 60, "preview did not play");
+                    await shot("browse-map-details");
                     await click(findButton(panel, "Skins"));
                     await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Any(), 30, "no skin rows");
                     await shot("browse-skins");
@@ -157,6 +163,11 @@ public partial class SmokeTestRunner : Node
             await click(filters);
             await shot("play-filters");
             await clickAt(new Vector2(5, playMenu.GetViewportRect().Size.Y - 5));
+
+            Button sort = playMenu.GetNode<Button>("SubTopBar/HBoxContainer/Sort");
+            await click(sort);
+            await shot("play-sort");
+            sort.ButtonPressed = false;
 
             await openMenu("Home");
 
@@ -263,31 +274,40 @@ public partial class SmokeTestRunner : Node
         check(scroll.Size.Y > 200, $"results area is only {scroll.Size.Y}px tall");
 
         VBoxContainer results = (VBoxContainer)scroll.GetChild(0);
-        await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Any(), 30, "no map rows appeared");
+        await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Count() > 1, 30, "no map rows appeared");
+
+        Label status = descendants<Label>(browse).First(label => label.Name == "Status");
+        await waitUntil(() => status.Text.Contains(" of ", StringComparison.Ordinal), 30, $"status shows '{status.Text}'");
 
         PanelContainer row = results.GetChildren().OfType<PanelContainer>().First();
         check(row.GetGlobalRect().Size.Y > 40, "map row has no height");
-        check(descendants<Button>(row).Any(button => button.Name == "Download"), "map row has no Download button");
-        check(descendants<Button>(results).Any(button => button.Text == "Download" && !button.Disabled), "no map row has an enabled Download button");
         check(rectVisible(row), "first map row is not on screen");
 
-        // Preview plays the song, pauses the jukebox, and stops on a second click or when leaving the menu
-        Button preview = descendants<Button>(row).First(button => button.Name == "Preview");
+        Control details = descendants<Control>(browse).First(control => control.Name == "Details");
+        check(details.IsVisibleInTree() && details.Size.X > 250, $"details panel is hidden or {details.Size.X}px wide");
+
+        // Selecting a map shows its details and starts the preview without another click; the jukebox goes quiet at once
         bool songWasPlaying = SoundManager.Song.Playing && !SoundManager.Song.StreamPaused;
 
-        await click(preview);
-        await waitUntil(() => SoundManager.PreviewPlaying, 60, "preview never started playing");
-        check(preview.Text.Contains("Stop", StringComparison.Ordinal), $"preview button shows '{preview.Text}' while playing");
-        check(SoundManager.PreviewPlayer.GetPlaybackPosition() > 1, "preview starts at the beginning of the song");
-        check(!SoundManager.MenuMusic.Playing || SoundManager.MenuMusic.StreamPaused, "menu music plays over the preview");
+        await click(row);
+        check(SoundManager.PreviewActive, "selecting a map did not start a preview");
+        check(!SoundManager.MenuMusic.Playing || SoundManager.MenuMusic.StreamPaused, "menu music plays while the preview loads");
 
         if (songWasPlaying)
         {
-            check(SoundManager.Song.StreamPaused, "jukebox keeps playing over the preview");
+            check(SoundManager.Song.StreamPaused, "jukebox keeps playing while the preview loads");
         }
 
+        Button download = descendants<Button>(details).First(button => button.Name == "Download");
+        Button preview = descendants<Button>(details).First(button => button.Name == "Preview");
+        check(rectVisible(download) && download.Text is "Download" or "▶ Open in Play", $"download button shows '{download.Text}'");
+
+        await waitUntil(() => SoundManager.PreviewPlaying, 60, "preview never started playing");
+        check(preview.Text.Contains("Stop", StringComparison.Ordinal), $"preview button shows '{preview.Text}' while playing");
+        check(SoundManager.PreviewPlayer.GetPlaybackPosition() > 1, "preview starts at the beginning of the song");
+
         await click(preview);
-        await waitUntil(() => !SoundManager.PreviewPlaying, 5, "second click did not stop the preview");
+        await waitUntil(() => !SoundManager.PreviewActive, 5, "Stop did not stop the preview");
         check(preview.Text.Contains("Preview", StringComparison.Ordinal), $"preview button shows '{preview.Text}' after stopping");
 
         if (songWasPlaying)
@@ -297,17 +317,126 @@ public partial class SmokeTestRunner : Node
 
         await click(preview);
         await waitUntil(() => SoundManager.PreviewPlaying, 30, "cached preview did not play");
+
+        // Selecting another map switches the preview to it
+        PanelContainer second = results.GetChildren().OfType<PanelContainer>().ElementAt(1);
+        await click(second);
+        check(SoundManager.PreviewActive && !SoundManager.PreviewPlaying, "the previous preview kept playing while the next one loads");
+        await waitUntil(() => SoundManager.PreviewPlaying, 60, "second map's preview never played");
+
         await openMenu("Home");
-        await waitUntil(() => !SoundManager.PreviewPlaying, 5, "preview kept playing after leaving Browse");
+        await waitUntil(() => !SoundManager.PreviewActive, 5, "preview kept playing after leaving Browse");
         browse = await openMenu("Browse");
 
-        Label pageInfo = descendants<Label>(browse).First(label => label.Text.StartsWith("Page ", StringComparison.Ordinal));
-        check(pageInfo.IsVisibleInTree() && rectVisible(pageInfo), "page counter is not visible");
+        // The mouse wheel scrolls smoothly: the list eases toward the new position instead of jumping
+        Vector2 position = row.GetGlobalRect().GetCenter();
+        await moveMouse(position);
 
-        // Next page loads another page
-        await click(findButton(browse, "Next >"));
-        await waitUntil(() => pageInfo.Text.StartsWith("Page 2", StringComparison.Ordinal), 30, "next page did not load");
-        await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Any(), 30, "page 2 has no rows");
+        for (int i = 0; i < 3; i++)
+        {
+            foreach (bool pressed in new[] { true, false })
+            {
+                GetViewport()
+                    .PushInput(
+                        new InputEventMouseButton
+                        {
+                            Position = position,
+                            GlobalPosition = position,
+                            ButtonIndex = MouseButton.WheelDown,
+                            Pressed = pressed,
+                            Factor = 1,
+                        },
+                        true
+                    );
+            }
+        }
+
+        await frame();
+        int afterOneFrame = scroll.ScrollVertical;
+        await seconds(1);
+        check(scroll.ScrollVertical > 100, $"wheel scrolled only {scroll.ScrollVertical}px");
+        check(afterOneFrame < scroll.ScrollVertical, "wheel scrolling jumped instead of easing");
+
+        // Reaching the end of the list loads the next page into it
+        int rowsBefore = results.GetChildCount();
+        ScrollBar bar = scroll.GetVScrollBar();
+        scroll.ScrollVertical = (int)(bar.MaxValue - bar.Page);
+        await waitUntil(() => results.GetChildCount() > rowsBefore, 30, "scrolling to the end did not load more maps");
+    }
+
+    private async Task browseDownloadOpensInPlay()
+    {
+        requireOnline();
+
+        Panel browse = await openMenu("Browse");
+        await click(findButton(browse, "Maps"));
+
+        VBoxContainer results = (VBoxContainer)descendants<ScrollContainer>(browse).First().GetChild(0);
+        await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Count() > 1, 30, "no map rows appeared");
+
+        PanelContainer row =
+            results
+                .GetChildren()
+                .OfType<PanelContainer>()
+                .FirstOrDefault(candidate => !descendants<Label>(candidate).Any(label => label.Text == "In library"))
+            ?? throw new SkipException("every listed map is already installed");
+
+        HashSet<string> installed = [.. MapManager.Maps.Select(map => map.Name)];
+        Map previouslySelected = MapManager.Selected.Value;
+        Map downloaded = null;
+
+        try
+        {
+            await click(row);
+
+            Control details = descendants<Control>(browse).First(control => control.Name == "Details");
+            Button download = descendants<Button>(details).First(button => button.Name == "Download");
+            check(download.Text == "Download", $"download button shows '{download.Text}'");
+
+            await click(download);
+            await waitUntil(() => download.Text == "▶ Open in Play", 120, $"download did not finish (button shows '{download.Text}')");
+
+            downloaded = MapManager.Maps.FirstOrDefault(map => !installed.Contains(map.Name));
+            check(downloaded != null, "the downloaded map is not in the library");
+            check(descendants<Label>(row).Any(label => label.Text == "In library"), "the row does not say In library after downloading");
+
+            // The toast opens the map in the Play menu
+            PanelContainer toast = null;
+            await waitUntil(
+                () =>
+                    (
+                        toast = descendants<PanelContainer>(SceneManager.Scene)
+                            .LastOrDefault(panel =>
+                                panel.Name.ToString().StartsWith("NotificationToast_", StringComparison.Ordinal)
+                                && panel.MouseFilter == Control.MouseFilterEnum.Stop
+                            )
+                    ) != null
+                    && rectVisible(toast),
+                5,
+                "no clickable toast after downloading"
+            );
+            await seconds(1);
+            await click(toast);
+
+            await waitUntil(() => mainMenu().CurrentMenu?.Name == "Play", 5, "clicking the toast did not open the Play menu");
+            check(MapManager.Selected.Value?.Name == downloaded.Name, "the downloaded map is not selected in the Play menu");
+        }
+        finally
+        {
+            if (downloaded != null && !installed.Contains(downloaded.Name))
+            {
+                MapManager.Delete(downloaded);
+                await seconds(0.5);
+                SoundManager.UpdateJukeboxQueue();
+            }
+
+            if (previouslySelected != null && MapManager.Maps.Any(map => map.Name == previouslySelected.Name))
+            {
+                MapList.Instance.Select(previouslySelected, false);
+            }
+
+            await openMenu("Home");
+        }
     }
 
     private async Task browseListsSkins()
@@ -334,6 +463,74 @@ public partial class SmokeTestRunner : Node
         type.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
         await click(findButton(browse, "Maps"));
         await openMenu("Home");
+    }
+
+    private async Task sortByDateAdded()
+    {
+        if (MapManager.Maps.Count < 2)
+        {
+            throw new SkipException("needs two installed maps");
+        }
+
+        Panel play = await openMenu("Play");
+        Button sort = play.GetNode<Button>("SubTopBar/HBoxContainer/Sort");
+        string sortButtons = "Panel/MarginContainer/VBoxContainer/SortTypeButtons";
+        MapList list = MapList.Instance;
+
+        await click(sort);
+        await click(sort.GetNode<Button>($"{sortButtons}/DateAdded"));
+
+        check(list.Sorting.Value == MapList.SortType.DateAdded, "Date Added did not change the sorting");
+        check(!list.Ascending.Value, "Date Added does not list the newest maps first");
+        check(
+            sort.GetNode<Label>("Panel/MarginContainer/VBoxContainer/HBoxContainer/VBoxContainer/SortOrder").Text == "Descending",
+            "order label does not say Descending"
+        );
+
+        List<Map> unfavorited = [.. list.Maps.Where(map => !map.Favorite)];
+
+        for (int i = 1; i < unfavorited.Count; i++)
+        {
+            check(unfavorited[i - 1].DateAdded >= unfavorited[i].DateAdded, $"'{unfavorited[i].PrettyTitle}' is listed after an older map");
+        }
+
+        Map newest = MapManager
+            .Maps.Where(map => !map.Favorite)
+            .OrderByDescending(map => map.DateAdded)
+            .ThenByDescending(map => map.Id)
+            .FirstOrDefault();
+
+        if (newest != null && unfavorited.Count > 0)
+        {
+            check(unfavorited[0].DateAdded == newest.DateAdded, "the newest map is not at the top");
+        }
+
+        // Back to the default: alphabetical, ascending
+        await click(sort.GetNode<Button>($"{sortButtons}/Alphabetical"));
+        await click(sort.GetNode<Button>("Panel/MarginContainer/VBoxContainer/HBoxContainer/Sort"));
+        check(list.Sorting.Value == MapList.SortType.Alphabetical && list.Ascending.Value, "could not restore the default sorting");
+        sort.ButtonPressed = false;
+    }
+
+    private async Task clickableToast()
+    {
+        await openMenu("Home");
+
+        bool clicked = false;
+        _ = ToastNotification.Notify("Smoke test toast", 0, false, false, () => clicked = true);
+
+        // The toast slides in from the right
+        await seconds(1);
+
+        PanelContainer toast = descendants<PanelContainer>(SceneManager.Scene)
+            .LastOrDefault(panel =>
+                panel.Name.ToString().StartsWith("NotificationToast_", StringComparison.Ordinal) && panel.MouseFilter == Control.MouseFilterEnum.Stop
+            );
+        check(toast != null && rectVisible(toast), "clickable toast is not on screen");
+
+        await click(toast);
+        check(clicked, "clicking the toast did not run its action");
+        await waitUntil(() => !IsInstanceValid(toast) || !rectVisible(toast), 3, "toast stayed after it was clicked");
     }
 
     private async Task mapFilters()

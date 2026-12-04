@@ -67,16 +67,24 @@ public partial class SortMenuButton : Button, ISkinnable
             button.Disabled = true;
             previousButton = button;
 
+            // Newest first is what you want when sorting by date
+            if (result == MapList.SortType.DateAdded && MapList.Instance.Ascending.Value)
+            {
+                setOrder(false);
+            }
+
             MapList.Instance.Sorting.Value = result;
         }
     }
 
-    private void toggleOrder()
+    private void toggleOrder() => setOrder(!MapList.Instance.Ascending.Value);
+
+    private void setOrder(bool ascending)
     {
         var skin = SkinManager.Instance.Skin;
 
-        MapList.Instance.Ascending.Value = !MapList.Instance.Ascending.Value;
-        orderLabel.Text = MapList.Instance.Ascending.Value ? "Ascending" : "Descending";
+        MapList.Instance.Ascending.Value = ascending;
+        orderLabel.Text = ascending ? "Ascending" : "Descending";
         order.Icon = MapList.Instance.Ascending.Value ? skin.SortAscendButtonImage : skin.SortButtonImage;
 
         Icon = order.Icon;

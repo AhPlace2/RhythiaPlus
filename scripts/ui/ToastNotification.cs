@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using util;
@@ -23,7 +24,8 @@ public partial class ToastNotification : Node
         Instance = this;
     }
 
-    public static async Task Notify(string message, int severity = 0, bool multilineWrap = true, bool autoTraslate = true)
+    /// <param name="onClick">Makes the toast clickable: clicking it runs this and dismisses the toast</param>
+    public static async Task Notify(string message, int severity = 0, bool multilineWrap = true, bool autoTraslate = true, Action onClick = null)
     {
         if (SceneManager.Scene == null)
         {
@@ -94,7 +96,15 @@ public partial class ToastNotification : Node
             notification
         );
 
-        await Instance.ToSignal(Instance.GetTree().CreateTimer(4), "timeout");
+        TaskCompletionSource clicked = new();
+
+        if (onClick != null)
+        {
+            makeClickable(notification, onClick, clicked);
+        }
+
+        // Clickable toasts stay a little longer so there is time to reach them
+        await Task.WhenAny(wait(onClick != null ? 7 : 4), clicked.Task);
 
         _ = queueTween(
             () =>
@@ -121,6 +131,36 @@ public partial class ToastNotification : Node
         );
     }
 
+    private static async Task wait(double seconds) => await Instance.ToSignal(Instance.GetTree().CreateTimer(seconds), "timeout");
+
+    private static void makeClickable(PanelContainer notification, Action onClick, TaskCompletionSource clicked)
+    {
+        notification.MouseFilter = Control.MouseFilterEnum.Stop;
+        notification.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
+
+        foreach (Control child in notification.FindChildren("*", "Control", true, false).Cast<Control>())
+        {
+            child.MouseFilter = Control.MouseFilterEnum.Ignore;
+        }
+
+        var style = (StyleBoxFlat)notification.GetThemeStylebox("panel").Duplicate();
+        Color normal = style.BgColor;
+        notification.AddThemeStyleboxOverride("panel", style);
+        notification.MouseEntered += () => style.BgColor = new(normal.R + 0.15f, normal.G + 0.15f, normal.B + 0.15f, Math.Min(1, normal.A + 0.25f));
+        notification.MouseExited += () => style.BgColor = normal;
+
+        notification.GuiInput += @event =>
+        {
+            if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && !clicked.Task.IsCompleted)
+            {
+                notification.AcceptEvent();
+                notification.MouseFilter = Control.MouseFilterEnum.Ignore;
+                clicked.TrySetResult();
+                onClick();
+            }
+        };
+    }
+
     private static async Task queueTween(Func<Tween> tween, PanelContainer toast)
     {
         Task previousTweenTask = activetweens.TryGetValue(toast.Name, out Task current) ? current : Task.CompletedTask;
@@ -138,7 +178,12 @@ public partial class ToastNotification : Node
         Tween nextTween = tween();
         nextTween.Play();
 
-        await toast.ToSignal(nextTween, Tween.SignalName.Finished);
+        // A tween dies with its toast without finishing; waiting only for Finished would block every later toast
+        // that reuses this toast's name
+        TaskCompletionSource done = new();
+        nextTween.Finished += () => done.TrySetResult();
+        toast.TreeExiting += () => done.TrySetResult();
+        await done.Task;
 
         taskCompletionSource.SetResult();
     }

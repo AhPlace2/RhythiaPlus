@@ -28,6 +28,13 @@ public partial class SoundManager : Node, ISkinnable
 
     public static bool PreviewPlaying => PreviewPlayer != null && PreviewPlayer.Playing;
 
+    /// <summary>
+    /// A preview is loading or playing; the jukebox and menu music stay quiet meanwhile
+    /// </summary>
+    public static bool PreviewActive => PreviewPlaying || previewLoading;
+
+    private static bool previewLoading = false;
+
     public static event Action PreviewStopped;
 
     private static bool songPausedByPreview = false;
@@ -217,12 +224,12 @@ public partial class SoundManager : Node, ISkinnable
     public override void _Process(double delta)
     {
         // Anything that starts the song again (jukebox buttons, selecting a map, starting a game) ends the preview
-        if (PreviewPlaying && Song.Playing && !Song.StreamPaused)
+        if (PreviewActive && Song.Playing && !Song.StreamPaused)
         {
             songPausedByPreview = false;
             StopPreview();
         }
-        else if (PreviewPlaying && SceneManager.Scene is not MainMenu)
+        else if (PreviewActive && SceneManager.Scene is not MainMenu)
         {
             StopPreview();
         }
@@ -532,6 +539,25 @@ public partial class SoundManager : Node, ISkinnable
     }
 
     /// <summary>
+    /// Silences the jukebox and menu music while a preview downloads, so the previous song does not keep playing in
+    /// between. Ended by <see cref="PlayPreview"/> or <see cref="StopPreview"/>.
+    /// </summary>
+    public static void LoadingPreview()
+    {
+        if (PreviewPlayer == null)
+        {
+            return;
+        }
+
+        PreviewPlayer.Stop();
+        PreviewPlayer.Stream = null;
+        pauseSongForPreview();
+        previewLoading = true;
+
+        RefreshMenuMusicPlayback();
+    }
+
+    /// <summary>
     /// Plays a song preview, pausing the jukebox and menu music until it stops
     /// </summary>
     public static void PlayPreview(AudioStream stream, double fromSeconds)
@@ -542,12 +568,8 @@ public partial class SoundManager : Node, ISkinnable
         }
 
         PreviewPlayer.Stop();
-
-        if (Song.Playing && !Song.StreamPaused)
-        {
-            Song.StreamPaused = true;
-            songPausedByPreview = true;
-        }
+        pauseSongForPreview();
+        previewLoading = false;
 
         double length = stream.GetLength();
         float start = length > 0 ? (float)Math.Clamp(fromSeconds, 0, Math.Max(0, length - 1)) : 0;
@@ -569,10 +591,11 @@ public partial class SoundManager : Node, ISkinnable
             return;
         }
 
-        bool wasActive = PreviewPlayer.Playing || PreviewPlayer.Stream != null;
+        bool wasActive = PreviewPlayer.Playing || PreviewPlayer.Stream != null || previewLoading;
 
         PreviewPlayer.Stop();
         PreviewPlayer.Stream = null;
+        previewLoading = false;
 
         if (songPausedByPreview)
         {
@@ -584,6 +607,15 @@ public partial class SoundManager : Node, ISkinnable
         {
             RefreshMenuMusicPlayback();
             PreviewStopped?.Invoke();
+        }
+    }
+
+    private static void pauseSongForPreview()
+    {
+        if (Song.Playing && !Song.StreamPaused)
+        {
+            Song.StreamPaused = true;
+            songPausedByPreview = true;
         }
     }
 
@@ -662,7 +694,7 @@ public partial class SoundManager : Node, ISkinnable
 
         JukeboxPanel.Instance?.UpdateMap(Map);
 
-        if (PreviewPlaying)
+        if (PreviewActive)
         {
             if (MenuMusic.Playing)
             {

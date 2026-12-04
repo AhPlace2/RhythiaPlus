@@ -31,6 +31,15 @@ public partial class Map : RefCounted
 
     public string FolderPath { get; set; } = string.Empty;
 
+    private DateTime? dateAdded;
+
+    /// <summary>
+    /// When the map was added to the library (its folder was created by an import or download)
+    /// </summary>
+    [Ignore]
+    public DateTime DateAdded =>
+        dateAdded ??= !string.IsNullOrEmpty(FolderPath) && Directory.Exists(FolderPath) ? Directory.GetCreationTime(FolderPath) : DateTime.MinValue;
+
     public bool Favorite { get; set; }
 
     [Ignore]

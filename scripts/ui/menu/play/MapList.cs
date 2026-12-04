@@ -19,6 +19,7 @@ public partial class MapList : Panel, ISkinnable
         Alphabetical,
         Difficulty,
         Mappers,
+        DateAdded,
     }
 
     [ExportGroup("Layout")]
@@ -477,6 +478,11 @@ public partial class MapList : Panel, ISkinnable
                         return mappers.Order().First();
                     }),
                 ];
+                break;
+
+            case SortType.DateAdded:
+                // Maps imported together share a folder time; the database id keeps their import order
+                orderedMaps = [.. Maps.OrderBy(map => map.DateAdded).ThenBy(map => map.Id)];
                 break;
 
             default:
