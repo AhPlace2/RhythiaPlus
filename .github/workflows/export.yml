@@ -108,14 +108,14 @@ jobs:
         shell: bash
         run: |
           test -f "builds/Windows Desktop/RhythiaPlus.exe" || { echo "::error::Windows export missing"; exit 1; }
-          test -f "builds/Linux/RhythiaPlus.x86_64" || { echo "::error::Linux export missing"; exit 1; }
+          test -f "builds/Linux x86_64/RhythiaPlus.x86_64" || { echo "::error::Linux export missing"; exit 1; }
           test -f "builds/macOS/RhythiaPlus.zip" || { echo "::error::macOS export missing"; exit 1; }
 
       - name: Compress exports
         run: |
           mkdir -p dist
           (cd "builds/Windows Desktop" && zip -r "$GITHUB_WORKSPACE/dist/windows.zip" .)
-          (cd "builds/Linux" && zip -r "$GITHUB_WORKSPACE/dist/linux.zip" .)
+          (cd "builds/Linux x86_64" && zip -r "$GITHUB_WORKSPACE/dist/linux.zip" .)
           cp builds/macOS/RhythiaPlus.zip dist/macos.zip
 
       - name: Upload Windows build for installer
