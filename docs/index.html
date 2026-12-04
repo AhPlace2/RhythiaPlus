@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rhythia Plus</title>
+<meta name="description" content="Rhythia Plus: a free, open-source rhythm game where you move your mouse across a 3×3 grid. A community fork of Rhythia with an in-game map browser, previews and more.">
+<meta property="og:title" content="Rhythia Plus">
+<meta property="og:description" content="Free, open-source aim rhythm game. Community fork of Rhythia with an in-game map browser, song previews and more.">
+<meta property="og:image" content="https://ahplace2.github.io/RhythiaPlus/media/gameplay.jpg">
+<meta name="theme-color" content="#ff2a4a">
+<link rel="icon" type="image/png" href="media/icon.png">
+<style>
+  :root {
+    --bg: #0d0a12;
+    --panel: #17121f;
+    --panel-2: #1f1829;
+    --line: #2c2338;
+    --text: #f2eef6;
+    --muted: #a99db8;
+    --accent: #ff2a4a;
+    --accent-soft: #ffa1af;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Ubuntu, sans-serif;
+  }
+  a { color: var(--accent-soft); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+
+  nav {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(13, 10, 18, 0.85);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line);
+  }
+  nav .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+  nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--text); text-decoration: none; }
+  nav .brand img { width: 30px; height: 30px; }
+  nav .links { margin-left: auto; display: flex; gap: 20px; }
+  nav .links a { color: var(--muted); text-decoration: none; font-size: 15px; }
+  nav .links a:hover { color: var(--text); }
+
+  .hero { padding: 72px 0 40px; text-align: center; }
+  .hero .logo { width: min(560px, 90%); height: auto; }
+  .hero p.tag { font-size: 20px; color: var(--muted); max-width: 640px; margin: 8px auto 32px; }
+  .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 12px 22px; border-radius: 999px;
+    font-weight: 600; text-decoration: none; font-size: 16px;
+    border: 1px solid var(--line); color: var(--text); background: var(--panel);
+  }
+  .btn:hover { border-color: var(--accent-soft); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #ff4560; }
+  .small { color: var(--muted); font-size: 14px; margin-top: 14px; }
+
+  .video {
+    margin: 40px auto 0; max-width: 900px;
+    border-radius: var(--radius); overflow: hidden;
+    border: 1px solid var(--line); background: #000;
+  }
+  .video video { display: block; width: 100%; height: auto; }
+
+  section { padding: 64px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 30px; margin: 0 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 32px; }
+
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .feature { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  .feature h3 { margin: 0 0 6px; font-size: 17px; }
+  .feature p { margin: 0; color: var(--muted); font-size: 15px; }
+  .feature .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); margin-right: 8px; transform: rotate(-26deg); }
+
+  .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .gallery figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .gallery img { display: block; width: 100%; height: auto; cursor: zoom-in; }
+  .gallery figcaption { padding: 10px 14px; color: var(--muted); font-size: 14px; }
+
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .step { background: var(--panel-2); border-radius: var(--radius); padding: 20px; border: 1px solid var(--line); }
+  .step b { color: var(--accent-soft); }
+  code { background: var(--panel-2); padding: 2px 6px; border-radius: 6px; font-size: 14px; }
+
+  .notice { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0; padding: 16px 20px; color: var(--muted); }
+
+  footer { padding: 40px 0 60px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+
+  .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: none; align-items: center; justify-content: center; z-index: 20; cursor: zoom-out; }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 94vw; max-height: 92vh; border-radius: 8px; }
+
+  @media (max-width: 640px) {
+    nav .links { display: none; }
+    .hero { padding-top: 48px; }
+    .hero p.tag { font-size: 17px; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="media/icon.png" alt="">Rhythia Plus</a>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#screenshots">Screenshots</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/AhPlace2/RhythiaPlus">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Rhythia Plus</h1>
+    <img class="logo" src="media/logo.png" alt="Rhythia Plus logo">
+    <p class="tag">A free, open-source rhythm game where you move your mouse across a 3×3 grid. Community fork of Rhythia with an in-game map browser, song previews and more.</p>
+    <div class="buttons">
+      <a class="btn primary" id="download" href="https://github.com/AhPlace2/RhythiaPlus/releases/latest/download/windows.zip">Download for Windows</a>
+      <a class="btn" href="https://github.com/AhPlace2/RhythiaPlus/releases/latest">Linux, macOS &amp; installer</a>
+      <a class="btn" href="https://github.com/AhPlace2/RhythiaPlus">Source code</a>
+    </div>
+    <p class="small" id="version">Free and open source · AGPL-3.0</p>
+
+    <div class="video">
+      <video src="media/gameplay.mp4" poster="media/gameplay.jpg" autoplay muted loop playsinline aria-label="Gameplay on autoplay"></video>
+    </div>
+  </div>
+</header>
+
+<section id="features">
+  <div class="wrap">
+    <h2>What's new in Plus</h2>
+    <p class="lead">Everything from Rhythia, plus:</p>
+    <div class="features">
+      <div class="feature"><h3><span class="dot"></span>Browse maps in the game</h3><p>Search rhythia.com, hear a preview the moment you click a map, and download it with one click.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Straight to Play</h3><p>Click the download notification and the new map opens in the song list, ready to play.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Smooth endless browsing</h3><p>Momentum scrolling and automatic paging, with a details panel for cover, stats and difficulty.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Sort by Date Added</h3><p>Find your newest maps first, plus filters and collections in the song list.</p></div>
+      <div class="feature"><h3><span class="dot"></span>More ways to play</h3><p>Sudden Death, pitch lock, rebindable keys, colorset editor, playfield and per-map offset.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Replay analysis</h3><p>A hit timing bar, miss markers and frame stats while watching replays.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Quality of life</h3><p>Settings search, Ctrl+1…9 menu shortcuts, clickable notifications and many fixes.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Bring your Rhythia data</h3><p>On first start, import maps, scores, replays, skins and settings from Rhythia in one click.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="screenshots">
+  <div class="wrap">
+    <h2>Screenshots</h2>
+    <p class="lead">Click a screenshot to enlarge it.</p>
+    <div class="gallery">
+      <figure><img src="media/home.jpg" alt="Main menu" loading="lazy"><figcaption>Main menu</figcaption></figure>
+      <figure><img src="media/play.jpg" alt="Song list" loading="lazy"><figcaption>Song list</figcaption></figure>
+      <figure><img src="media/browse.jpg" alt="Browsing rhythia.com maps with a preview playing" loading="lazy"><figcaption>Browse rhythia.com with previews</figcaption></figure>
+      <figure><img src="media/filters.jpg" alt="Map filters" loading="lazy"><figcaption>Filters and collections</figcaption></figure>
+      <figure><img src="media/settings.jpg" alt="Settings" loading="lazy"><figcaption>Settings with search</figcaption></figure>
+      <figure><img src="media/gameplay.jpg" alt="Gameplay" loading="lazy"><figcaption>Gameplay</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2>Install</h2>
+    <p class="lead">Rhythia Plus keeps its own data, so it can sit next to Rhythia.</p>
+    <div class="steps">
+      <div class="step"><b>Windows</b><br>Download <code>windows.zip</code>, extract it and run <code>RhythiaPlus.exe</code>, or use the installer from the <a href="https://github.com/AhPlace2/RhythiaPlus/releases/latest">latest release</a>. Needs the <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe">Visual C++ Redistributable</a>.</div>
+      <div class="step"><b>Linux</b><br>Download <code>linux.zip</code>, extract it, then run <code>chmod +x RhythiaPlus.x86_64</code> and <code>./RhythiaPlus.x86_64</code>.</div>
+      <div class="step"><b>macOS</b><br>Download <code>macos.zip</code>. The app is not signed: right-click it and choose <b>Open</b> the first time.</div>
+      <div class="step"><b>Coming from Rhythia?</b><br>Accept the import on first start, or later in <b>Settings → Other → Import from Rhythia</b>. Your Rhythia folder is left untouched.</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <p class="notice">Rhythia Plus is a community fork of <a href="https://github.com/Rhythia/Client">Rhythia</a> by the Rhythia Org and its contributors, who made the original game. It is not made by, affiliated with, or endorsed by the Rhythia Org, CAPO Games, Steam Rhythia or rhythia.com. Report Rhythia Plus bugs on <a href="https://github.com/AhPlace2/RhythiaPlus/issues">GitHub</a>. Maps in the Browse menu come from rhythia.com and belong to their mappers.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>Rhythia Plus · licensed under <a href="https://github.com/AhPlace2/RhythiaPlus/blob/HEAD/LICENSE">AGPL-3.0</a> · <a href="https://github.com/AhPlace2/RhythiaPlus/blob/HEAD/NOTICE.md">what changed</a></span>
+    <span><a href="https://github.com/AhPlace2/RhythiaPlus">GitHub</a> · <a href="https://github.com/AhPlace2/RhythiaPlus/releases">Releases</a> · <a href="https://github.com/AhPlace2/RhythiaPlus/issues">Issues</a></span>
+  </div>
+</footer>
+
+<div class="lightbox" id="lightbox"><img alt=""></div>
+
+<script>
+  const box = document.getElementById("lightbox");
+  const boxImg = box.querySelector("img");
+  document.querySelectorAll(".gallery img").forEach(img => {
+    img.addEventListener("click", () => { boxImg.src = img.src; boxImg.alt = img.alt; box.classList.add("open"); });
+  });
+  box.addEventListener("click", () => box.classList.remove("open"));
+  document.addEventListener("keydown", event => { if (event.key === "Escape") box.classList.remove("open"); });
+
+  // Match the download button to the visitor's system and show the latest version
+  const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+  const download = document.getElementById("download");
+  const base = "https://github.com/AhPlace2/RhythiaPlus/releases/latest/download/";
+  if (/linux/i.test(platform) && !/android/i.test(navigator.userAgent)) { download.href = base + "linux.zip"; download.textContent = "Download for Linux"; }
+  else if (/mac/i.test(platform)) { download.href = base + "macos.zip"; download.textContent = "Download for macOS"; }
+
+  fetch("https://api.github.com/repos/AhPlace2/RhythiaPlus/releases/latest")
+    .then(response => response.ok ? response.json() : null)
+    .then(release => {
+      if (release && release.tag_name) {
+        document.getElementById("version").textContent = "Latest version " + release.tag_name + " · Free and open source · AGPL-3.0";
+      }
+    })
+    .catch(() => {});
+</script>
+</body>
+</html>

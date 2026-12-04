@@ -19,6 +19,7 @@ public partial class SmokeTestRunner : Node
     public const string ARGUMENT = "--smoke-test";
     public const string OFFLINE_ARGUMENT = "--smoke-test-offline";
     public const string SCREENSHOT_ARGUMENT = "--ui-screenshots";
+    public const string RECORD_ARGUMENT = "--record-gameplay";
 
     private const string prefix = "[SMOKE]";
 
@@ -33,7 +34,11 @@ public partial class SmokeTestRunner : Node
 
     public static bool Requested() =>
         OS.GetCmdlineUserArgs()
-            .Any(argument => argument is ARGUMENT or OFFLINE_ARGUMENT || argument.StartsWith(SCREENSHOT_ARGUMENT, StringComparison.Ordinal));
+            .Any(argument =>
+                argument is ARGUMENT or OFFLINE_ARGUMENT
+                || argument.StartsWith(SCREENSHOT_ARGUMENT, StringComparison.Ordinal)
+                || argument.StartsWith(RECORD_ARGUMENT, StringComparison.Ordinal)
+            );
 
     public override void _Ready()
     {
@@ -72,7 +77,12 @@ public partial class SmokeTestRunner : Node
         Callable
             .From(() =>
             {
-                _ = screenshots != null ? captureScreenshots(screenshots) : runAll();
+                string record = OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith(RECORD_ARGUMENT, StringComparison.Ordinal));
+
+                _ =
+                    record != null ? recordGameplay(record)
+                    : screenshots != null ? captureScreenshots(screenshots)
+                    : runAll();
             })
             .CallDeferred();
     }
@@ -999,6 +1009,58 @@ public partial class SmokeTestRunner : Node
         {
             await leaveGame();
         }
+    }
+
+    #endregion
+
+    #region Gameplay recording
+
+    /// <summary>
+    /// Started with <c>--write-movie frames/f.png --fixed-fps 30 -- --record-gameplay[=title]</c>: plays a map on autoplay
+    /// and logs the frame range of the gameplay so the movie frames can be trimmed into a GIF or video.
+    /// Without a title it picks a map with a lively note density.
+    /// </summary>
+    private async Task recordGameplay(string argument)
+    {
+        int separator = argument.IndexOf('=', StringComparison.Ordinal);
+        string query = separator > 0 ? argument[(separator + 1)..] : null;
+        const double seconds_recorded = 12;
+
+        try
+        {
+            await bootReachesMainMenu();
+
+            Map map =
+                (
+                    query != null
+                        ? MapManager.Maps.FirstOrDefault(map =>
+                            !map.Ephemeral && $"{map.Artist} - {map.Title}".Contains(query, StringComparison.OrdinalIgnoreCase)
+                        )
+                        : MapManager
+                            .Maps.Where(map => !map.Ephemeral && map.Length > 40000 && map.Notes.Length > 50)
+                            .OrderBy(map => Math.Abs(map.Notes.Length / (map.Length / 1000.0) - 5))
+                            .FirstOrDefault()
+                ) ?? throw new SkipException($"no map matches '{query}'");
+            log($"RECORD map={map.Artist} - {map.Title}");
+
+            await play(map, 1, [new AutoplayModifier()]);
+            await waitUntil(() => Game.Instance.Runner.Playing && Game.Attempt.Progress > map.Notes[0].Millisecond, 30, "game did not start");
+
+            log($"RECORD start frame={Engine.GetFramesDrawn()}");
+            await seconds(seconds_recorded);
+            log($"RECORD end frame={Engine.GetFramesDrawn()}");
+        }
+        catch (Exception exception)
+        {
+            log($"FAIL  record: {exception.Message}");
+        }
+        finally
+        {
+            await leaveGame();
+        }
+
+        cleanup();
+        GetTree().Quit(0);
     }
 
     #endregion
