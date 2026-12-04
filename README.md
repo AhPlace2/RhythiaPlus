@@ -58,6 +58,7 @@ Also added: features the open-source Rhythia client did not have, rebuilt to mat
 - Sudden Death modifier, pitch lock, rebindable keys, colorset editor, playfield offset and per-map offset
 - Map filters and collections
 - Replay analysis overlay
+
 The full list is in [NOTICE.md](NOTICE.md) and the git history.
 
 ---
