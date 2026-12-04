@@ -23,7 +23,8 @@ config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 boot_splash/bg_color=Color(0, 0, 0, 1)
 boot_splash/show_image=false
 boot_splash/image="uid://baivqqkfll133"
-config/icon="uid://bwygmhmegsm4f"
+config/icon="uid://kewnxii60n5d"
+config/windows_native_icon="res://textures/icon_plus.ico"
 
 [audio]
 

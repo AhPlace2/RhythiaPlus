@@ -23,6 +23,7 @@
 [ext_resource type="Texture2D" uid="uid://8jqgxhe6o58v" path="res://user/skins/default/ui/play/scrollbar_bottom.png" id="17_hjv1c"]
 [ext_resource type="Texture2D" uid="uid://bku8toppyall7" path="res://user/skins/default/ui/play/maplist_mask.png" id="18_41a2d"]
 [ext_resource type="Texture2D" uid="uid://baivqqkfll133" path="res://textures/RhythiaSquircle.png" id="18_eku7s"]
+[ext_resource type="Texture2D" uid="uid://kewnxii60n5d" path="res://textures/RhythiaPlusIcon.png" id="plus_icon"]
 [ext_resource type="FontFile" uid="uid://4bnnn01f4dqr" path="res://fonts/Ubuntu/Ubuntu-Medium.ttf" id="19_c6nra"]
 [ext_resource type="Texture2D" uid="uid://bw35mprqnilk7" path="res://user/skins/default/ui/play/maplist_selection_cursor.png" id="19_f5cck"]
 [ext_resource type="Texture2D" uid="uid://ct67kupv6bmny" path="res://textures/ui/discord.png" id="20_qw82i"]
@@ -1912,7 +1913,7 @@ anchor_bottom = 1.0
 offset_left = 6.0
 offset_top = 8.0
 offset_bottom = -8.0
-texture = ExtResource("18_eku7s")
+texture = ExtResource("plus_icon")
 expand_mode = 2
 stretch_mode = 5
 

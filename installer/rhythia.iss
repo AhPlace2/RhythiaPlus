@@ -31,7 +31,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir={#OutputDir}
 OutputBaseFilename=Rhythia Plus Installer
-SetupIconFile=..\textures\icon.ico
+SetupIconFile=..\textures\icon_plus.ico
 SolidCompression=yes
 WizardStyle=modern dark polar
 
