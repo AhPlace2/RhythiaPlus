@@ -15,6 +15,15 @@ with Autoplay and Sudden Death, including a replay. Any failed check or engine e
 Tests use your normal user folder, but restore every setting they change and delete the files they create
 (test colorset, recorded replay). Runs start after the first note so they never touch the local leaderboard.
 
+## UI screenshots
+
+To review the UI, save a screenshot of every menu, popup, settings page and the game:
+
+```powershell
+& "<Godot console exe>" --path . -- --ui-screenshots            # saves to %TEMP%\rhythia-ui
+& "<Godot console exe>" --path . -- --ui-screenshots=C:\shots   # or a folder of your choice
+```
+
 ## Adding tests
 
 Tests live in `scripts/tests/SmokeTestRunner.cs`. Add a method and register it in `_Ready`:

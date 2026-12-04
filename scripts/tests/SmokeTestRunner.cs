@@ -18,6 +18,7 @@ public partial class SmokeTestRunner : Node
 {
     public const string ARGUMENT = "--smoke-test";
     public const string OFFLINE_ARGUMENT = "--smoke-test-offline";
+    public const string SCREENSHOT_ARGUMENT = "--ui-screenshots";
 
     private const string prefix = "[SMOKE]";
 
@@ -30,7 +31,9 @@ public partial class SmokeTestRunner : Node
     private bool offline = false;
     private string recordedReplay = null;
 
-    public static bool Requested() => OS.GetCmdlineUserArgs().Contains(ARGUMENT) || OS.GetCmdlineUserArgs().Contains(OFFLINE_ARGUMENT);
+    public static bool Requested() =>
+        OS.GetCmdlineUserArgs()
+            .Any(argument => argument is ARGUMENT or OFFLINE_ARGUMENT || argument.StartsWith(SCREENSHOT_ARGUMENT, StringComparison.Ordinal));
 
     public override void _Ready()
     {
@@ -48,6 +51,10 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Browse lists skin assets", browseListsSkins));
         tests.Add(("Map filters popup opens and filters the list", mapFilters));
         tests.Add(("Every visible setting has a settings panel", settingsPanelsExist));
+        tests.Add(("Settings search filters settings across categories", settingsSearch));
+        tests.Add(("Right-clicking a setting title resets it", settingsRightClickReset));
+        tests.Add(("Ctrl+number and Ctrl+Tab switch top bar menus", menuShortcuts));
+        tests.Add(("Stats panel shows playtime, total score and favourite map", statsPanel));
         tests.Add(("Keybind box captures a key and Backspace resets it", keybindCapture));
         tests.Add(("Colorset editor saves and selects a colorset", colorsetEditor));
         tests.Add(("Every modifier has an icon, a replay name and a unique name", modifiersRegistered));
@@ -57,10 +64,12 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Sudden Death fails on the first miss", suddenDeathFails));
         tests.Add(("Replay analysis overlay shows during replays", replayOverlay));
 
+        string screenshots = OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith(SCREENSHOT_ARGUMENT, StringComparison.Ordinal));
+
         Callable
             .From(() =>
             {
-                _ = runAll();
+                _ = screenshots != null ? captureScreenshots(screenshots) : runAll();
             })
             .CallDeferred();
     }
@@ -96,6 +105,96 @@ public partial class SmokeTestRunner : Node
 
         GetTree().Quit(failures.Count == 0 ? 0 : 1);
     }
+
+    #region Screenshots
+
+    /// <summary>
+    /// Saves a screenshot of every menu, popup, settings page and the game for UI review.
+    /// Started with <c>-- --ui-screenshots[=folder]</c>; defaults to %TEMP%/rhythia-ui.
+    /// </summary>
+    private async Task captureScreenshots(string argument)
+    {
+        int separator = argument.IndexOf('=', StringComparison.Ordinal);
+        string folder = separator > 0 ? argument[(separator + 1)..] : Path.Combine(Path.GetTempPath(), "rhythia-ui");
+        Directory.CreateDirectory(folder);
+
+        int count = 0;
+
+        async Task shot(string name)
+        {
+            await seconds(0.6);
+            Image image = GetViewport().GetTexture().GetImage();
+            image.SavePng(Path.Combine(folder, $"{++count:00}-{name}.png"));
+            log($"SHOT  {name}");
+        }
+
+        try
+        {
+            await bootReachesMainMenu();
+            MainMenu menu = mainMenu();
+
+            foreach (Button button in menu.TopBar.GetNode("MenuButtons").GetChildren().OfType<Button>())
+            {
+                Panel panel = await openMenu(button.Name);
+
+                if (button.Name == "Browse")
+                {
+                    VBoxContainer results = (VBoxContainer)descendants<ScrollContainer>(panel).First().GetChild(0);
+                    await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Any(), 30, "no browse rows");
+                    await shot("browse-maps");
+                    await click(findButton(panel, "Skins"));
+                    await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Any(), 30, "no skin rows");
+                    await shot("browse-skins");
+                    await click(findButton(panel, "Maps"));
+                    continue;
+                }
+
+                await shot($"menu-{button.Name.ToString().ToLowerInvariant()}");
+            }
+
+            Panel playMenu = await openMenu("Play");
+            Button filters = playMenu.GetNode<Button>("SubTopBar/HBoxContainer/Filters");
+            await click(filters);
+            await shot("play-filters");
+            await clickAt(new Vector2(5, playMenu.GetViewportRect().Size.Y - 5));
+
+            await openMenu("Home");
+
+            SettingsMenu settings = SettingsMenu.Instance;
+            settings.ShowMenu(true);
+            await seconds(0.4);
+
+            foreach (Button section in descendants<Button>(settings.GetNode("Holder/Sidebar")).Where(button => button.IsVisibleInTree()).ToList())
+            {
+                await click(section);
+                await shot($"settings-{section.Text.ToLowerInvariant()}");
+            }
+
+            settings.HideMenu();
+            await seconds(0.4);
+
+            await play(pickMap(), 1, [new AutoplayModifier()]);
+            await waitUntil(() => Game.Instance.Runner.Playing && Game.Attempt.Progress > 3000, 30, "game did not start");
+            await shot("game");
+
+            await pressKey(Key.Escape);
+            await shot("game-paused");
+        }
+        catch (Exception exception)
+        {
+            log($"FAIL  screenshots: {exception.Message}");
+        }
+        finally
+        {
+            await leaveGame();
+        }
+
+        cleanup();
+        log($"RESULT screenshots={count} folder={folder}");
+        GetTree().Quit(0);
+    }
+
+    #endregion
 
     #region Tests
 
@@ -168,8 +267,39 @@ public partial class SmokeTestRunner : Node
 
         PanelContainer row = results.GetChildren().OfType<PanelContainer>().First();
         check(row.GetGlobalRect().Size.Y > 40, "map row has no height");
-        check(descendants<Button>(row).Any(button => button.Text == "Download" && !button.Disabled), "map row has no enabled Download button");
+        check(descendants<Button>(row).Any(button => button.Name == "Download"), "map row has no Download button");
+        check(descendants<Button>(results).Any(button => button.Text == "Download" && !button.Disabled), "no map row has an enabled Download button");
         check(rectVisible(row), "first map row is not on screen");
+
+        // Preview plays the song, pauses the jukebox, and stops on a second click or when leaving the menu
+        Button preview = descendants<Button>(row).First(button => button.Name == "Preview");
+        bool songWasPlaying = SoundManager.Song.Playing && !SoundManager.Song.StreamPaused;
+
+        await click(preview);
+        await waitUntil(() => SoundManager.PreviewPlaying, 60, "preview never started playing");
+        check(preview.Text.Contains("Stop", StringComparison.Ordinal), $"preview button shows '{preview.Text}' while playing");
+        check(SoundManager.PreviewPlayer.GetPlaybackPosition() > 1, "preview starts at the beginning of the song");
+        check(!SoundManager.MenuMusic.Playing || SoundManager.MenuMusic.StreamPaused, "menu music plays over the preview");
+
+        if (songWasPlaying)
+        {
+            check(SoundManager.Song.StreamPaused, "jukebox keeps playing over the preview");
+        }
+
+        await click(preview);
+        await waitUntil(() => !SoundManager.PreviewPlaying, 5, "second click did not stop the preview");
+        check(preview.Text.Contains("Preview", StringComparison.Ordinal), $"preview button shows '{preview.Text}' after stopping");
+
+        if (songWasPlaying)
+        {
+            check(SoundManager.Song.Playing && !SoundManager.Song.StreamPaused, "jukebox did not resume after the preview");
+        }
+
+        await click(preview);
+        await waitUntil(() => SoundManager.PreviewPlaying, 30, "cached preview did not play");
+        await openMenu("Home");
+        await waitUntil(() => !SoundManager.PreviewPlaying, 5, "preview kept playing after leaving Browse");
+        browse = await openMenu("Browse");
 
         Label pageInfo = descendants<Label>(browse).First(label => label.Text.StartsWith("Page ", StringComparison.Ordinal));
         check(pageInfo.IsVisibleInTree() && rectVisible(pageInfo), "page counter is not visible");
@@ -277,6 +407,118 @@ public partial class SmokeTestRunner : Node
         }
 
         await frame();
+    }
+
+    private async Task settingsSearch()
+    {
+        SettingsMenu menu = SettingsMenu.Instance;
+        LineEdit search = (LineEdit)menu.FindChild("Search", true, false);
+        check(search != null, "settings search box missing");
+
+        try
+        {
+            menu.ShowMenu(true);
+            await seconds(0.4);
+            check(rectVisible(search), "search box is not on screen");
+
+            await pressKey(Key.F, ctrl: true);
+            check(search.HasFocus(), "Ctrl+F did not focus the search box");
+
+            search.Text = "volume";
+            search.EmitSignal(LineEdit.SignalName.TextChanged, search.Text);
+            await frame();
+
+            Control master = (Control)menu.FindChild("VolumeMaster", true, false);
+            Control sensitivity = (Control)menu.FindChild("Sensitivity", true, false);
+            check(master.IsVisibleInTree(), "matching setting (Master Volume) is not shown");
+            check(!sensitivity.Visible, "non-matching setting (Sensitivity) is still shown");
+
+            Button audio = descendants<Button>(menu.GetNode("Holder/Sidebar"))
+                .First(button => button.Text.StartsWith("AUDIO", StringComparison.Ordinal));
+            check(audio.Text.Contains("(", StringComparison.Ordinal), $"sidebar does not show match counts: {audio.Text}");
+
+            search.Text = "";
+            search.EmitSignal(LineEdit.SignalName.TextChanged, search.Text);
+            await frame();
+            check(sensitivity.Visible, "clearing the search did not restore all settings");
+            check(audio.Text == "AUDIO", $"sidebar label not restored: {audio.Text}");
+        }
+        finally
+        {
+            search.Text = "";
+            search.EmitSignal(LineEdit.SignalName.TextChanged, "");
+            search.ReleaseFocus();
+            menu.HideMenu();
+            await seconds(0.3);
+        }
+    }
+
+    private async Task settingsRightClickReset()
+    {
+        var settings = SettingsManager.Instance.Settings;
+        double original = settings.CameraParallax.Value;
+        SettingsMenu menu = SettingsMenu.Instance;
+
+        try
+        {
+            menu.ShowMenu(true);
+            await seconds(0.4);
+            menu.SelectCategory((ScrollContainer)menu.FindChildren("Gameplay", "ScrollContainer", true, false)[0]);
+            await frame();
+
+            settings.CameraParallax.Value = settings.CameraParallax.DefaultValue + 0.5;
+            Label title = ((Control)menu.FindChild("CameraParallax", true, false)).GetNode<Label>("Title");
+
+            await clickAt(title.GetGlobalRect().GetCenter(), MouseButton.Right);
+            check(
+                Math.Abs(settings.CameraParallax.Value - settings.CameraParallax.DefaultValue) < 0.0001,
+                $"right-click left Camera Parallax at {settings.CameraParallax.Value}"
+            );
+        }
+        finally
+        {
+            settings.CameraParallax.Value = original;
+            menu.HideMenu();
+            await seconds(0.3);
+        }
+    }
+
+    private async Task menuShortcuts()
+    {
+        MainMenu menu = mainMenu();
+        await openMenu("Home");
+
+        await pressKey(Key.Key2, ctrl: true);
+        await seconds(0.3);
+        check(menu.CurrentMenu.Name == "Play", $"Ctrl+2 opened {menu.CurrentMenu.Name}");
+
+        await pressKey(Key.Tab, ctrl: true);
+        await seconds(0.3);
+        check(menu.CurrentMenu.Name == "Browse", $"Ctrl+Tab opened {menu.CurrentMenu.Name}");
+
+        await pressKey(Key.Tab, ctrl: true, shift: true);
+        await seconds(0.3);
+        check(menu.CurrentMenu.Name == "Play", $"Ctrl+Shift+Tab opened {menu.CurrentMenu.Name}");
+
+        await pressKey(Key.Key1, ctrl: true);
+        await seconds(0.3);
+        check(menu.CurrentMenu.Name == "Home", $"Ctrl+1 opened {menu.CurrentMenu.Name}");
+    }
+
+    private async Task statsPanel()
+    {
+        Panel extras = await openMenu("Extras");
+
+        Label value(string row) => (Label)extras.FindChild(row, true, false).GetNode("Value");
+
+        string totalScore = Stats.Instance.TotalScore.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        check(value("TotalScore").Text == totalScore, $"total score shows {value("TotalScore").Text}, expected {totalScore}");
+
+        string playtime = value("TotalPlaytime").Text;
+        check(System.Text.RegularExpressions.Regex.IsMatch(playtime, @"^\d+(h \d\dm|m|s)$"), $"total playtime shows {playtime}");
+        check(value("FavouriteMap").Text.Length > 0, "favourite map is blank");
+
+        await openMenu("Home");
     }
 
     private async Task keybindCapture()
@@ -410,11 +652,15 @@ public partial class SmokeTestRunner : Node
         var settings = SettingsManager.Instance.Settings;
         bool pitchLock = settings.PitchLock.Value;
         double offsetX = settings.PlayfieldOffsetX.Value;
+        int mapOffset = map.LocalOffset;
+        int playCount = map.PlayCount;
 
         try
         {
             settings.PitchLock.Value = true;
             settings.PlayfieldOffsetX.Value = 1;
+            map.LocalOffset = 7;
+            MapManager.Update(map);
 
             await play(map, 1.5, [new AutoplayModifier()]);
 
@@ -423,7 +669,13 @@ public partial class SmokeTestRunner : Node
 
             check(Game.Attempt.Misses == 0, $"autoplay missed {Game.Attempt.Misses} notes");
             check(Mathf.IsEqualApprox(runner.Camera.HOffset, -1f), $"playfield offset not applied (HOffset {runner.Camera.HOffset})");
-            check(Game.Attempt.AudioOffset == settings.LocalOffset.Value + Game.Attempt.Map.LocalOffset, "audio offset ignores per-map offset");
+            check(Game.Attempt.LibraryMap == map, "attempt is not linked to the library map");
+            check(Game.Attempt.Map.LocalOffset == 7, $"saved per-map offset not used in game ({Game.Attempt.Map.LocalOffset})");
+            check(Game.Attempt.AudioOffset == settings.LocalOffset.Value + 7, "audio offset ignores per-map offset");
+            check(map.PlayCount == playCount + 1, $"play count went from {playCount} to {map.PlayCount}");
+
+            Map stored = DatabaseService.Connection.Find<Map>(map.Id);
+            check(stored != null && stored.PlayCount == playCount + 1, $"play count not saved (database has {stored?.PlayCount})");
 
             int bus = AudioServer.GetBusIndex("Song");
             check(bus >= 0, "Song audio bus missing");
@@ -438,6 +690,10 @@ public partial class SmokeTestRunner : Node
             settings.PitchLock.Value = pitchLock;
             settings.PlayfieldOffsetX.Value = offsetX;
             await leaveGame();
+
+            map.LocalOffset = mapOffset;
+            map.PlayCount = playCount;
+            MapManager.Update(map);
         }
     }
 
@@ -560,11 +816,16 @@ public partial class SmokeTestRunner : Node
         // Start just before the first note; a non-zero start also keeps test runs off the local leaderboard
         double startFrom = Math.Max(1, notes[0].Millisecond - 1500);
 
+        // Test runs count as plays; remember the real play count so cleanup() can put it back
+        originalPlayCounts.TryAdd(map, map.PlayCount);
+
         Game.StartQueued = false;
         Game.Play(map, speed, startFrom, new CameraLock(), mods);
 
         await waitUntil(() => SceneManager.Scene is Game game && game.IsInsideTree() && game.Runner != null, 30, "game scene did not load");
     }
+
+    private readonly Dictionary<Map, int> originalPlayCounts = [];
 
     private async Task leaveGame()
     {
@@ -605,6 +866,12 @@ public partial class SmokeTestRunner : Node
         if (recordedReplay != null && File.Exists(recordedReplay))
         {
             File.Delete(recordedReplay);
+        }
+
+        foreach ((Map map, int playCount) in originalPlayCounts)
+        {
+            map.PlayCount = playCount;
+            MapManager.Update(map);
         }
     }
 
@@ -691,7 +958,7 @@ public partial class SmokeTestRunner : Node
         await frame();
     }
 
-    private async Task clickAt(Vector2 position)
+    private async Task clickAt(Vector2 position, MouseButton buttonIndex = MouseButton.Left)
     {
         await moveMouse(position);
 
@@ -701,8 +968,8 @@ public partial class SmokeTestRunner : Node
             {
                 Position = position,
                 GlobalPosition = position,
-                ButtonIndex = MouseButton.Left,
-                ButtonMask = pressed ? MouseButtonMask.Left : 0,
+                ButtonIndex = buttonIndex,
+                ButtonMask = pressed ? (buttonIndex == MouseButton.Right ? MouseButtonMask.Right : MouseButtonMask.Left) : 0,
                 Pressed = pressed,
             };
 
@@ -713,7 +980,7 @@ public partial class SmokeTestRunner : Node
         await frame();
     }
 
-    private async Task pressKey(Key key)
+    private async Task pressKey(Key key, bool ctrl = false, bool shift = false)
     {
         foreach (bool pressed in new[] { true, false })
         {
@@ -722,6 +989,8 @@ public partial class SmokeTestRunner : Node
                 Keycode = key,
                 PhysicalKeycode = key,
                 Pressed = pressed,
+                CtrlPressed = ctrl,
+                ShiftPressed = shift,
             };
 
             Input.ParseInputEvent(keyEvent);

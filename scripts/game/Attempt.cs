@@ -9,6 +9,12 @@ public partial class Attempt : RefCounted
     public double DeathTime = -1;
     public string ID;
     public Map Map;
+
+    /// <summary>
+    /// The map's entry in the library (<see cref="MapManager.Maps"/>). <see cref="Map"/> is a fresh decode of its files
+    /// without database state, so play counts and offsets are read from and saved to this one. Null for maps not in the library.
+    /// </summary>
+    public Map LibraryMap;
     public CameraMode CameraMode { get; set; } = new CameraLock();
     public List<Modifier> Modifiers { get; set; } = [];
     public Dictionary<Type, List<ITimelineObject>> Objects { get; set; } = [];

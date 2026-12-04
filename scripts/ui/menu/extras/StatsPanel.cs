@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Security.Cryptography.X509Certificates;
 using Godot;
 
 public partial class StatsPanel : ExtrasPanel
@@ -41,7 +40,11 @@ public partial class StatsPanel : ExtrasPanel
         averageAccuracy = vbox.GetNode<Label>("AverageAccuracy/Value");
         rageQuits = vbox.GetNode<Label>("RageQuits/Value");
         favouriteMap = vbox.GetNode<Label>("FavouriteMap/Value");
+        favouriteMap.ClipText = true;
+        favouriteMap.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        favouriteMap.MouseFilter = MouseFilterEnum.Pass;
         applyStats(Stats.Instance);
+        Stats.Instance.StatsUpdated += applyStats;
         initialized = true;
     }
 
@@ -65,8 +68,8 @@ public partial class StatsPanel : ExtrasPanel
 
     private void applyStats(Stats stats)
     {
-        gamePlaytime.Text = $"{stats.GamePlaytime / 3600}h";
-        totalPlaytime.Text = $"{stats.TotalPlaytime / 3600}h";
+        gamePlaytime.Text = formatDuration(stats.GamePlaytime);
+        totalPlaytime.Text = formatDuration(stats.TotalPlaytime);
         gamesOpened.Text = $"{stats.GamesOpened}";
         totalDistance.Text = $"{stats.TotalDistance / 1000}m";
         notesHit.Text = $"{stats.NotesHit}";
@@ -76,8 +79,11 @@ public partial class StatsPanel : ExtrasPanel
         passes.Text = $"{stats.Passes}";
         fullCombos.Text = $"{stats.FullCombos}";
         highestScore.Text = $"{stats.HighestScore}";
-        averageAccuracy.Text = $"{stats.AverageAccuracy:F2}";
+        totalScore.Text = $"{stats.TotalScore}";
+        averageAccuracy.Text = $"{stats.AverageAccuracy:F2}%";
         rageQuits.Text = $"{stats.RageQuits}";
+
+        favouriteMap.Text = "-";
 
         if (MapManager.Maps.Count > 0)
         {
@@ -85,8 +91,25 @@ public partial class StatsPanel : ExtrasPanel
 
             if (map.PlayCount > 0)
             {
-                favouriteMap.Text = $"{map.Title}";
+                favouriteMap.Text = $"{map.PrettyTitle} ({map.PlayCount}x)";
+                favouriteMap.TooltipText = favouriteMap.Text;
             }
         }
+    }
+
+    /// <summary>
+    /// Formats seconds as "2h 05m", "12m" or "40s"
+    /// </summary>
+    private static string formatDuration(ulong seconds)
+    {
+        ulong hours = seconds / 3600;
+        ulong minutes = seconds % 3600 / 60;
+
+        if (hours > 0)
+        {
+            return $"{hours}h {minutes:00}m";
+        }
+
+        return minutes > 0 ? $"{minutes}m" : $"{seconds}s";
     }
 }

@@ -21,6 +21,17 @@ public partial class SoundManager : Node, ISkinnable
     public static AudioStreamPlayer Song;
     public static AudioStreamPlayer MenuMusic;
 
+    /// <summary>
+    /// Plays song previews (e.g. maps on rhythia.com) without touching the jukebox queue
+    /// </summary>
+    public static AudioStreamPlayer PreviewPlayer;
+
+    public static bool PreviewPlaying => PreviewPlayer != null && PreviewPlayer.Playing;
+
+    public static event Action PreviewStopped;
+
+    private static bool songPausedByPreview = false;
+
     public Action<Map> JukeboxPlayed;
 
     public event Action JukeboxEmpty;
@@ -94,6 +105,7 @@ public partial class SoundManager : Node, ISkinnable
         FailSound = new() { Name = "Fail" };
         Song = new() { Name = "Song" };
         MenuMusic = new() { Name = "Menu" };
+        PreviewPlayer = new() { Name = "Preview" };
 
         HitSound.MaxPolyphony = 16;
         MissSound.MaxPolyphony = 16;
@@ -106,6 +118,9 @@ public partial class SoundManager : Node, ISkinnable
         AddChild(FailSound);
         AddChild(Song);
         AddChild(MenuMusic);
+        AddChild(PreviewPlayer);
+
+        PreviewPlayer.Finished += () => StopPreview();
 
         SkinManager.Instance.Loaded += UpdateSkin;
 
@@ -201,6 +216,17 @@ public partial class SoundManager : Node, ISkinnable
 
     public override void _Process(double delta)
     {
+        // Anything that starts the song again (jukebox buttons, selecting a map, starting a game) ends the preview
+        if (PreviewPlaying && Song.Playing && !Song.StreamPaused)
+        {
+            songPausedByPreview = false;
+            StopPreview();
+        }
+        else if (PreviewPlaying && SceneManager.Scene is not MainMenu)
+        {
+            StopPreview();
+        }
+
         updatePitchLock();
         RefreshMenuMusicPlayback();
         printSongPlaybackState();
@@ -299,7 +325,10 @@ public partial class SoundManager : Node, ISkinnable
     /// </summary>
     private static void adjustMapOffset(int step)
     {
-        Map map = Game.Attempt?.Map != null && SceneManager.Scene is Game ? Game.Attempt.Map : Lobby.Map;
+        bool inGame = Game.Attempt?.Map != null && SceneManager.Scene is Game;
+
+        // In game, Attempt.Map is a decoded copy without a database id: change it for the live run and save on the library entry
+        Map map = inGame ? Game.Attempt.LibraryMap : Lobby.Map;
 
         if (map == null || map.Ephemeral)
         {
@@ -308,6 +337,11 @@ public partial class SoundManager : Node, ISkinnable
 
         map.LocalOffset = Math.Clamp(map.LocalOffset + step, -500, 500);
         MapManager.Update(map);
+
+        if (inGame)
+        {
+            Game.Attempt.Map.LocalOffset = map.LocalOffset;
+        }
 
         Label label = SceneManager.OffsetPanel.GetNode<Label>("Label");
         label.Text = I18n.Tr("Map Offset: {0}ms", map.LocalOffset);
@@ -497,6 +531,62 @@ public partial class SoundManager : Node, ISkinnable
         return menuMusicPausedByUser;
     }
 
+    /// <summary>
+    /// Plays a song preview, pausing the jukebox and menu music until it stops
+    /// </summary>
+    public static void PlayPreview(AudioStream stream, double fromSeconds)
+    {
+        if (PreviewPlayer == null || stream == null)
+        {
+            return;
+        }
+
+        PreviewPlayer.Stop();
+
+        if (Song.Playing && !Song.StreamPaused)
+        {
+            Song.StreamPaused = true;
+            songPausedByPreview = true;
+        }
+
+        double length = stream.GetLength();
+        float start = length > 0 ? (float)Math.Clamp(fromSeconds, 0, Math.Max(0, length - 1)) : 0;
+
+        PreviewPlayer.Stream = stream;
+        PreviewPlayer.VolumeDb = Song.VolumeDb;
+        PreviewPlayer.Play(start);
+
+        RefreshMenuMusicPlayback();
+    }
+
+    /// <summary>
+    /// Stops the song preview and resumes whatever it paused
+    /// </summary>
+    public static void StopPreview()
+    {
+        if (PreviewPlayer == null)
+        {
+            return;
+        }
+
+        bool wasActive = PreviewPlayer.Playing || PreviewPlayer.Stream != null;
+
+        PreviewPlayer.Stop();
+        PreviewPlayer.Stream = null;
+
+        if (songPausedByPreview)
+        {
+            songPausedByPreview = false;
+            Song.StreamPaused = false;
+        }
+
+        if (wasActive)
+        {
+            RefreshMenuMusicPlayback();
+            PreviewStopped?.Invoke();
+        }
+    }
+
     private static bool isScopedPlayback()
     {
         return !SettingsManager.Instance.Settings.AutoplayJukebox.Value;
@@ -522,6 +612,7 @@ public partial class SoundManager : Node, ISkinnable
 
         Song.VolumeDb = ComputeVolumeDb((float)settings.VolumeMusic.Value, (float)settings.VolumeMaster.Value, 70);
         MenuMusic.VolumeDb = ComputeVolumeDb((float)settings.VolumeMenuMusic.Value, (float)settings.VolumeMaster.Value, 70);
+        PreviewPlayer.VolumeDb = Song.VolumeDb;
         HitSound.VolumeDb = ComputeVolumeDb((float)settings.VolumeHitSound.Value, (float)settings.VolumeMaster.Value, 80);
         MissSound.VolumeDb = ComputeVolumeDb((float)settings.VolumeMissSound.Value, (float)settings.VolumeMaster.Value, 80);
         FailSound.VolumeDb = ComputeVolumeDb((float)settings.VolumeSFX.Value, (float)settings.VolumeMaster.Value, 80);
@@ -570,6 +661,16 @@ public partial class SoundManager : Node, ISkinnable
         }
 
         JukeboxPanel.Instance?.UpdateMap(Map);
+
+        if (PreviewPlaying)
+        {
+            if (MenuMusic.Playing)
+            {
+                MenuMusic.StreamPaused = true;
+            }
+
+            return;
+        }
 
         if (menuMusicPausedByUser)
         {

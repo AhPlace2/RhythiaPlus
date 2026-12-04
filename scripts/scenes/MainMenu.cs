@@ -56,6 +56,57 @@ public partial class MainMenu : BaseScene
                 button.Pressed += () => Transition(menu);
             }
         }
+
+        int shortcut = 1;
+
+        foreach (Button button in topBarMenuButtons())
+        {
+            button.TooltipText = $"Ctrl+{shortcut++}";
+        }
+    }
+
+    /// <summary>
+    /// Top bar buttons that open a menu, in display order
+    /// </summary>
+    private List<Button> topBarMenuButtons() =>
+        [
+            .. topBarButtonsContainer
+                .GetChildren()
+                .OfType<Button>()
+                .Where(button => button.Visible && menuHolder.GetNodeOrNull<Panel>(button.Name.ToString()) != null),
+        ];
+
+    /// <summary>
+    /// Ctrl+1..9 opens the matching top bar menu, Ctrl+Tab / Ctrl+Shift+Tab cycle through them
+    /// </summary>
+    private bool handleMenuShortcut(InputEventKey key)
+    {
+        if (!key.IsCommandOrControlPressed() || key.AltPressed || SettingsMenu.Instance?.Shown == true)
+        {
+            return false;
+        }
+
+        List<Button> buttons = topBarMenuButtons();
+        int index = -1;
+
+        if (key.Keycode is >= Key.Key1 and <= Key.Key9)
+        {
+            index = (int)(key.Keycode - Key.Key1);
+        }
+        else if (key.Keycode == Key.Tab)
+        {
+            int current = buttons.FindIndex(button => button.Name == CurrentMenu.Name);
+            index = ((current + (key.ShiftPressed ? -1 : 1)) % buttons.Count + buttons.Count) % buttons.Count;
+        }
+
+        if (index < 0 || index >= buttons.Count)
+        {
+            return false;
+        }
+
+        Transition(menuHolder.GetNode<Panel>(buttons[index].Name.ToString()));
+
+        return true;
     }
 
     public override void _Input(InputEvent @event)
@@ -78,6 +129,12 @@ public partial class MainMenu : BaseScene
     {
         if (@event is InputEventKey key && key.Pressed)
         {
+            if (!key.Echo && handleMenuShortcut(key))
+            {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
             switch (key.Keycode)
             {
                 case Key.Escape:

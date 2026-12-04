@@ -40,6 +40,17 @@ public partial class BrowseMenu : Panel
     private bool loadedOnce = false;
     private readonly HashSet<string> downloaded = [];
 
+    // Map files fetched for previews, kept so Download doesn't fetch them again
+    private const int map_cache_size = 4;
+    private const double preview_start = 0.4;
+    private const double preview_seconds = 30;
+    private readonly Dictionary<string, byte[]> mapFileCache = [];
+    private readonly List<string> mapFileCacheOrder = [];
+    private string previewId = null;
+    private Button previewButton = null;
+    private int previewVersion = 0;
+    private int searchVersion = 0;
+
     private Button mapsTab;
     private Button skinsTab;
     private LineEdit search;
@@ -95,6 +106,8 @@ public partial class BrowseMenu : Panel
 
         search = new LineEdit { PlaceholderText = "Search rhythia.com", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         search.TextSubmitted += _ => refresh(true);
+        search.TextChanged += _ => searchAfterTyping();
+        search.ClearButtonEnabled = true;
         header.AddChild(search);
 
         mapOptions = new HBoxContainer();
@@ -156,8 +169,16 @@ public partial class BrowseMenu : Panel
 
         selectTab(BrowseTab.Maps, false);
 
+        SoundManager.PreviewStopped += onPreviewStopped;
+        TreeExiting += () => SoundManager.PreviewStopped -= onPreviewStopped;
+
         VisibilityChanged += () =>
         {
+            if (!Visible)
+            {
+                stopPreview();
+            }
+
             if (Visible && !loadedOnce)
             {
                 loadedOnce = true;
@@ -171,10 +192,29 @@ public partial class BrowseMenu : Panel
         tab = newTab;
         mapsTab.SetPressedNoSignal(tab == BrowseTab.Maps);
         skinsTab.SetPressedNoSignal(tab == BrowseTab.Skins);
+
+        // The theme draws pressed and normal toggle buttons the same, so dim the inactive tab
+        mapsTab.Modulate = new(1, 1, 1, tab == BrowseTab.Maps ? 1 : 0.5f);
+        skinsTab.Modulate = new(1, 1, 1, tab == BrowseTab.Skins ? 1 : 0.5f);
         mapOptions.Visible = tab == BrowseTab.Maps;
         skinOptions.Visible = tab == BrowseTab.Skins;
 
         if (load)
+        {
+            refresh(true);
+        }
+    }
+
+    /// <summary>
+    /// Searches once typing pauses, so results follow the search box without pressing Enter
+    /// </summary>
+    private async void searchAfterTyping()
+    {
+        int version = ++searchVersion;
+
+        await ToSignal(GetTree().CreateTimer(0.6), SceneTreeTimer.SignalName.Timeout);
+
+        if (version == searchVersion && IsInstanceValid(this) && Visible)
         {
             refresh(true);
         }
@@ -207,6 +247,7 @@ public partial class BrowseMenu : Panel
 
         int version = ++requestVersion;
 
+        stopPreview();
         clearResults();
         info.Text = "Loading...";
         previous.Disabled = true;
@@ -334,8 +375,29 @@ public partial class BrowseMenu : Panel
         text.AddChild(label(details.ToString(), 13, 0.7f));
         content.AddChild(text);
 
-        var download = button(downloaded.Contains($"map:{id}") ? "Downloaded" : "Download", null);
-        download.Disabled = downloaded.Contains($"map:{id}") || string.IsNullOrEmpty(file);
+        var listen = button(preview_label, null);
+        listen.Name = "Preview";
+        listen.TooltipText = "Listen to the song before downloading";
+        listen.CustomMinimumSize = new(96, 0);
+        listen.Disabled = string.IsNullOrEmpty(file);
+        listen.Pressed += () => togglePreview(id, file, listen);
+        content.AddChild(listen);
+
+        bool inLibrary = isInLibrary(title, owner);
+        string downloadText =
+            downloaded.Contains($"map:{id}") ? "Downloaded"
+            : inLibrary ? "In library"
+            : "Download";
+
+        var download = button(downloadText, null);
+        download.Name = "Download";
+        download.CustomMinimumSize = new(110, 0);
+        download.Disabled = downloadText != "Download" || string.IsNullOrEmpty(file);
+
+        if (inLibrary)
+        {
+            download.TooltipText = "A map with this title and mapper is already installed";
+        }
         download.Pressed += () => downloadMap(id, file, isExplicit, title, download);
         content.AddChild(download);
 
@@ -359,12 +421,8 @@ public partial class BrowseMenu : Panel
                 throw new InvalidOperationException($"Unsupported map format {extension}");
             }
 
-            byte[] data = await getBytes(uri);
-
-            string directory = Path.Combine(Path.GetTempPath(), "rhythia-downloads");
-            Directory.CreateDirectory(directory);
-            path = Path.Combine(directory, $"{sanitizeFileName(id)}{extension}");
-            await File.WriteAllBytesAsync(path, data);
+            byte[] data = await getMapFile(id, uri);
+            path = await writeTempMapFile(id, extension, data);
 
             button.Text = "Importing...";
 
@@ -398,15 +456,186 @@ public partial class BrowseMenu : Panel
         }
         finally
         {
-            if (path != null)
+            deleteFile(path);
+        }
+    }
+
+    private const string preview_label = "▶ Preview";
+    private const string stop_label = "■ Stop";
+
+    private async void togglePreview(string id, string url, Button button)
+    {
+        if (previewId == id)
+        {
+            stopPreview();
+            return;
+        }
+
+        stopPreview();
+
+        int version = ++previewVersion;
+        previewId = id;
+        previewButton = button;
+        button.Text = "Loading...";
+        button.Disabled = true;
+
+        string path = null;
+
+        try
+        {
+            Uri uri = checkedUri(url);
+            string extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
+
+            if (extension is not (".sspm" or ".rhm" or ".phxm"))
             {
-                try
-                {
-                    File.Delete(path);
-                }
-                catch (IOException) { }
+                throw new InvalidOperationException($"Unsupported map format {extension}");
+            }
+
+            byte[] data = await getMapFile(id, uri);
+            path = await writeTempMapFile($"preview-{id}", extension, data);
+
+            string decodePath = path;
+            byte[] audio = await Task.Run(() => MapParser.Decode(decodePath)?.AudioBuffer);
+
+            if (version != previewVersion || !IsInstanceValid(button))
+            {
+                return;
+            }
+
+            if (audio == null || audio.Length < 4)
+            {
+                throw new InvalidOperationException("Map has no audio");
+            }
+
+            AudioStream stream = util.Audio.LoadStream(audio);
+            SoundManager.PlayPreview(stream, stream.GetLength() * preview_start);
+
+            button.Text = stop_label;
+            button.Disabled = false;
+
+            await ToSignal(GetTree().CreateTimer(preview_seconds), SceneTreeTimer.SignalName.Timeout);
+
+            if (version == previewVersion)
+            {
+                stopPreview();
             }
         }
+        catch (Exception exception)
+        {
+            Logger.Log($"Map preview failed: {exception.Message}", true);
+
+            if (version == previewVersion)
+            {
+                previewId = null;
+                previewButton = null;
+            }
+
+            if (IsInstanceValid(button))
+            {
+                button.Text = preview_label;
+                button.Disabled = false;
+            }
+
+            _ = ToastNotification.Notify("Could not load the preview", 2);
+        }
+        finally
+        {
+            deleteFile(path);
+        }
+    }
+
+    private void stopPreview()
+    {
+        previewVersion++;
+
+        if (previewId != null)
+        {
+            SoundManager.StopPreview();
+        }
+
+        onPreviewStopped();
+    }
+
+    private void onPreviewStopped()
+    {
+        if (previewButton != null && IsInstanceValid(previewButton))
+        {
+            previewButton.Text = preview_label;
+            previewButton.Disabled = false;
+        }
+
+        previewId = null;
+        previewButton = null;
+    }
+
+    /// <summary>
+    /// Downloads a map file, or returns it from the preview cache
+    /// </summary>
+    private async Task<byte[]> getMapFile(string id, Uri uri)
+    {
+        if (mapFileCache.TryGetValue(id, out byte[] cached))
+        {
+            return cached;
+        }
+
+        byte[] data = await getBytes(uri);
+
+        mapFileCache[id] = data;
+        mapFileCacheOrder.Remove(id);
+        mapFileCacheOrder.Add(id);
+
+        while (mapFileCacheOrder.Count > map_cache_size)
+        {
+            mapFileCache.Remove(mapFileCacheOrder[0]);
+            mapFileCacheOrder.RemoveAt(0);
+        }
+
+        return data;
+    }
+
+    private static async Task<string> writeTempMapFile(string name, string extension, byte[] data)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "rhythia-downloads");
+        Directory.CreateDirectory(directory);
+
+        string path = Path.Combine(directory, $"{sanitizeFileName(name)}{extension}");
+        await File.WriteAllBytesAsync(path, data);
+
+        return path;
+    }
+
+    private static void deleteFile(string path)
+    {
+        if (path == null)
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    /// <summary>
+    /// True when an installed map has the same title and is mapped by the same person
+    /// </summary>
+    private static bool isInLibrary(string title, string owner)
+    {
+        if (string.IsNullOrWhiteSpace(title) || MapManager.Maps == null)
+        {
+            return false;
+        }
+
+        return MapManager.Maps.Any(map =>
+            string.Equals(map.PrettyTitle?.Trim(), title.Trim(), StringComparison.OrdinalIgnoreCase)
+            && (
+                string.IsNullOrEmpty(owner)
+                || (map.Mappers ?? []).Any(mapper => string.Equals(mapper?.Trim(), owner.Trim(), StringComparison.OrdinalIgnoreCase))
+            )
+        );
     }
 
     private static Map decodeDownloadedMap(string path, bool isExplicit)

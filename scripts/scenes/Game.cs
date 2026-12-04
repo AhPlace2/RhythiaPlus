@@ -281,8 +281,13 @@ public partial class Game : BaseScene
         if (!Attempt.IsReplay)
         {
             Stats.Instance.Attempts++;
-            Attempt.Map.PlayCount++;
-            MapManager.Update(Attempt.Map);
+
+            // Attempt.Map has no database id; count the play on the library entry so it is saved
+            if (Attempt.LibraryMap is Map libraryMap)
+            {
+                libraryMap.PlayCount++;
+                MapManager.Update(libraryMap);
+            }
         }
 
         if (Rhythia.TempMode && !PlaytestOverlay.PlaytestInit)
@@ -309,7 +314,11 @@ public partial class Game : BaseScene
         StartQueued = true;
 
         var parsedMap = MapParser.Decode(map.FolderPath, Rhythia.AudioFilePath);
-        Attempt = new(parsedMap, speed, startFrom, cameraMode, mods, players, replays);
+        Map libraryMap = map.Id != 0 ? MapManager.GetMapById(map.Id) ?? map : null;
+
+        parsedMap.LocalOffset = libraryMap?.LocalOffset ?? map.LocalOffset;
+
+        Attempt = new(parsedMap, speed, startFrom, cameraMode, mods, players, replays) { LibraryMap = libraryMap };
 
         SceneManager.Load("res://scenes/game.tscn");
     }
@@ -321,6 +330,7 @@ public partial class Game : BaseScene
 
         var oldAttempt = Attempt;
         var map = MapParser.Decode(oldAttempt.Map.FolderPath, Rhythia.AudioFilePath);
+        map.LocalOffset = oldAttempt.Map.LocalOffset;
         Attempt = new(
             map,
             oldAttempt.Speed,
@@ -329,7 +339,10 @@ public partial class Game : BaseScene
             oldAttempt.Modifiers,
             oldAttempt.Players,
             oldAttempt.Replays
-        );
+        )
+        {
+            LibraryMap = oldAttempt.LibraryMap,
+        };
 
         SceneManager.ReloadCurrentScene();
     }

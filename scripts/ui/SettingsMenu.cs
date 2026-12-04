@@ -29,6 +29,10 @@ public partial class SettingsMenu : ColorRect
 
     private ScrollContainer selectedCategory;
 
+    private LineEdit searchBox;
+    private readonly Dictionary<ScrollContainer, Button> sidebarButtons = [];
+    private readonly List<(ISettingsItem Setting, Panel Panel, ScrollContainer Category)> searchEntries = [];
+
     [Export]
     public FileDialog ImportNightlyDialog;
 
@@ -142,6 +146,7 @@ public partial class SettingsMenu : ColorRect
             };
 
             sidebar.AddChild(sidebarCategory);
+            sidebarButtons[category] = sidebarButton;
 
             if (selectedCategory == null)
             {
@@ -164,6 +169,7 @@ public partial class SettingsMenu : ColorRect
                 Label title = panel.GetNode<Label>("Title");
                 title.Text = setting.Title;
                 title.TooltipText = setting.Description;
+                setupResetOnRightClick(setting, title);
 
                 if (setting.Type == typeof(bool))
                 {
@@ -227,10 +233,13 @@ public partial class SettingsMenu : ColorRect
 
                 container.AddChild(panel);
                 settingPanels[setting.Id] = panel;
+                searchEntries.Add((setting, panel, category));
             }
 
             settingTemplate.QueueFree();
         }
+
+        setupSearch();
 
         Logger.Log($"SETTINGS MENU: {(Time.GetTicksUsec() - start) / 1000}ms");
 
@@ -257,8 +266,22 @@ public partial class SettingsMenu : ColorRect
                         GetViewport().SetInputAsHandled();
                     }
                     break;
+                case Key.F:
+                    if (Shown && eventKey.IsCommandOrControlPressed())
+                    {
+                        searchBox.GrabFocus();
+                        searchBox.SelectAll();
+                        GetViewport().SetInputAsHandled();
+                    }
+                    break;
                 case Key.Escape:
-                    if (Shown)
+                    if (Shown && searchBox.HasFocus() && searchBox.Text != "")
+                    {
+                        searchBox.Text = "";
+                        applySearch("");
+                        GetViewport().SetInputAsHandled();
+                    }
+                    else if (Shown)
                     {
                         ShowMenu(false);
                         GetViewport().SetInputAsHandled();
@@ -314,6 +337,99 @@ public partial class SettingsMenu : ColorRect
                     Visible = Shown;
                 })
             );
+    }
+
+    /// <summary>
+    /// Adds a search box above the categories that filters settings by title and description across every category
+    /// </summary>
+    private void setupSearch()
+    {
+        searchBox = new LineEdit
+        {
+            Name = "Search",
+            PlaceholderText = "Search settings (Ctrl+F)",
+            ClearButtonEnabled = true,
+            CustomMinimumSize = new(0, 40),
+            CaretBlink = true,
+            ContextMenuEnabled = false,
+        };
+        searchBox.AddThemeFontSizeOverride("font_size", 15);
+        searchBox.TextChanged += applySearch;
+        searchBox.TextSubmitted += _ => searchBox.ReleaseFocus();
+
+        sidebar.AddChild(searchBox);
+        sidebar.MoveChild(searchBox, 0);
+    }
+
+    private void applySearch(string query)
+    {
+        query = query.Trim();
+        bool searching = query != "";
+        Dictionary<ScrollContainer, int> matches = [];
+
+        foreach ((ISettingsItem setting, Panel panel, ScrollContainer category) in searchEntries)
+        {
+            bool match =
+                !searching
+                || contains(setting.Title, query)
+                || contains(Tr(setting.Title), query)
+                || contains(setting.Description, query)
+                || contains(category.Name, query);
+
+            panel.Visible = match;
+            matches[category] = matches.GetValueOrDefault(category) + (match ? 1 : 0);
+        }
+
+        foreach ((ScrollContainer category, Button button) in sidebarButtons)
+        {
+            int count = matches.GetValueOrDefault(category);
+            string name = category.Name.ToString().ToUpperInvariant();
+
+            button.AutoTranslateMode = searching ? AutoTranslateModeEnum.Disabled : AutoTranslateModeEnum.Inherit;
+            button.Text = searching ? $"{Tr(name)} ({count})" : name;
+            button.Modulate = new(1, 1, 1, searching && count == 0 ? 0.35f : 1);
+        }
+
+        if (searching && matches.GetValueOrDefault(selectedCategory) == 0)
+        {
+            ScrollContainer first = sidebarButtons.Keys.FirstOrDefault(category => matches.GetValueOrDefault(category) > 0);
+
+            if (first != null)
+            {
+                SelectCategory(first);
+            }
+        }
+    }
+
+    private static bool contains(string text, string query) =>
+        !string.IsNullOrEmpty(text) && text.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Right-clicking a setting title restores that setting to its default value
+    /// </summary>
+    private static void setupResetOnRightClick(ISettingsItem setting, Label title)
+    {
+        if (setting.Type == typeof(Variant) || !setting.Editable)
+        {
+            return;
+        }
+
+        string hint = title.Tr("Right-click to reset to default");
+        title.TooltipText = string.IsNullOrEmpty(setting.Description) ? hint : $"{title.Tr(setting.Description)}\n\n{hint}";
+        title.TooltipAutoTranslateMode = AutoTranslateModeEnum.Disabled;
+        title.MouseFilter = MouseFilterEnum.Stop;
+        title.GuiInput += @event =>
+        {
+            if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
+            {
+                setting.Reset();
+                title.AcceptEvent();
+
+                Tween flash = title.CreateTween();
+                title.Modulate = new(1, 0.4f, 0.5f);
+                flash.TweenProperty(title, "modulate", Colors.White, 0.4);
+            }
+        };
     }
 
     public void HideMenu()
@@ -522,8 +638,17 @@ public partial class SettingsMenu : ColorRect
             lineEdit.SelectingEnabled = false;
             lineEdit.FocusMode = FocusModeEnum.All;
             lineEdit.MouseDefaultCursorShape = CursorShape.PointingHand;
-            lineEdit.FocusEntered += () => lineEdit.Text = "...";
-            lineEdit.FocusExited += () => lineEdit.Text = (string)setting.GetVariant();
+            lineEdit.Alignment = HorizontalAlignment.Center;
+            lineEdit.AnchorLeft = 0.7f;
+            lineEdit.Flat = false;
+            lineEdit.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+            lineEdit.TooltipText = lineEdit.Tr("Click, then press a key. Backspace restores the default, Escape cancels.");
+            lineEdit.AddThemeStyleboxOverride("read_only", keyBoxStyle(0.06f));
+            lineEdit.AddThemeStyleboxOverride("normal", keyBoxStyle(0.06f));
+            lineEdit.AddThemeStyleboxOverride("focus", keyBoxStyle(0.18f));
+            lineEdit.AddThemeColorOverride("font_uneditable_color", Colors.White);
+            lineEdit.FocusEntered += () => lineEdit.Text = lineEdit.Tr("Press a key...");
+            lineEdit.FocusExited += () => lineEdit.Text = KeyLabel((string)setting.GetVariant());
             lineEdit.GuiInput += @event =>
             {
                 if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
@@ -563,11 +688,46 @@ public partial class SettingsMenu : ColorRect
 
         setting.Updated += (value) =>
         {
-            updateInput(lineEdit, (string)value);
+            updateInput(lineEdit, setting.KeyCapture ? KeyLabel((string)value) : (string)value);
         };
 
-        updateInput(lineEdit, (string)setting.GetVariant());
+        updateInput(lineEdit, setting.KeyCapture ? KeyLabel((string)setting.GetVariant()) : (string)setting.GetVariant());
     }
+
+    private static readonly Dictionary<string, string> key_labels = new()
+    {
+        ["QuoteLeft"] = "` (Backtick)",
+        ["Apostrophe"] = "' (Apostrophe)",
+        ["Escape"] = "Esc",
+        ["Minus"] = "-",
+        ["Equal"] = "=",
+        ["BracketLeft"] = "[",
+        ["BracketRight"] = "]",
+        ["Backslash"] = "\\",
+        ["Semicolon"] = ";",
+        ["Comma"] = ",",
+        ["Period"] = ".",
+        ["Slash"] = "/",
+    };
+
+    /// <summary>
+    /// Readable name for a stored key name, e.g. QuoteLeft is shown as the backtick key
+    /// </summary>
+    public static string KeyLabel(string key) => key_labels.TryGetValue(key ?? "", out string label) ? label : key;
+
+    private static StyleBoxFlat keyBoxStyle(float alpha) =>
+        new()
+        {
+            BgColor = new(1, 1, 1, alpha),
+            CornerRadiusTopLeft = 4,
+            CornerRadiusTopRight = 4,
+            CornerRadiusBottomLeft = 4,
+            CornerRadiusBottomRight = 4,
+            ContentMarginLeft = 8,
+            ContentMarginRight = 8,
+            ExpandMarginTop = -3,
+            ExpandMarginBottom = -3,
+        };
 
     private static void updateInput(LineEdit lineEdit, string input)
     {
