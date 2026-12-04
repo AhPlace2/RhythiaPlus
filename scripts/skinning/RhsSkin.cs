@@ -74,6 +74,13 @@ public static partial class RhsSkin
         public Image CursorTrail;
 
         /// <summary>
+        /// The note's 3D model as a Wavefront .obj file, made in the Note Builder of the pack's game, and its material
+        /// file when the pack has one
+        /// </summary>
+        public byte[] NoteModel;
+        public byte[] NoteMaterial;
+
+        /// <summary>
         /// The first background picture, or null
         /// </summary>
         public Image Background => Backgrounds.Select(background => background.Image).FirstOrDefault(image => image != null);
@@ -120,6 +127,7 @@ public static partial class RhsSkin
             Cursor == null
             && Border == null
             && Note == null
+            && NoteModel == null
             && CursorTrail == null
             && Backgrounds.Count == 0
             && Colors.Count == 0
@@ -147,6 +155,8 @@ public static partial class RhsSkin
             Note = readImage(archive, "noteSkin/"),
             CursorTrail = readImage(archive, "cursorTrailSkin/"),
         };
+
+        readNoteModel(archive, contents);
 
         ZipArchiveEntry colorSet = entriesIn(archive, "colorSet/").FirstOrDefault();
 
@@ -205,7 +215,19 @@ public static partial class RhsSkin
         Directory.CreateDirectory($"{target}/game");
         contents.Cursor?.SavePng($"{target}/game/cursor.png");
         contents.Border?.SavePng($"{target}/game/grid.png");
-        contents.Note?.SavePng($"{target}/{SkinManager.NOTE_IMAGE}");
+        if (contents.NoteModel != null)
+        {
+            // A model without its material file gets a plain white one, which the note colors tint
+            File.WriteAllBytes($"{target}/{SkinManager.NOTE_MODEL}", contents.NoteModel);
+            File.WriteAllBytes(
+                $"{target}/{Path.ChangeExtension(SkinManager.NOTE_MODEL, ".mtl")}",
+                contents.NoteMaterial ?? "newmtl Material\nKd 1.000000 1.000000 1.000000\nd 1\n"u8.ToArray()
+            );
+        }
+        else
+        {
+            contents.Note?.SavePng($"{target}/{SkinManager.NOTE_IMAGE}");
+        }
         contents.CursorTrail?.SavePng($"{target}/game/cursor_trail.png");
         Directory.CreateDirectory($"{target}/{SkinManager.BACKGROUND_FOLDER}");
 
@@ -979,6 +1001,97 @@ public static partial class RhsSkin
     private static bool isFont(byte[] data) =>
         data.Length > 4
         && ((data[0] == 0 && data[1] == 1 && data[2] == 0 && data[3] == 0) || Encoding.ASCII.GetString(data, 0, 4) is "OTTO" or "true" or "ttcf");
+
+    /// <summary>
+    /// The note's 3D model, when the pack's note is one: a text .obj file with points and faces, like the Note Builder
+    /// of the pack's game exports, centred and 2 wide like the game's own note models
+    /// </summary>
+    private static void readNoteModel(ZipArchive archive, Contents contents)
+    {
+        ZipArchiveEntry model = entriesIn(archive, "noteSkin/").FirstOrDefault(entry => hasExtension(entry, [".obj"]));
+
+        if (model == null)
+        {
+            return;
+        }
+
+        byte[] data = readEntry(model);
+        string text = Encoding.UTF8.GetString(data);
+        string[] lines = text.Split('\n');
+
+        if (
+            !lines.Any(line => line.StartsWith("v ", StringComparison.Ordinal)) || !lines.Any(line => line.StartsWith("f ", StringComparison.Ordinal))
+        )
+        {
+            return;
+        }
+
+        contents.NoteModel = Encoding.UTF8.GetBytes(normalizeModel(lines));
+
+        string material = Path.ChangeExtension(model.FullName, ".mtl");
+        ZipArchiveEntry materialEntry = archive.Entries.FirstOrDefault(entry => entry.FullName.Equals(material, StringComparison.OrdinalIgnoreCase));
+        contents.NoteMaterial =
+            materialEntry != null ? Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(readEntry(materialEntry)).ReplaceLineEndings("\n")) : null;
+    }
+
+    /// <summary>
+    /// An .obj file in the form the game's model reader takes: one line ending, faces that name their points as
+    /// point/uv/normal (with empty parts where the file has none) and counted from the start of the file
+    /// </summary>
+    private static string normalizeModel(string[] lines)
+    {
+        var result = new StringBuilder();
+        int points = 0;
+        int uvs = 0;
+        int normals = 0;
+
+        static string index(string value, int count)
+        {
+            if (!int.TryParse(value, out int number))
+            {
+                return "";
+            }
+
+            // Negative numbers count back from the last one read so far
+            return (number < 0 ? count + number + 1 : number).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        foreach (string raw in lines)
+        {
+            string line = raw.TrimEnd('\r');
+
+            if (line.StartsWith("v ", StringComparison.Ordinal))
+            {
+                points++;
+            }
+            else if (line.StartsWith("vt ", StringComparison.Ordinal))
+            {
+                uvs++;
+            }
+            else if (line.StartsWith("vn ", StringComparison.Ordinal))
+            {
+                normals++;
+            }
+            else if (line.StartsWith("f ", StringComparison.Ordinal))
+            {
+                IEnumerable<string> corners = line[2..]
+                    .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(corner =>
+                    {
+                        string[] parts = corner.Split('/');
+                        string uv = parts.Length > 1 ? index(parts[1], uvs) : "";
+                        string normal = parts.Length > 2 ? index(parts[2], normals) : "";
+
+                        return normal == "" ? $"{index(parts[0], points)}/{uv}" : $"{index(parts[0], points)}/{uv}/{normal}";
+                    });
+                line = "f " + string.Join(' ', corners);
+            }
+
+            result.Append(line).Append('\n');
+        }
+
+        return result.ToString();
+    }
 
     private static Image readImage(ZipArchive archive, string folder)
     {

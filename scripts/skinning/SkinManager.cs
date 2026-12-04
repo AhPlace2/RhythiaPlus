@@ -23,6 +23,12 @@ public partial class SkinManager : Node
     public const string NOTE_IMAGE = "game/note.png";
 
     /// <summary>
+    /// A note model in the skin, as made in the Note Builder of Steam Rhythia, used for notes in place of the note
+    /// mesh setting's choice when that is "skin"
+    /// </summary>
+    public const string NOTE_MODEL = "game/note.obj";
+
+    /// <summary>
     /// Optional image in a skin folder shown behind gameplay
     /// </summary>
     public const string BACKGROUND_IMAGE = "game/background.png";
@@ -193,16 +199,17 @@ public partial class SkinManager : Node
 
         // Meshes
 
-        // A note image in the skin, like the note skins of Steam Rhythia, is drawn on a flat square instead of the mesh
+        // A note model in the skin is used as it is; a note image, like the note skins of Steam Rhythia, is drawn on a
+        // flat square instead of the mesh
+        string skinFolder = $"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}";
+        string noteModel = settings.NoteMesh == "skin" && File.Exists($"{skinFolder}/{NOTE_MODEL}") ? $"{skinFolder}/{NOTE_MODEL}" : null;
         ImageTexture noteImage =
-            settings.NoteMesh == "skin" && File.Exists($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{NOTE_IMAGE}")
-                ? loadTexture(NOTE_IMAGE)
-                : null;
+            noteModel == null && settings.NoteMesh == "skin" && File.Exists($"{skinFolder}/{NOTE_IMAGE}") ? loadTexture(NOTE_IMAGE) : null;
 
         skin.NoteMesh =
-            noteImage != null
-                ? imageMesh(noteImage)
-                : loadMesh($"{Constants.USER_FOLDER}/meshes/{(settings.NoteMesh == "skin" ? skin.Config.NoteMesh : settings.NoteMesh)}.obj");
+            noteImage != null ? imageMesh(noteImage)
+            : noteModel != null ? loadMesh(noteModel)
+            : loadMesh($"{Constants.USER_FOLDER}/meshes/{(settings.NoteMesh == "skin" ? skin.Config.NoteMesh : settings.NoteMesh)}.obj");
 
         // Colors
 
@@ -353,9 +360,12 @@ public partial class SkinManager : Node
     {
         string mtlPath = path.TrimSuffix(".obj") + ".mtl";
 
-        return resourceExists(path)
+        ArrayMesh mesh = resourceExists(path)
             ? util.Misc.OBJParser.Call("load_obj", path, resourceExists(mtlPath) ? mtlPath : null).As<ArrayMesh>()
-            : GD.Load<ArrayMesh>("res://user/meshes/squircle.obj");
+            : null;
+
+        // A file the parser could not make a mesh of gets the game's note
+        return mesh != null && mesh.GetSurfaceCount() > 0 ? mesh : GD.Load<ArrayMesh>("res://user/meshes/squircle.obj");
     }
 
     private static FontFile loadFont(string pathWithoutExtension)

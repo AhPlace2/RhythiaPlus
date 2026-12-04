@@ -65,6 +65,7 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Menus keep working after playing a map (later tests check filters and the now-playing card)", menusAfterPlaying));
         // After a map was played, so the cached game scene has to pick up the new skin
         tests.Add(("Steam skin packs (.rhs) install as a skin with a note image", rhsSkinInstall));
+        tests.Add(("Steam skin packs with a 3D note model use it for notes", rhsNoteModel));
         tests.Add(("A skin's background video plays in game (set RHYTHIA_TEST_VIDEO to a video file)", backgroundVideoPlays));
         tests.Add(("An installed skin plays and is captured (set RHYTHIA_TEST_SKIN to its name)", installedSkinScreenshot));
         tests.Add(("Skin packs install, play and are captured (set RHYTHIA_TEST_PACKS to .rhs files split by ;)", skinPackScreenshots));
@@ -573,6 +574,77 @@ public partial class SmokeTestRunner : Node
         }
 
         await openMenu("Home");
+    }
+
+    private async Task rhsNoteModel()
+    {
+        var settings = SettingsManager.Instance.Settings;
+        string skinBefore = settings.Skin.Value;
+        string meshBefore = settings.NoteMesh.Value;
+        string name = "smoke rhs model";
+        byte[] pack;
+
+        // A flat 2 wide square in two triangles, written like other programs do: Windows line ends, a face counting
+        // back from the last point, and faces without uvs or normals
+        string model = "mtllib other.mtl\r\nv -1 -1 0\r\nv 1 -1 0\r\nv 1 1 0\r\nv -1 1 0\r\nusemtl Material\r\nf 1 2 3\r\nf -4/ -2 -1\r\n";
+
+        using (var stream = new MemoryStream())
+        {
+            using (var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, true))
+            {
+                void add(string path, byte[] data)
+                {
+                    using Stream entry = archive.CreateEntry(path).Open();
+                    entry.Write(data);
+                }
+
+                add("config", "{\"NoteScale\":{\"Value\":1}}"u8.ToArray());
+                add("noteSkin/square.obj", System.Text.Encoding.UTF8.GetBytes(model));
+            }
+
+            pack = stream.ToArray();
+        }
+
+        try
+        {
+            string skinName = RhsSkin.Install(pack, name, "smoke", out RhsSkin.Contents contents);
+            string folder = $"{Constants.USER_FOLDER}/skins/{skinName}";
+            string saved = File.ReadAllText($"{folder}/{SkinManager.NOTE_MODEL}");
+            check(contents.NoteModel != null && contents.Note == null, "the pack's note model was not read");
+            check(
+                saved.Contains("f 1/ 2/ 3/\n", StringComparison.Ordinal) && saved.Contains("f 1/ 3/ 4/\n", StringComparison.Ordinal),
+                $"the note model was saved as {saved}"
+            );
+            check(File.Exists($"{folder}/{Path.ChangeExtension(SkinManager.NOTE_MODEL, ".mtl")}"), "the note model has no material file");
+
+            settings.NoteMesh.Value = "skin";
+            settings.Skin.Value = skinName;
+            ArrayMesh mesh = SkinManager.Instance.Skin.NoteMesh;
+            Aabb bounds = mesh.GetAabb();
+            check(
+                mesh.GetSurfaceCount() == 1 && mesh.SurfaceGetArrayLen(0) == 6 && bounds.Size.DistanceTo(new Vector3(2, 2, 0)) < 0.01f,
+                $"the notes are a mesh of {mesh.GetSurfaceCount()} surfaces, {(mesh.GetSurfaceCount() > 0 ? mesh.SurfaceGetArrayLen(0) : 0)} points, {bounds.Size} large"
+            );
+
+            settings.NoteMesh.Value = "cube";
+            check(SkinManager.Instance.Skin.NoteMesh.GetAabb().Size.Z > 1, "a chosen note mesh did not win over the pack's model");
+        }
+        finally
+        {
+            settings.NoteMesh.Value = meshBefore;
+            settings.Skin.Value = skinBefore;
+
+            foreach (string path in Directory.GetDirectories($"{Constants.USER_FOLDER}/skins"))
+            {
+                if (File.Exists($"{path}/{RhsSkin.MARKER_FILE}") && File.ReadAllText($"{path}/{RhsSkin.MARKER_FILE}") == "smoke")
+                {
+                    Directory.Delete(path, true);
+                    File.Delete($"{Constants.USER_FOLDER}/colorsets/{Path.GetFileName(path)}.txt");
+                }
+            }
+        }
+
+        await seconds(0.1);
     }
 
     private async Task rhsSkinInstall()
