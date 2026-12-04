@@ -127,6 +127,7 @@ public partial class BrowseMenu : Panel
     private CheckBox showExplicit;
     private OptionButton skinType;
     private OptionButton skinSort;
+    private CheckBox usePackSettings;
     private Button order;
     private VBoxContainer results;
     private ScrollContainer scroll;
@@ -283,6 +284,18 @@ public partial class BrowseMenu : Panel
         skinOptions.AddChild(skinType);
         skinOptions.AddChild(skinSort);
 
+        usePackSettings = new CheckBox
+        {
+            Name = "UsePackSettings",
+            Text = "Use pack settings",
+            ButtonPressed = true,
+            FocusMode = FocusModeEnum.None,
+            TooltipText =
+                "Also use a skin pack's settings (approach rate and distance, FOV, note and cursor size...).\n"
+                + "They go into a new settings profile named after the pack, so your own profile stays as it is.",
+        };
+        skinOptions.AddChild(usePackSettings);
+
         order = button("Descending", toggleOrder);
         header.AddChild(order);
         header.AddChild(button("Search", refresh));
@@ -290,7 +303,11 @@ public partial class BrowseMenu : Panel
         mapStatus.ItemSelected += _ => refresh();
         mapSort.ItemSelected += _ => refresh();
         mapStars.ItemSelected += _ => refresh();
-        skinType.ItemSelected += _ => refresh();
+        skinType.ItemSelected += _ =>
+        {
+            usePackSettings.Visible = skin_types[Math.Max(0, skinType.Selected)] == "rhs";
+            refresh();
+        };
         skinSort.ItemSelected += _ => refresh();
 
         return header;
@@ -1361,6 +1378,8 @@ public partial class BrowseMenu : Panel
 
     private async void installSkinAsset(string key, string type, string name, string url, List<Color> colors, Button button)
     {
+        string packProfile = null;
+        bool videoBackground = false;
         button.Disabled = true;
         button.Text = "Installing...";
 
@@ -1405,6 +1424,15 @@ public partial class BrowseMenu : Panel
                 byte[] data = await getBytes(checkedUri(url));
                 string skinName = RhsSkin.Install(data, name, key, out RhsSkin.Contents contents);
 
+                if (usePackSettings.ButtonPressed && contents.Settings.Count > 0)
+                {
+                    // Your profile is saved as it is; the pack's settings go into a copy named after the pack
+                    SettingsManager.Save();
+                    SettingsManager.SetCurrentProfile(skinName);
+                    RhsSkin.ApplySettings(contents, settings);
+                    packProfile = skinName;
+                }
+
                 // The pack's note image and colors only show while the note settings follow the skin
                 if (contents.Note != null)
                 {
@@ -1417,6 +1445,14 @@ public partial class BrowseMenu : Panel
                 }
 
                 selectSkin(skinName);
+
+                if (packProfile != null)
+                {
+                    SettingsManager.Save();
+                    SettingsMenu.Instance?.UpdateProfileSelection();
+                }
+
+                videoBackground = contents.HasVideoBackground;
             }
             else
             {
@@ -1456,6 +1492,25 @@ public partial class BrowseMenu : Panel
                 false,
                 () => SettingsMenu.Instance?.ShowSetting(setting)
             );
+
+            if (packProfile != null)
+            {
+                _ = ToastNotification.Notify(
+                    string.Format(
+                        util.I18n.LocaleCulture,
+                        util.I18n.Tr("Its settings are in the new profile {0}. Switch profiles at the top of Settings"),
+                        packProfile
+                    ),
+                    0,
+                    true,
+                    false
+                );
+            }
+
+            if (videoBackground)
+            {
+                _ = ToastNotification.Notify(util.I18n.Tr("This pack's background is a video, which Rhythia Plus cannot play"), 1, true, false);
+            }
         }
         catch (Exception exception)
         {

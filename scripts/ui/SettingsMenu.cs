@@ -533,9 +533,9 @@ public partial class SettingsMenu : ColorRect
     public void UpdateProfileSelection()
     {
         // skip default
-        for (int i = 1; i < profilesButton.ItemCount; i++)
+        while (profilesButton.ItemCount > 1)
         {
-            profilesButton.RemoveItem(i);
+            profilesButton.RemoveItem(1);
         }
 
         string current = SettingsManager.GetCurrentProfile();

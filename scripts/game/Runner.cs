@@ -54,6 +54,10 @@ public partial class Runner : Node3D
     private const float background_distance = 2000;
     private MeshInstance3D backgroundImage;
 
+    // The game's own HUD fonts, to put back when the next skin has no font of its own
+    private readonly Dictionary<Label, Font> originalLabelFonts = [];
+    private readonly Dictionary<Label3D, Font> originalLabel3DFonts = [];
+
     [Export]
     public Godot.Collections.Array<Renderer> Renderers;
 
@@ -93,11 +97,47 @@ public partial class Runner : Node3D
     }
 
     /// <summary>
+    /// Uses the skin's font for every text in the HUD, or the game's own fonts when the skin has none
+    /// </summary>
+    private void applyHudFont()
+    {
+        FontFile font = SkinManager.Instance.Skin.HudFont;
+
+        foreach (Node node in HudManager.FindChildren("*", "", true, false))
+        {
+            if (node is Label label)
+            {
+                if (!originalLabelFonts.ContainsKey(label))
+                {
+                    originalLabelFonts[label] = label.GetThemeFont("font");
+                }
+
+                label.AddThemeFontOverride("font", font ?? originalLabelFonts[label]);
+            }
+            else if (node is Label3D label3D)
+            {
+                if (!originalLabel3DFonts.ContainsKey(label3D))
+                {
+                    originalLabel3DFonts[label3D] = label3D.Font;
+                }
+
+                label3D.Font = font ?? originalLabel3DFonts[label3D];
+            }
+        }
+    }
+
+    /// <summary>
     /// Shows the skin's background image far behind the playfield, filling the view
     /// </summary>
     private void applyBackgroundImage()
     {
-        backgroundImage?.QueueFree();
+        // Removed right away, not only queued, so the previous game's background never shows with the new one
+        if (backgroundImage != null && IsInstanceValid(backgroundImage))
+        {
+            backgroundImage.GetParent()?.RemoveChild(backgroundImage);
+            backgroundImage.QueueFree();
+        }
+
         backgroundImage = null;
 
         ImageTexture texture = SkinManager.Instance.Skin.BackgroundImage;
@@ -436,6 +476,7 @@ public partial class Runner : Node3D
         }
         Camera.Fov = (float)(double)settings.FoV;
         applyBackgroundImage();
+        applyHudFont();
 
         // temp until skinning support
         (Renderers[0] as NoteRenderer)

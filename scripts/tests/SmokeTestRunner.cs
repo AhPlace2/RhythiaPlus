@@ -61,9 +61,10 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Browse downloads a map and its toast opens it in Play", browseDownloadOpensInPlay));
         tests.Add(("Browse lists skin assets", browseListsSkins));
         tests.Add(("Browse filters maps by difficulty", browseDifficultyFilter));
-        tests.Add(("Steam skin packs (.rhs) install as a skin with a note image", rhsSkinInstall));
         tests.Add(("Installing a skin pack from Browse selects it in settings", browseInstallsSkinPack));
         tests.Add(("Menus keep working after playing a map (later tests check filters and the now-playing card)", menusAfterPlaying));
+        // After a map was played, so the cached game scene has to pick up the new skin
+        tests.Add(("Steam skin packs (.rhs) install as a skin with a note image", rhsSkinInstall));
         tests.Add(("Map filters popup opens and filters the list", mapFilters));
         tests.Add(("Sorting by Date Added lists the newest maps first", sortByDateAdded));
         tests.Add(("Clicking a toast runs its action", clickableToast));
@@ -596,7 +597,11 @@ public partial class SmokeTestRunner : Node
                 Image image = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
                 image.Fill(Colors.White);
 
-                add("config", "{}"u8.ToArray());
+                add(
+                    "config",
+                    """{"ApproachRate":{"Value":42},"FadeLength":{"Value":0.3},"NoteScale":{"Value":1},"PushBack":{"Value":false},"Parallax":{"Value":2}}"""u8.ToArray()
+                );
+                add("interfaceFont/font.ttf", Godot.FileAccess.GetFileAsBytes("res://fonts/Comfortaa/Comfortaa-Bold.ttf"));
                 add("noteSkin/note.png", image.SavePngToBuffer());
                 add("cursorSkin/cursor.png", image.SavePngToBuffer());
                 add("cursorTrailSkin/trail.png", image.SavePngToBuffer());
@@ -626,6 +631,53 @@ public partial class SmokeTestRunner : Node
                 File.ReadAllText($"{folder}/config.toml").Contains($"note_colors = \"{name}\"", StringComparison.Ordinal),
                 "skin config does not use its colorset"
             );
+            check(File.Exists($"{folder}/{SkinManager.FONT_FILE}.ttf"), "the pack's font was not saved");
+            check(!contents.HasVideoBackground, "an image background was taken for a video");
+
+            // Settings: applied to the profile, then put back so the test leaves the player's settings alone
+            double rateBefore = settings.ApproachRate.Value;
+            double fadeBefore = settings.FadeIn.Value;
+            double sizeBefore = settings.NoteSize.Value;
+            bool pushbackBefore = settings.Pushback.Value;
+
+            try
+            {
+                check(RhsSkin.ApplySettings(contents, settings) == 4, "the pack's settings were not all applied");
+                check(settings.ApproachRate.Value == 42, $"approach rate is {settings.ApproachRate.Value}");
+                check(Math.Abs(settings.FadeIn.Value - 30) < 0.001, $"fade in is {settings.FadeIn.Value}");
+                check(Math.Abs(settings.NoteSize.Value - 0.875) < 0.001, $"note size is {settings.NoteSize.Value}");
+                check(!settings.Pushback.Value, "pushback was not turned off");
+            }
+            finally
+            {
+                settings.ApproachRate.Value = rateBefore;
+                settings.FadeIn.Value = fadeBefore;
+                settings.NoteSize.Value = sizeBefore;
+                settings.Pushback.Value = pushbackBefore;
+            }
+
+            byte[] videoPack;
+
+            using (var stream = new MemoryStream())
+            {
+                using (var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, true))
+                {
+                    using (Stream entry = archive.CreateEntry("config").Open())
+                    {
+                        entry.Write("{}"u8);
+                    }
+
+                    using (Stream entry = archive.CreateEntry("backgrounds/0/background.mp4").Open())
+                    {
+                        entry.Write("not really a video"u8);
+                    }
+                }
+
+                videoPack = stream.ToArray();
+            }
+
+            check(RhsSkin.Read(videoPack).HasVideoBackground, "a video background was not noticed");
+
             check(RhsSkin.Install(pack, name, "smoke", out _) == name, "installing again made a second copy");
             check(RhsSkin.Install(pack, "default", "smoke", out _) != "default", "a pack replaced the default skin");
 
@@ -640,11 +692,21 @@ public partial class SmokeTestRunner : Node
             );
             check(skin.NoteColors.Length == 2 && skin.NoteColors[0].IsEqualApprox(new Color(1, 0, 1)), "the pack's colors are not used");
             check(skin.BackgroundImage != null, "the pack's background is not loaded");
+            check(skin.HudFont != null, "the pack's font is not loaded");
 
             await play(pickMap(), 1, [new AutoplayModifier()]);
             Runner runner = Game.Instance.Runner;
             await waitUntil(() => runner.Playing && Game.Attempt.Hits > 2, 30, "the map did not start");
             check(runner.Camera.FindChild("BackgroundImage", false, false) is MeshInstance3D, "the background is not shown in game");
+
+            Grid grid = descendants<Grid>(runner).First();
+            check((grid.Cursor.GetActiveMaterial(0) as StandardMaterial3D)?.AlbedoTexture == skin.CursorImage, "the game still shows the old cursor");
+            check((grid.GetActiveMaterial(0) as StandardMaterial3D)?.AlbedoTexture == skin.GridImage, "the game still shows the old border");
+            check((runner.Renderers[0] as NoteRenderer).NoteMultiMesh.Multimesh.Mesh == skin.NoteMesh, "the game still shows the old notes");
+            check(
+                descendants<Label>(runner.HudManager).Any(label => label.GetThemeFont("font") == skin.HudFont),
+                "the HUD does not use the pack's font"
+            );
             GetViewport().GetTexture().GetImage().SavePng($"{OS.GetUserDataDir()}/smoke/rhs-game.png");
             await leaveGame();
 
@@ -680,7 +742,10 @@ public partial class SmokeTestRunner : Node
 
         var settings = SettingsManager.Instance.Settings;
         string skinBefore = settings.Skin.Value;
+        string profileBefore = SettingsManager.GetCurrentProfile();
         string[] foldersBefore = Directory.GetDirectories($"{Constants.USER_FOLDER}/skins");
+        string[] profilesBefore = Directory.GetFiles($"{Constants.USER_FOLDER}/profiles");
+        SettingsManager.Save();
 
         Panel browse = await openMenu("Browse");
         await click(findButton(browse, "Skins"));
@@ -716,6 +781,16 @@ public partial class SmokeTestRunner : Node
             check(settings.Skin.Value == installed, $"selected skin is '{settings.Skin.Value}' instead of '{installed}'");
             check(settings.Skin.List.Values.Contains(installed), "the skin is not in the Skin list");
 
+            // A pack with settings gets its own profile, which becomes the current one
+            if (File.Exists($"{Constants.USER_FOLDER}/profiles/{installed}.json"))
+            {
+                check(SettingsManager.GetCurrentProfile() == installed, "the pack's settings profile is not the current one");
+            }
+            else
+            {
+                check(SettingsManager.GetCurrentProfile() == profileBefore, "the profile changed for a pack without settings");
+            }
+
             var settingsMenu = SettingsMenu.Instance;
             OptionButton skinOption = (OptionButton)((Control)settingsMenu.FindChild("Skin", true, false)).FindChild("OptionButton", true, false);
             check(
@@ -725,6 +800,18 @@ public partial class SmokeTestRunner : Node
         }
         finally
         {
+            foreach (string profile in Directory.GetFiles($"{Constants.USER_FOLDER}/profiles").Except(profilesBefore))
+            {
+                File.Delete(profile);
+            }
+
+            if (SettingsManager.GetCurrentProfile() != profileBefore)
+            {
+                SettingsManager.SetCurrentProfile(profileBefore);
+                SettingsManager.Load();
+                SettingsMenu.Instance?.UpdateProfileSelection();
+            }
+
             settings.Skin.Value = skinBefore;
 
             foreach (string folder in Directory.GetDirectories($"{Constants.USER_FOLDER}/skins").Except(foldersBefore))

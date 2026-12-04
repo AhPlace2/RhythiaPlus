@@ -17,6 +17,11 @@ public partial class SkinProfile : RefCounted
     /// </summary>
     public ImageTexture BackgroundImage { get; set; }
 
+    /// <summary>
+    /// Font for the in-game HUD text, or null for the game's own fonts
+    /// </summary>
+    public FontFile HudFont { get; set; }
+
     public ImageTexture GridImage { get; set; } = new();
 
     public ImageTexture GridGuidesImage { get; set; } = new();

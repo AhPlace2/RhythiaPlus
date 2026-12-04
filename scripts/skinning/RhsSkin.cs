@@ -4,13 +4,15 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Godot;
 
 /// <summary>
 /// Turns a Steam Rhythia skin pack (.rhs) into a Rhythia Plus skin. An .rhs file is a zip with a settings file and
-/// folders for the cursor, cursor trail, border, note image, colorset, font and backgrounds. Everything but the font and
-/// the gameplay settings is carried over; borders and colorsets that are built into Steam Rhythia are not in the file.
+/// folders for the cursor, cursor trail, border, note image, colorset, font and backgrounds. All of them are carried over,
+/// and the settings Rhythia Plus has too can be applied. Not possible: video backgrounds (the engine only plays Ogg
+/// Theora) and borders or colorsets built into Steam Rhythia, which the file only names.
 /// </summary>
 public static partial class RhsSkin
 {
@@ -20,6 +22,34 @@ public static partial class RhsSkin
     public const string MARKER_FILE = "rhs_source.txt";
 
     private const long max_entry_bytes = 32L * 1024 * 1024;
+
+    private static readonly string[] image_extensions = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tga"];
+    private static readonly string[] font_extensions = [".ttf", ".otf"];
+
+    /// <summary>
+    /// Pack settings with a Rhythia Plus equivalent: pack key, setting, and the factor between their scales
+    /// </summary>
+    private static readonly (string Pack, Func<SettingsProfile, SettingsItem<double>> Setting, double Factor)[] number_settings =
+    [
+        ("ApproachRate", settings => settings.ApproachRate, 1),
+        ("SpawnDistance", settings => settings.ApproachDistance, 1),
+        ("CameraFov", settings => settings.FoV, 1),
+        // Steam's note scale 1 is the size of a default note, which is 0.875 here
+        ("NoteScale", settings => settings.NoteSize, 0.875),
+        ("NoteOpacity", settings => settings.NoteOpacity, 1),
+        // A fraction of the approach in the pack, a percentage here
+        ("FadeLength", settings => settings.FadeIn, 100),
+        ("CursorScale", settings => settings.CursorScale, 1),
+        ("CursorOpacity", settings => settings.CursorOpacity, 1),
+        ("CursorRotation", settings => settings.CursorRotation, 1),
+        ("CursorTrailFadeTimeSeconds", settings => settings.TrailTime, 1),
+    ];
+
+    private static readonly (string Pack, Func<SettingsProfile, SettingsItem<bool>> Setting)[] flag_settings =
+    [
+        ("PushBack", settings => settings.Pushback),
+        ("CursorTrailEnabled", settings => settings.CursorTrail),
+    ];
 
     /// <summary>
     /// What a skin pack contained
@@ -33,7 +63,24 @@ public static partial class RhsSkin
         public Image Background;
         public List<Color> Colors = [];
 
-        public bool IsEmpty => Cursor == null && Border == null && Note == null && CursorTrail == null && Background == null && Colors.Count == 0;
+        /// <summary>
+        /// Font file for the in-game HUD, and its extension
+        /// </summary>
+        public byte[] Font;
+        public string FontExtension;
+
+        /// <summary>
+        /// The pack's settings: name and value
+        /// </summary>
+        public Dictionary<string, JsonElement> Settings = [];
+
+        /// <summary>
+        /// True when the background is a video, which cannot be shown
+        /// </summary>
+        public bool HasVideoBackground;
+
+        public bool IsEmpty =>
+            Cursor == null && Border == null && Note == null && CursorTrail == null && Background == null && Colors.Count == 0 && Font == null;
     }
 
     /// <summary>
@@ -63,6 +110,23 @@ public static partial class RhsSkin
         {
             contents.Colors = ParseColors(Encoding.UTF8.GetString(readEntry(colorSet)));
         }
+
+        ZipArchiveEntry font = entriesIn(archive, "interfaceFont/").FirstOrDefault(entry => hasExtension(entry, font_extensions));
+
+        if (font != null)
+        {
+            byte[] fontData = readEntry(font);
+
+            if (isFont(fontData))
+            {
+                contents.Font = fontData;
+                contents.FontExtension = Path.GetExtension(font.Name).ToLowerInvariant();
+            }
+        }
+
+        contents.HasVideoBackground =
+            contents.Background == null && entriesIn(archive, "backgrounds/").Any(entry => !hasExtension(entry, image_extensions));
+        contents.Settings = readSettings(archive.GetEntry("config"));
 
         return contents;
     }
@@ -100,6 +164,11 @@ public static partial class RhsSkin
         contents.CursorTrail?.SavePng($"{target}/game/cursor_trail.png");
         contents.Background?.SavePng($"{target}/{SkinManager.BACKGROUND_IMAGE}");
 
+        if (contents.Font != null)
+        {
+            File.WriteAllBytes($"{target}/{SkinManager.FONT_FILE}{contents.FontExtension}", contents.Font);
+        }
+
         string config = File.Exists($"{skins}/default/config.toml") ? File.ReadAllText($"{skins}/default/config.toml") : "";
 
         if (contents.Colors.Count > 0)
@@ -118,6 +187,47 @@ public static partial class RhsSkin
         }
 
         return skinName;
+    }
+
+    /// <summary>
+    /// Sets the pack's settings that Rhythia Plus has as well, within each setting's range. Returns how many were set.
+    /// </summary>
+    public static int ApplySettings(Contents contents, SettingsProfile settings)
+    {
+        int applied = 0;
+
+        foreach ((string key, Func<SettingsProfile, SettingsItem<double>> setting, double factor) in number_settings)
+        {
+            if (!contents.Settings.TryGetValue(key, out JsonElement value) || value.ValueKind != JsonValueKind.Number)
+            {
+                continue;
+            }
+
+            SettingsItem<double> item = setting(settings);
+            double number = value.GetDouble() * factor;
+
+            if (item.Slider != null)
+            {
+                number = Math.Clamp(number, item.Slider.MinValue, item.Slider.MaxValue);
+            }
+
+            if (double.IsFinite(number))
+            {
+                item.Value = number;
+                applied++;
+            }
+        }
+
+        foreach ((string key, Func<SettingsProfile, SettingsItem<bool>> setting) in flag_settings)
+        {
+            if (contents.Settings.TryGetValue(key, out JsonElement value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                setting(settings).Value = value.GetBoolean();
+                applied++;
+            }
+        }
+
+        return applied;
     }
 
     /// <summary>
@@ -192,9 +302,49 @@ public static partial class RhsSkin
     private static IEnumerable<ZipArchiveEntry> entriesIn(ZipArchive archive, string folder) =>
         archive.Entries.Where(entry => entry.FullName.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && entry.Name != "");
 
+    private static Dictionary<string, JsonElement> readSettings(ZipArchiveEntry config)
+    {
+        Dictionary<string, JsonElement> settings = [];
+
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(readEntry(config));
+
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return settings;
+            }
+
+            foreach (JsonProperty property in document.RootElement.EnumerateObject())
+            {
+                if (property.Value.ValueKind == JsonValueKind.Object && property.Value.TryGetProperty("Value", out JsonElement value))
+                {
+                    settings[property.Name] = value.Clone();
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // A pack with unreadable settings still has its images
+        }
+
+        return settings;
+    }
+
+    private static bool hasExtension(ZipArchiveEntry entry, string[] extensions) =>
+        extensions.Contains(Path.GetExtension(entry.Name).ToLowerInvariant());
+
+    /// <summary>
+    /// TrueType or OpenType font data
+    /// </summary>
+    private static bool isFont(byte[] data) =>
+        data.Length > 4
+        && ((data[0] == 0 && data[1] == 1 && data[2] == 0 && data[3] == 0) || Encoding.ASCII.GetString(data, 0, 4) is "OTTO" or "true" or "ttcf");
+
     private static Image readImage(ZipArchive archive, string folder)
     {
-        foreach (ZipArchiveEntry entry in entriesIn(archive, folder))
+        // Only image files: a video background is large and cannot be shown anyway
+        foreach (ZipArchiveEntry entry in entriesIn(archive, folder).Where(entry => hasExtension(entry, image_extensions)))
         {
             Image image = util.Misc.LoadImageFromBuffer(readEntry(entry));
 

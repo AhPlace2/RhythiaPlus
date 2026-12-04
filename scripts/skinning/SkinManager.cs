@@ -24,6 +24,11 @@ public partial class SkinManager : Node
     /// </summary>
     public const string BACKGROUND_IMAGE = "game/background.png";
 
+    /// <summary>
+    /// Optional font in a skin folder for the in-game HUD, without its extension (.ttf or .otf)
+    /// </summary>
+    public const string FONT_FILE = "game/font";
+
     public SkinProfile Skin { get; set; } = new SkinProfile();
 
     public override void _Ready()
@@ -71,6 +76,7 @@ public partial class SkinManager : Node
         skin.CursorImage = loadTexture("game/cursor.png");
         skin.CursorTrailImage = loadTexture("game/cursor_trail.png") ?? skin.CursorImage;
         skin.GridImage = loadTexture("game/grid.png");
+        skin.HudFont = loadFont($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{FONT_FILE}");
         skin.BackgroundImage = File.Exists($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{BACKGROUND_IMAGE}")
             ? loadTexture(BACKGROUND_IMAGE)
             : null;
@@ -283,6 +289,26 @@ public partial class SkinManager : Node
         return resourceExists(path)
             ? util.Misc.OBJParser.Call("load_obj", path, resourceExists(mtlPath) ? mtlPath : null).As<ArrayMesh>()
             : GD.Load<ArrayMesh>("res://user/meshes/squircle.obj");
+    }
+
+    private static FontFile loadFont(string pathWithoutExtension)
+    {
+        foreach (string extension in new[] { ".ttf", ".otf" })
+        {
+            if (!File.Exists(pathWithoutExtension + extension))
+            {
+                continue;
+            }
+
+            var font = new FontFile();
+
+            if (font.LoadDynamicFont(pathWithoutExtension + extension) == Error.Ok)
+            {
+                return font;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

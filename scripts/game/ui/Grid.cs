@@ -108,6 +108,12 @@ public partial class Grid : MeshInstance3D, IUIComponent
         hitPopups++;
 
         Label3D popup = hit_feedback.Instantiate<Label3D>();
+
+        if (SkinManager.Instance.Skin.HudFont is FontFile font)
+        {
+            popup.Font = font;
+        }
+
         AddChild(popup);
         popup.GlobalPosition = new Vector3(Runner.Attempt.Map.Notes[objIndex].X, -1.4f, 0);
         popup.Text = hitScore.ToString(CultureInfo.CurrentCulture);

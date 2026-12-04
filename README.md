@@ -54,7 +54,7 @@ Made for Rhythia Plus:
 
 Also added: features the open-source Rhythia client did not have, rebuilt to match the Steam version of Rhythia. These are not Rhythia Plus ideas:
 
-- In-game browser for rhythia.com maps (with the difficulty filter and sorts), skin packs (.rhs), notes, colorsets, cursors and borders. Skin packs install as a new skin with their cursor, cursor trail, border, note image, colors and background image; fonts and gameplay settings from a pack are not used, and borders or colorsets built into Steam Rhythia are not in the pack file
+- In-game browser for rhythia.com maps (with the difficulty filter and sorts), skin packs (.rhs), notes, colorsets, cursors and borders. Skin packs install as a new skin with their cursor, cursor trail, border, note image, colors, background image and HUD font, and their gameplay settings (approach rate and distance, FOV, fade, note and cursor size, pushback, trail) go into a new settings profile named after the pack. Not imported: video backgrounds (only Ogg Theora video can play), parallax and half ghost, and borders or colorsets built into Steam Rhythia, which are not in the pack file
 - Sudden Death modifier, pitch lock, rebindable keys, colorset editor, playfield offset and per-map offset
 - Map filters and collections
 - Replay analysis overlay
