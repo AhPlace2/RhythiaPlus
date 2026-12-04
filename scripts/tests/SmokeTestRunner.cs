@@ -65,6 +65,7 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Menus keep working after playing a map (later tests check filters and the now-playing card)", menusAfterPlaying));
         // After a map was played, so the cached game scene has to pick up the new skin
         tests.Add(("Steam skin packs (.rhs) install as a skin with a note image", rhsSkinInstall));
+        tests.Add(("A skin's background video plays in game (set RHYTHIA_TEST_VIDEO to a video file)", backgroundVideoPlays));
         tests.Add(("Map filters popup opens and filters the list", mapFilters));
         tests.Add(("Sorting by Date Added lists the newest maps first", sortByDateAdded));
         tests.Add(("Clicking a toast runs its action", clickableToast));
@@ -798,6 +799,70 @@ public partial class SmokeTestRunner : Node
 
         check(!Directory.Exists(folder) && !File.Exists(colorset), "test skin was not cleaned up");
         await seconds(0.1);
+    }
+
+    private async Task backgroundVideoPlays()
+    {
+        string video = System.Environment.GetEnvironmentVariable("RHYTHIA_TEST_VIDEO");
+
+        if (string.IsNullOrEmpty(video) || !File.Exists(video))
+        {
+            throw new SkipException("RHYTHIA_TEST_VIDEO is not set");
+        }
+
+        if (!VideoBackground.Supported)
+        {
+            throw new SkipException("background videos only play on Windows");
+        }
+
+        var settings = SettingsManager.Instance.Settings;
+        string skinBefore = settings.Skin.Value;
+        string name = "smoke video skin";
+        string folder = $"{Constants.USER_FOLDER}/skins/{name}";
+
+        try
+        {
+            RhsSkin.CopyDirectory($"{Constants.USER_FOLDER}/skins/default", folder);
+            File.WriteAllText($"{folder}/{RhsSkin.MARKER_FILE}", "smoke");
+            File.Copy(video, $"{folder}/{SkinManager.BACKGROUND_VIDEO}{Path.GetExtension(video).ToLowerInvariant()}", true);
+
+            settings.Skin.List.Values.Add(name);
+            settings.Skin.Value = name;
+            check(SkinManager.Instance.Skin.BackgroundVideo != null, "the skin's video was not found");
+
+            await play(pickMap(), 1, [new AutoplayModifier()]);
+            Runner runner = Game.Instance.Runner;
+            await waitUntil(() => runner.Playing && Game.Attempt.Hits > 0, 30, "the map did not start");
+
+            var background = runner.Camera.FindChild("BackgroundImage", false, false) as MeshInstance3D;
+            check(background != null, "the video is not shown in game");
+
+            var texture = (background.MaterialOverride as StandardMaterial3D)?.AlbedoTexture as ImageTexture;
+            check(texture != null && texture.GetWidth() > 0, "the video has no picture");
+
+            byte[] first = texture.GetImage().GetData();
+            bool changed = false;
+
+            for (int i = 0; i < 30 && !changed; i++)
+            {
+                await seconds(0.1);
+                changed = !texture.GetImage().GetData().AsSpan().SequenceEqual(first);
+            }
+
+            check(changed, "the video does not move");
+            GetViewport().GetTexture().GetImage().SavePng($"{OS.GetUserDataDir()}/smoke/video-game.png");
+            await leaveGame();
+        }
+        finally
+        {
+            settings.Skin.Value = skinBefore;
+            settings.Skin.List.Values.Remove(name);
+
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, true);
+            }
+        }
     }
 
     private async Task browseInstallsSkinPack()

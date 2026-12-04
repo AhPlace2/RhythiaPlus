@@ -25,6 +25,9 @@ public static partial class RhsSkin
 
     private const long max_entry_bytes = 32L * 1024 * 1024;
 
+    // Background videos in packs reach about 65 MB
+    private const long max_video_bytes = 160L * 1024 * 1024;
+
     private static readonly string[] image_extensions = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tga"];
     private static readonly string[] font_extensions = [".ttf", ".otf"];
 
@@ -79,9 +82,15 @@ public static partial class RhsSkin
         public Dictionary<string, JsonElement> Settings = [];
 
         /// <summary>
-        /// True when the background is a video, which cannot be shown
+        /// True when the background is a video, which only plays where <see cref="VideoBackground.Supported"/>
         /// </summary>
         public bool HasVideoBackground;
+
+        /// <summary>
+        /// The background video file, and its extension
+        /// </summary>
+        public byte[] Video;
+        public string VideoExtension;
 
         /// <summary>
         /// HUD parts to hide, text colors and the like, from the pack's settings
@@ -101,6 +110,7 @@ public static partial class RhsSkin
             && Background == null
             && Colors.Count == 0
             && Font == null
+            && Video == null
             && Settings.Count == 0;
     }
 
@@ -145,8 +155,17 @@ public static partial class RhsSkin
             }
         }
 
-        contents.HasVideoBackground =
-            contents.Background == null && entriesIn(archive, "backgrounds/").Any(entry => !hasExtension(entry, image_extensions));
+        if (contents.Background == null)
+        {
+            ZipArchiveEntry video = entriesIn(archive, "backgrounds/").FirstOrDefault(entry => hasExtension(entry, SkinManager.VIDEO_EXTENSIONS));
+
+            if (video != null)
+            {
+                contents.HasVideoBackground = true;
+                contents.Video = readEntry(video, max_video_bytes);
+                contents.VideoExtension = Path.GetExtension(video.Name).ToLowerInvariant();
+            }
+        }
         contents.Settings = readSettings(archive.GetEntry("config"));
         contents.Style = readStyle(contents.Settings);
         contents.GameSpace = readGameSpace(contents.Settings);
@@ -186,6 +205,11 @@ public static partial class RhsSkin
         contents.Note?.SavePng($"{target}/{SkinManager.NOTE_IMAGE}");
         contents.CursorTrail?.SavePng($"{target}/game/cursor_trail.png");
         contents.Background?.SavePng($"{target}/{SkinManager.BACKGROUND_IMAGE}");
+
+        if (contents.Video != null)
+        {
+            File.WriteAllBytes($"{target}/{SkinManager.BACKGROUND_VIDEO}{contents.VideoExtension}", contents.Video);
+        }
 
         if (contents.Font != null)
         {
@@ -623,9 +647,9 @@ public static partial class RhsSkin
         return null;
     }
 
-    private static byte[] readEntry(ZipArchiveEntry entry)
+    private static byte[] readEntry(ZipArchiveEntry entry, long maxBytes = max_entry_bytes)
     {
-        if (entry.Length > max_entry_bytes)
+        if (entry.Length > maxBytes)
         {
             throw new InvalidDataException($"{entry.FullName} is too large");
         }
@@ -638,7 +662,7 @@ public static partial class RhsSkin
         // The size in the zip header can lie, so the limit is also checked while unpacking
         while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
         {
-            if (buffer.Length + read > max_entry_bytes)
+            if (buffer.Length + read > maxBytes)
             {
                 throw new InvalidDataException($"{entry.FullName} is too large");
             }

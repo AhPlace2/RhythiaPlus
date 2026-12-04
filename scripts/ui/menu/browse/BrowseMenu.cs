@@ -1452,7 +1452,7 @@ public partial class BrowseMenu : Panel
                     SettingsMenu.Instance?.UpdateProfileSelection();
                 }
 
-                videoBackground = contents.HasVideoBackground;
+                videoBackground = contents.HasVideoBackground && !VideoBackground.Supported;
             }
             else
             {
@@ -1509,7 +1509,12 @@ public partial class BrowseMenu : Panel
 
             if (videoBackground)
             {
-                _ = ToastNotification.Notify(util.I18n.Tr("This pack's background is a video, which Rhythia Plus cannot play"), 1, true, false);
+                _ = ToastNotification.Notify(
+                    util.I18n.Tr("This pack's background is a video, which Rhythia Plus can only play on Windows"),
+                    1,
+                    true,
+                    false
+                );
             }
         }
         catch (Exception exception)

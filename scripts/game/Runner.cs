@@ -53,6 +53,7 @@ public partial class Runner : Node3D
     // Far enough to sit behind every gameplay object, well inside the camera's far plane
     private const float background_distance = 2000;
     private MeshInstance3D backgroundImage;
+    private VideoBackground backgroundVideo;
 
     // The game's own HUD fonts and label looks, to put back when the next skin does not change them
     private readonly Dictionary<Label, Font> originalLabelFonts = [];
@@ -240,8 +241,17 @@ public partial class Runner : Node3D
         }
 
         backgroundImage = null;
+        stopBackgroundVideo();
 
-        ImageTexture texture = SkinManager.Instance.Skin.BackgroundImage;
+        SkinProfile skin = SkinManager.Instance.Skin;
+        Texture2D texture = skin.BackgroundImage;
+
+        // A video plays only when the skin has no picture
+        if (texture == null && skin.BackgroundVideo != null)
+        {
+            backgroundVideo = VideoBackground.Open(skin.BackgroundVideo);
+            texture = backgroundVideo?.Texture;
+        }
 
         if (texture == null || texture.GetHeight() == 0)
         {
@@ -273,15 +283,29 @@ public partial class Runner : Node3D
                 RenderPriority = (int)Material.RenderPriorityMin,
                 DisableFog = true,
                 DisableAmbientLight = true,
-                TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps,
+                TextureFilter =
+                    backgroundVideo != null ? BaseMaterial3D.TextureFilterEnum.Linear : BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps,
             },
         };
 
         Camera.AddChild(backgroundImage);
     }
 
+    private void stopBackgroundVideo()
+    {
+        backgroundVideo?.Dispose();
+        backgroundVideo = null;
+    }
+
+    public override void _ExitTree()
+    {
+        stopBackgroundVideo();
+    }
+
     public override void _Process(double delta)
     {
+        backgroundVideo?.Update();
+
         // more reliable
         ulong now = Time.GetTicksUsec();
         delta = (now - lastFrame) / 1000000;
@@ -714,6 +738,7 @@ public partial class Runner : Node3D
         Playing = false;
         StopQueued = false;
         Attempt.Stopped = true;
+        stopBackgroundVideo();
 
         resetHudItems();
 

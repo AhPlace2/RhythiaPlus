@@ -18,6 +18,11 @@ public partial class SkinProfile : RefCounted
     public ImageTexture BackgroundImage { get; set; }
 
     /// <summary>
+    /// Path of the skin's background video, or null
+    /// </summary>
+    public string BackgroundVideo { get; set; }
+
+    /// <summary>
     /// Font for the in-game HUD text, or null for the game's own fonts
     /// </summary>
     public FontFile HudFont { get; set; }

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using Godot;
 using Tomlyn;
 using util;
@@ -23,6 +24,13 @@ public partial class SkinManager : Node
     /// Optional image in a skin folder shown behind gameplay
     /// </summary>
     public const string BACKGROUND_IMAGE = "game/background.png";
+
+    /// <summary>
+    /// Optional video in a skin folder shown behind gameplay, without its extension: see <see cref="VIDEO_EXTENSIONS"/>
+    /// </summary>
+    public const string BACKGROUND_VIDEO = "game/background_video";
+
+    public static readonly string[] VIDEO_EXTENSIONS = [".mp4", ".m4v", ".mov", ".wmv", ".avi", ".mkv", ".webm"];
 
     /// <summary>
     /// Optional font in a skin folder for the in-game HUD, without its extension (.ttf or .otf)
@@ -81,6 +89,9 @@ public partial class SkinManager : Node
         skin.CursorImage = loadTexture("game/cursor.png");
         skin.CursorTrailImage = loadTexture("game/cursor_trail.png") ?? skin.CursorImage;
         skin.GridImage = loadTexture("game/grid.png");
+        skin.BackgroundVideo = VIDEO_EXTENSIONS
+            .Select(extension => $"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{BACKGROUND_VIDEO}{extension}")
+            .FirstOrDefault(File.Exists);
         skin.HudFont = loadFont($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{FONT_FILE}");
         skin.Style = SkinStyle.Load($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{STYLE_FILE}");
         skin.BackgroundImage = File.Exists($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{BACKGROUND_IMAGE}")
