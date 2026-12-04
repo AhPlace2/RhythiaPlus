@@ -65,7 +65,7 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Menus keep working after playing a map (later tests check filters and the now-playing card)", menusAfterPlaying));
         // After a map was played, so the cached game scene has to pick up the new skin
         tests.Add(("Steam skin packs (.rhs) install as a skin with a note image", rhsSkinInstall));
-        tests.Add(("Steam skin packs with a 3D note model use it for notes", rhsNoteModel));
+        tests.Add(("Steam skin packs with a 3D note model and a hit sound use them", rhsNoteModel));
         tests.Add(("A skin's background video plays in game (set RHYTHIA_TEST_VIDEO to a video file)", backgroundVideoPlays));
         tests.Add(("An installed skin plays and is captured (set RHYTHIA_TEST_SKIN to its name)", installedSkinScreenshot));
         tests.Add(("Skin packs install, play and are captured (set RHYTHIA_TEST_PACKS to .rhs files split by ;)", skinPackScreenshots));
@@ -584,6 +584,30 @@ public partial class SmokeTestRunner : Node
         string name = "smoke rhs model";
         byte[] pack;
 
+        // A short 8-bit mono wav click
+        byte[] hitSound;
+
+        using (var wav = new MemoryStream())
+        using (var writer = new BinaryWriter(wav))
+        {
+            byte[] samples = [.. Enumerable.Range(0, 800).Select(i => (byte)(128 + 100 * Math.Sin(i * 0.3) * (1 - i / 800.0)))];
+            writer.Write("RIFF"u8.ToArray());
+            writer.Write(36 + samples.Length);
+            writer.Write("WAVEfmt "u8.ToArray());
+            writer.Write(16);
+            writer.Write((short)1);
+            writer.Write((short)1);
+            writer.Write(8000);
+            writer.Write(8000);
+            writer.Write((short)1);
+            writer.Write((short)8);
+            writer.Write("data"u8.ToArray());
+            writer.Write(samples.Length);
+            writer.Write(samples);
+            writer.Flush();
+            hitSound = wav.ToArray();
+        }
+
         // A flat 2 wide square in two triangles, written like other programs do: Windows line ends, a face counting
         // back from the last point, and faces without uvs or normals
         string model = "mtllib other.mtl\r\nv -1 -1 0\r\nv 1 -1 0\r\nv 1 1 0\r\nv -1 1 0\r\nusemtl Material\r\nf 1 2 3\r\nf -4/ -2 -1\r\n";
@@ -600,6 +624,8 @@ public partial class SmokeTestRunner : Node
 
                 add("config", "{\"NoteScale\":{\"Value\":1}}"u8.ToArray());
                 add("noteSkin/square.obj", System.Text.Encoding.UTF8.GetBytes(model));
+                add("hitSound/click.wav", hitSound);
+                add("missSound/notes.txt", "not a sound"u8.ToArray());
             }
 
             pack = stream.ToArray();
@@ -616,6 +642,11 @@ public partial class SmokeTestRunner : Node
                 $"the note model was saved as {saved}"
             );
             check(File.Exists($"{folder}/{Path.ChangeExtension(SkinManager.NOTE_MODEL, ".mtl")}"), "the note model has no material file");
+            check(
+                contents.HitSound != null && contents.MissSound == null,
+                "the pack's hit sound was not read, or a text file was taken for a miss sound"
+            );
+            check(File.ReadAllBytes($"{folder}/hit.mp3").SequenceEqual(hitSound), "the hit sound was not saved in the skin");
 
             settings.NoteMesh.Value = "skin";
             settings.Skin.Value = skinName;
@@ -628,6 +659,16 @@ public partial class SmokeTestRunner : Node
 
             settings.NoteMesh.Value = "cube";
             check(SkinManager.Instance.Skin.NoteMesh.GetAabb().Size.Z > 1, "a chosen note mesh did not win over the pack's model");
+
+            // Without a hit sound of the player's own, the skin's plays
+            if (CustomSounds.PathFor(CustomSounds.HIT) == null)
+            {
+                check(SkinManager.Instance.Skin.HitSoundBuffer.SequenceEqual(hitSound), "the skin does not use the pack's hit sound");
+                check(
+                    SoundManager.HitSound.Stream is AudioStreamWav { Data.Length: 800 },
+                    $"the hit sound plays as {SoundManager.HitSound.Stream?.GetType().Name}, not the pack's wav"
+                );
+            }
         }
         finally
         {

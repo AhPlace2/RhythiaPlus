@@ -81,6 +81,12 @@ public static partial class RhsSkin
         public byte[] NoteMaterial;
 
         /// <summary>
+        /// The pack's hit and miss sounds, each an mp3, ogg or wav file
+        /// </summary>
+        public byte[] HitSound;
+        public byte[] MissSound;
+
+        /// <summary>
         /// The first background picture, or null
         /// </summary>
         public Image Background => Backgrounds.Select(background => background.Image).FirstOrDefault(image => image != null);
@@ -128,6 +134,8 @@ public static partial class RhsSkin
             && Border == null
             && Note == null
             && NoteModel == null
+            && HitSound == null
+            && MissSound == null
             && CursorTrail == null
             && Backgrounds.Count == 0
             && Colors.Count == 0
@@ -157,6 +165,8 @@ public static partial class RhsSkin
         };
 
         readNoteModel(archive, contents);
+        contents.HitSound = readSound(archive, "hitSound/");
+        contents.MissSound = readSound(archive, "missSound/");
 
         ZipArchiveEntry colorSet = entriesIn(archive, "colorSet/").FirstOrDefault();
 
@@ -229,6 +239,17 @@ public static partial class RhsSkin
             contents.Note?.SavePng($"{target}/{SkinManager.NOTE_IMAGE}");
         }
         contents.CursorTrail?.SavePng($"{target}/game/cursor_trail.png");
+
+        // The skin's sounds keep the names the game looks for; it tells the formats apart by their content
+        if (contents.HitSound != null)
+        {
+            File.WriteAllBytes($"{target}/hit.mp3", contents.HitSound);
+        }
+
+        if (contents.MissSound != null)
+        {
+            File.WriteAllBytes($"{target}/miss.mp3", contents.MissSound);
+        }
         Directory.CreateDirectory($"{target}/{SkinManager.BACKGROUND_FOLDER}");
 
         foreach ((BackgroundLayer layer, Image image) in contents.Backgrounds)
@@ -1092,6 +1113,38 @@ public static partial class RhsSkin
 
         return result.ToString();
     }
+
+    /// <summary>
+    /// The first sound file in <paramref name="folder"/> that really is an mp3, ogg or wav file
+    /// </summary>
+    private static byte[] readSound(ZipArchive archive, string folder)
+    {
+        foreach (ZipArchiveEntry entry in entriesIn(archive, folder).Where(entry => hasExtension(entry, sound_extensions)))
+        {
+            byte[] data = readEntry(entry);
+
+            if (isSound(data))
+            {
+                return data;
+            }
+        }
+
+        return null;
+    }
+
+    private static readonly string[] sound_extensions = [".mp3", ".ogg", ".wav"];
+
+    /// <summary>
+    /// Ogg, wav or mp3 data: an mp3 starts with its tags or straight with a frame
+    /// </summary>
+    private static bool isSound(byte[] data) =>
+        data.Length > 12
+        && (
+            Encoding.ASCII.GetString(data, 0, 4) == "OggS"
+            || Encoding.ASCII.GetString(data, 0, 3) == "ID3"
+            || (Encoding.ASCII.GetString(data, 0, 4) == "RIFF" && Encoding.ASCII.GetString(data, 8, 4) == "WAVE")
+            || (data[0] == 0xFF && (data[1] & 0xE0) == 0xE0)
+        );
 
     private static Image readImage(ZipArchive archive, string folder)
     {
