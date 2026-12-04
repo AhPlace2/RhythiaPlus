@@ -25,7 +25,9 @@ Modified by AhPlace2, starting 2026-12-04. Changes compared to the upstream `ind
   (rebuilt to match the Steam version of Rhythia)
 - Replay analysis overlay (hit timing bar, miss markers, frame stats)
 - Settings search, top bar keyboard shortcuts, larger clickable notifications, a "now playing" card with the song cover on the Home tab
-- A live settings preview with moving notes, camera, cursor and HUD (popups, health bar, counters)
+- The settings preview (a still picture in Rhythia) now plays: moving notes, camera, cursor and HUD
+  (popups, health bar, counters), and it shows the selected skin like in game (background, video, hit effect,
+  HUD style and layout)
 - Custom hit and miss sounds chosen in game (file picker or drag and drop)
 - Discord status (already in Rhythia) now uses the Rhythia Plus name and icon, with map covers and a download button
 - Modifiers in columns of three; Rhythia Plus credits, its own issue tracker for feedback

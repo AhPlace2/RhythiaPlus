@@ -4,7 +4,7 @@
 
 <h1 align="center">Rhythia Plus</h1>
 
-<h3 align="center">A free rhythm game where you move your mouse across a 3×3 grid, now with song previews, a live settings preview, custom hit sounds and more.</h3>
+<h3 align="center">A free rhythm game where you move your mouse across a 3×3 grid, now with song previews, a settings preview that plays like the game, custom hit sounds and more.</h3>
 
 <p align="center">
   <a href="https://github.com/AhPlace2/RhythiaPlus/releases/latest"><img src="https://img.shields.io/github/v/release/AhPlace2/RhythiaPlus?label=Download&color=ff2a4a" alt="Latest release"></a>
@@ -44,7 +44,7 @@
 Made for Rhythia Plus:
 
 - **Song previews in Browse:** click a map from rhythia.com to hear it before you download it. A details panel shows the cover, stats and download button, the list scrolls smoothly and loads more as you go, and the download notification opens the new map straight in Play.
-- **Live settings preview:** notes, cursor and camera move in the settings preview, so approach rate and distance, fade in/out, note size and opacity, pushback, FOV, camera parallax and cursor scale show as you change them. The HUD plays along too: score, combo, accuracy, hit and miss popups, the health bar with its easing, and HUD toggles apply instantly. The selected skin shows like in game, installed skin packs included: its background pictures, color and space (like a pack's grid), hit effect, HUD font, text colors and sizes, and its HUD layout.
+- **A settings preview that plays like the game:** Rhythia already had a settings preview (*Toggle Live Preview*), but it was a still picture of the grid and HUD with the skin's images. In Plus it plays: notes, cursor and camera move, so approach rate and distance, fade in/out, note size and opacity, pushback, FOV, camera parallax and cursor scale show as you change them. The HUD plays along too: score, combo, accuracy, hit and miss popups, the health bar with its easing, and HUD toggles apply instantly. The selected skin now shows like in game, installed skin packs included: its background pictures, video and color, the space under them (like a pack's grid), hit effect, HUD font, text colors and sizes, and its HUD layout, laid out for the shape of your game window.
 - **Custom hit and miss sounds:** pick an mp3, ogg or wav with *Choose File* in Settings → Audio, or drag the file onto the Hit Sound File / Miss Sound File setting.
 - **Now-playing card** with the song cover on Home (hover the song title to see it again).
 - **Sort by Date Added** to find your newest maps.
@@ -70,8 +70,10 @@ The full list is in [NOTICE.md](NOTICE.md) and the git history.
 | ![Home with the now-playing card](docs/media/home.jpg) | ![Song list and modifiers](docs/media/play.jpg) |
 | **Browse rhythia.com with previews** | **Filters and collections** |
 | ![Browse](docs/media/browse.jpg) | ![Filters](docs/media/filters.jpg) |
-| **Live settings preview with the HUD playing** | **Your own hit and miss sounds** |
-| ![Live settings preview](docs/media/settings.jpg) | ![Hit and miss sound picker](docs/media/sounds.jpg) |
+| **Settings preview playing notes and the HUD** | **The preview showing a skin pack's background** |
+| ![Settings preview playing notes and the HUD](docs/media/settings.jpg) | ![Settings preview with a skin pack](docs/media/settings-skin.jpg) |
+| **Your own hit and miss sounds** | |
+| ![Hit and miss sound picker](docs/media/sounds.jpg) | |
 
 <p align="center">
   <img src="docs/media/gameplay.jpg" alt="Gameplay" width="640"/>
