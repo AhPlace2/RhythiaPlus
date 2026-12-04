@@ -17,8 +17,8 @@ Modified by AhPlace2, starting 2026-12-04. Changes compared to the upstream `ind
 
 - Renamed to Rhythia Plus, with its own user folder, installer ID and update channel,
   and a one-time import of maps, scores and settings from an existing Rhythia install
-- In-game browser for rhythia.com maps, colorsets, cursors and borders (as in the Steam
-  version of Rhythia), plus song previews, a details panel and one-click download that opens the map in Play
+- In-game browser for rhythia.com maps, skin packs (.rhs), notes, colorsets, cursors and borders (as in the
+  Steam version of Rhythia), with the difficulty filter; skin packs and note images are converted to Rhythia Plus skins, plus song previews, a details panel and one-click download that opens the map in Play
 - Play menu: map filters and collections popup, Date Added sort, per-map offset
 - Gameplay: Sudden Death modifier, pitch lock, incompatible-modifier handling,
   rebindable keys, colorset editor, playfield offset, skinnable cursor trail

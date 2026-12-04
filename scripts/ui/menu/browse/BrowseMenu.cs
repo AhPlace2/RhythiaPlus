@@ -25,7 +25,10 @@ public partial class BrowseMenu : Panel
     private static readonly SemaphoreSlim import_lock = new(1, 1);
     private static readonly string[] map_statuses = ["", "RANKED", "APPROVED", "QUALIFIED", "UNRANKED"];
     private static readonly string[] map_sorts = ["newest", "playCount", "likeRatio", "starRating", "length"];
-    private static readonly string[] skin_types = ["colorset", "cursor", "border"];
+    private static readonly string[] skin_types = ["rhs", "cursor", "note", "border", "colorset"];
+
+    // Star ranges of the difficulty filter, the same as on rhythia.com
+    private static readonly (double Min, double Max)[] star_ranges = [(0, 100), (0, 3), (3, 5), (5, 7), (7, 100)];
     private static readonly string[] skin_sorts = ["newest", "downloads"];
 
     // Scrolling feels like the Play menu's map list: the wheel adds momentum that eases out
@@ -120,6 +123,7 @@ public partial class BrowseMenu : Panel
     private HBoxContainer skinOptions;
     private OptionButton mapStatus;
     private OptionButton mapSort;
+    private OptionButton mapStars;
     private CheckBox showExplicit;
     private OptionButton skinType;
     private OptionButton skinSort;
@@ -251,7 +255,10 @@ public partial class BrowseMenu : Panel
         header.AddChild(mapOptions);
 
         mapStatus = optionButton(["All statuses", "Ranked", "Approved", "Qualified", "Unranked"]);
-        mapSort = optionButton(["Newest", "Most played", "Most liked", "Star rating", "Length"]);
+        mapStars = optionButton(["Any difficulty", "Beginner ★0–3", "Intermediate ★3–5", "Hard ★5–7", "Expert ★7+"]);
+        mapStars.Name = "Difficulty";
+        mapSort = optionButton(["Newest", "Most played", "Most liked", "Difficulty", "Length"]);
+        mapSort.Name = "Sort";
         showExplicit = new CheckBox
         {
             Text = "Explicit",
@@ -260,6 +267,7 @@ public partial class BrowseMenu : Panel
         };
         showExplicit.Toggled += _ => refresh();
         mapOptions.AddChild(mapStatus);
+        mapOptions.AddChild(mapStars);
         mapOptions.AddChild(mapSort);
         mapOptions.AddChild(showExplicit);
 
@@ -267,7 +275,8 @@ public partial class BrowseMenu : Panel
         skinOptions.AddThemeConstantOverride("separation", 6);
         header.AddChild(skinOptions);
 
-        skinType = optionButton(["Colorsets", "Cursors", "Borders"]);
+        skinType = optionButton(["Skins (.rhs)", "Cursors", "Notes", "Borders", "Colorsets"]);
+        skinType.Name = "AssetType";
         skinSort = optionButton(["Newest", "Most downloaded"]);
         skinOptions.AddChild(skinType);
         skinOptions.AddChild(skinSort);
@@ -278,6 +287,7 @@ public partial class BrowseMenu : Panel
 
         mapStatus.ItemSelected += _ => refresh();
         mapSort.ItemSelected += _ => refresh();
+        mapStars.ItemSelected += _ => refresh();
         skinType.ItemSelected += _ => refresh();
         skinSort.ItemSelected += _ => refresh();
 
@@ -574,8 +584,8 @@ public partial class BrowseMenu : Panel
             ["textFilter"] = search.Text.Trim(),
             ["authorFilter"] = "",
             ["tagsFilter"] = "",
-            ["minStars"] = 0,
-            ["maxStars"] = 100,
+            ["minStars"] = star_ranges[Math.Max(0, mapStars.Selected)].Min,
+            ["maxStars"] = star_ranges[Math.Max(0, mapStars.Selected)].Max,
             ["status"] = map_statuses[Math.Max(0, mapStatus.Selected)],
             ["sort"] = map_sorts[Math.Max(0, mapSort.Selected)],
             ["sortDirection"] = descending ? "desc" : "asc",
@@ -1267,6 +1277,7 @@ public partial class BrowseMenu : Panel
         string type = getString(asset, "assetType");
         string name = clean(getString(asset, "name"));
         string url = getString(asset, "url");
+        string previewUrl = getString(asset, "previewUrl");
         int downloads = getInt(asset, "downloadCount");
         string owner =
             asset.TryGetProperty("owner", out JsonElement ownerElement) && ownerElement.ValueKind == JsonValueKind.Object
@@ -1305,33 +1316,46 @@ public partial class BrowseMenu : Panel
         {
             var image = coverRect();
             image.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
+
+            // Skin packs show their gameplay screenshot, wider than an asset image
+            if (type == "rhs")
+            {
+                image.CustomMinimumSize = new(120, 68);
+                image.StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered;
+            }
+
             content.AddChild(image);
-            loadImage(image, url);
+            loadImage(image, type == "rhs" ? previewUrl : url);
         }
 
         var text = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center };
         text.AddChild(label(name, 17));
         text.AddChild(
-            label(
-                string.Format(CultureInfo.InvariantCulture, "{0}by {1}  •  {2} downloads", type.ToUpperInvariant() + "  •  ", owner, downloads),
-                13,
-                0.7f
-            )
+            label(string.Format(CultureInfo.InvariantCulture, "{0}by {1}  •  {2} downloads", typeLabel(type) + "  •  ", owner, downloads), 13, 0.7f)
         );
         content.AddChild(text);
 
         string key = $"skin:{id}";
         var install = button(installedSkinAssets.Contains(key) ? "Installed" : "Install", null);
-        install.TooltipText =
-            type == "colorset"
-                ? "Saves the colorset and selects it"
-                : $"Applies it to the \"{online_skin_name}\" skin (a copy of your current skin) and selects that skin";
+        install.TooltipText = type switch
+        {
+            "colorset" => "Saves the colorset and selects it",
+            "rhs" => "Installs the skin pack as a new skin (its cursor, border, note image and colors) and selects it",
+            _ => $"Applies it to the \"{online_skin_name}\" skin (a copy of your current skin) and selects that skin",
+        };
         install.Disabled = installedSkinAssets.Contains(key) || string.IsNullOrEmpty(url);
         install.Pressed += () => installSkinAsset(key, type, name, url, colors, install);
         content.AddChild(install);
 
         return row;
     }
+
+    private static string typeLabel(string type) =>
+        type switch
+        {
+            "rhs" => "SKIN",
+            _ => type.ToUpperInvariant(),
+        };
 
     private async void installSkinAsset(string key, string type, string name, string url, List<Color> colors, Button button)
     {
@@ -1346,15 +1370,7 @@ public partial class BrowseMenu : Panel
             {
                 if (colors.Count == 0)
                 {
-                    string text = Encoding.UTF8.GetString(await getBytes(checkedUri(url)));
-                    colors =
-                    [
-                        .. text.ReplaceLineEndings(",")
-                            .Split(',')
-                            .Select(entry => entry.Trim())
-                            .Where(entry => Color.HtmlIsValid(entry))
-                            .Select(entry => Color.FromHtml(entry)),
-                    ];
+                    colors = RhsSkin.ParseColors(Encoding.UTF8.GetString(await getBytes(checkedUri(url))));
                 }
 
                 if (colors.Count == 0)
@@ -1382,12 +1398,31 @@ public partial class BrowseMenu : Panel
                     settings.NoteColors.Value = fileName;
                 }
             }
+            else if (type == "rhs")
+            {
+                byte[] data = await getBytes(checkedUri(url));
+                string skinName = RhsSkin.Install(data, name, key, out RhsSkin.Contents contents);
+
+                // The pack's note image and colors only show while the note settings follow the skin
+                if (contents.Note != null)
+                {
+                    followSkin(settings.NoteMesh);
+                }
+
+                if (contents.Colors.Count > 0)
+                {
+                    followSkin(settings.NoteColors);
+                }
+
+                selectSkin(skinName);
+            }
             else
             {
                 string target = type switch
                 {
                     "cursor" => "game/cursor.png",
                     "border" => "game/grid.png",
+                    "note" => SkinManager.NOTE_IMAGE,
                     _ => throw new InvalidOperationException($"Unsupported asset type {type}"),
                 };
 
@@ -1400,20 +1435,12 @@ public partial class BrowseMenu : Panel
                 Directory.CreateDirectory(Path.GetDirectoryName(targetPath));
                 image.SavePng(targetPath);
 
-                if (!settings.Skin.List.Values.Contains(online_skin_name))
+                if (type == "note")
                 {
-                    settings.Skin.List.Values.Add(online_skin_name);
-                    SettingsMenu.Instance?.RefreshList(settings.Skin);
+                    followSkin(settings.NoteMesh);
                 }
 
-                if (settings.Skin.Value == online_skin_name)
-                {
-                    SkinManager.Load();
-                }
-                else
-                {
-                    settings.Skin.Value = online_skin_name;
-                }
+                selectSkin(online_skin_name);
             }
 
             installedSkinAssets.Add(key);
@@ -1438,6 +1465,43 @@ public partial class BrowseMenu : Panel
     }
 
     /// <summary>
+    /// Makes a note setting use the skin's own choice. Usually it already does, so this rarely reloads the skin.
+    /// </summary>
+    private static void followSkin(SettingsItem<string> setting)
+    {
+        if (setting.Value != "skin")
+        {
+            setting.Value = "skin";
+        }
+    }
+
+    /// <summary>
+    /// Selects <paramref name="skinName"/>, or reloads it when it is already selected
+    /// </summary>
+    private static void selectSkin(string skinName)
+    {
+        var settings = SettingsManager.Instance.Settings;
+
+        if (!settings.Skin.List.Values.Contains(skinName))
+        {
+            settings.Skin.List.Values.Add(skinName);
+            SettingsMenu.Instance?.RefreshList(settings.Skin);
+        }
+
+        if (settings.Skin.Value == skinName)
+        {
+            SkinManager.Load();
+        }
+        else
+        {
+            settings.Skin.Value = skinName;
+        }
+
+        SettingsMenu.Instance?.RefreshList(settings.NoteMesh);
+        SettingsMenu.Instance?.RefreshList(settings.NoteColors);
+    }
+
+    /// <summary>
     /// Creates the "online" skin as a copy of the selected skin so downloaded assets never overwrite the user's own skins
     /// </summary>
     private static string ensureOnlineSkin()
@@ -1453,27 +1517,9 @@ public partial class BrowseMenu : Panel
         string current = SettingsManager.Instance.Settings.Skin.Value;
         string source = Directory.Exists($"{skins}/{current}") ? $"{skins}/{current}" : $"{skins}/default";
 
-        copyDirectory(source, target);
+        RhsSkin.CopyDirectory(source, target);
 
         return target;
-    }
-
-    private static void copyDirectory(string source, string destination)
-    {
-        Directory.CreateDirectory(destination);
-
-        foreach (string file in Directory.GetFiles(source))
-        {
-            if (!file.EndsWith(".import", StringComparison.OrdinalIgnoreCase))
-            {
-                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), true);
-            }
-        }
-
-        foreach (string directory in Directory.GetDirectories(source))
-        {
-            copyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
-        }
     }
 
     #endregion

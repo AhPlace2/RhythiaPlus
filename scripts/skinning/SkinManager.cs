@@ -14,6 +14,11 @@ public partial class SkinManager : Node
     [Signal]
     public delegate void LoadedEventHandler(SkinProfile skin);
 
+    /// <summary>
+    /// Optional note image in a skin folder; when present it replaces the note mesh
+    /// </summary>
+    public const string NOTE_IMAGE = "game/note.png";
+
     public SkinProfile Skin { get; set; } = new SkinProfile();
 
     public override void _Ready()
@@ -149,7 +154,16 @@ public partial class SkinManager : Node
 
         // Meshes
 
-        skin.NoteMesh = loadMesh($"{Constants.USER_FOLDER}/meshes/{(settings.NoteMesh == "skin" ? skin.Config.NoteMesh : settings.NoteMesh)}.obj");
+        // A note image in the skin, like the note skins of Steam Rhythia, is drawn on a flat square instead of the mesh
+        ImageTexture noteImage =
+            settings.NoteMesh == "skin" && File.Exists($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/{NOTE_IMAGE}")
+                ? loadTexture(NOTE_IMAGE)
+                : null;
+
+        skin.NoteMesh =
+            noteImage != null
+                ? imageMesh(noteImage)
+                : loadMesh($"{Constants.USER_FOLDER}/meshes/{(settings.NoteMesh == "skin" ? skin.Config.NoteMesh : settings.NoteMesh)}.obj");
 
         // Colors
 
@@ -261,6 +275,28 @@ public partial class SkinManager : Node
         return resourceExists(path)
             ? util.Misc.OBJParser.Call("load_obj", path, resourceExists(mtlPath) ? mtlPath : null).As<ArrayMesh>()
             : GD.Load<ArrayMesh>("res://user/meshes/squircle.obj");
+    }
+
+    /// <summary>
+    /// A square the size of the default note, showing <paramref name="texture"/> tinted by the note color
+    /// </summary>
+    private static ArrayMesh imageMesh(Texture2D texture)
+    {
+        var quad = new QuadMesh { Size = new Vector2(2, 2) };
+        var mesh = new ArrayMesh();
+
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, quad.GetMeshArrays());
+        mesh.SurfaceSetMaterial(
+            0,
+            new StandardMaterial3D
+            {
+                AlbedoTexture = texture,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+            }
+        );
+
+        return mesh;
     }
 
     private static BaseSpace loadSpace(string path)

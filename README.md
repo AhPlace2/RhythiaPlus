@@ -54,7 +54,7 @@ Made for Rhythia Plus:
 
 Also added: features the open-source Rhythia client did not have, rebuilt to match the Steam version of Rhythia. These are not Rhythia Plus ideas:
 
-- In-game browser for rhythia.com maps, colorsets, cursors and borders
+- In-game browser for rhythia.com maps (with the difficulty filter and sorts), skin packs (.rhs), notes, colorsets, cursors and borders. Skin packs install as a new skin with their cursor, border, note image and colors; fonts, backgrounds and gameplay settings from a pack are not used
 - Sudden Death modifier, pitch lock, rebindable keys, colorset editor, playfield offset and per-map offset
 - Map filters and collections
 - Replay analysis overlay

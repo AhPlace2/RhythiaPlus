@@ -55,6 +55,8 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Browse lists maps from rhythia.com", browseListsMaps));
         tests.Add(("Browse downloads a map and its toast opens it in Play", browseDownloadOpensInPlay));
         tests.Add(("Browse lists skin assets", browseListsSkins));
+        tests.Add(("Browse filters maps by difficulty", browseDifficultyFilter));
+        tests.Add(("Steam skin packs (.rhs) install as a skin with a note image", rhsSkinInstall));
         tests.Add(("Map filters popup opens and filters the list", mapFilters));
         tests.Add(("Sorting by Date Added lists the newest maps first", sortByDateAdded));
         tests.Add(("Clicking a toast runs its action", clickableToast));
@@ -506,7 +508,8 @@ public partial class SmokeTestRunner : Node
         await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Any(), 30, "no colorset rows appeared");
         check(descendants<Button>(results).Any(button => button.Text is "Install" or "Installed"), "skin rows have no Install button");
 
-        OptionButton type = descendants<OptionButton>(browse).First(option => option.IsVisibleInTree() && option.GetItemText(0) == "Colorsets");
+        OptionButton type = descendants<OptionButton>(browse).First(option => option.IsVisibleInTree() && option.Name == "AssetType");
+        check(type.ItemCount == 5, $"{type.ItemCount} asset types instead of 5");
 
         for (int i = 1; i < type.ItemCount; i++)
         {
@@ -519,6 +522,135 @@ public partial class SmokeTestRunner : Node
         type.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
         await click(findButton(browse, "Maps"));
         await openMenu("Home");
+    }
+
+    private async Task browseDifficultyFilter()
+    {
+        requireOnline();
+
+        Panel browse = await openMenu("Browse");
+        await click(findButton(browse, "Maps"));
+
+        VBoxContainer results = (VBoxContainer)descendants<ScrollContainer>(browse).First().GetChild(0);
+        OptionButton difficulty = descendants<OptionButton>(browse).First(option => option.Name == "Difficulty");
+        OptionButton sort = descendants<OptionButton>(browse).First(option => option.Name == "Sort");
+        check(sort.GetItemText(3) == "Difficulty" && sort.GetItemText(4) == "Length", "sort options are missing Difficulty or Length");
+
+        try
+        {
+            difficulty.Select(4);
+            difficulty.EmitSignal(OptionButton.SignalName.ItemSelected, 4);
+            await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Any(row => !row.IsQueuedForDeletion()), 30, "no Expert maps listed");
+
+            Label status = descendants<Label>(browse).First(label => label.Name == "Status");
+            await waitUntil(() => status.Text.Contains(" of ", StringComparison.Ordinal), 30, $"status stuck at '{status.Text}'");
+        }
+        finally
+        {
+            difficulty.Select(0);
+            difficulty.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
+        }
+
+        await openMenu("Home");
+    }
+
+    private async Task rhsSkinInstall()
+    {
+        var settings = SettingsManager.Instance.Settings;
+        string skinBefore = settings.Skin.Value;
+        string meshBefore = settings.NoteMesh.Value;
+        string colorsBefore = settings.NoteColors.Value;
+        string name = "smoke rhs skin";
+        string folder = $"{Constants.USER_FOLDER}/skins/{name}";
+        string colorset = $"{Constants.USER_FOLDER}/colorsets/{name}.txt";
+
+        byte[] pack;
+
+        using (var stream = new MemoryStream())
+        {
+            using (var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, true))
+            {
+                void add(string path, byte[] data)
+                {
+                    using Stream entry = archive.CreateEntry(path).Open();
+                    entry.Write(data);
+                }
+
+                Image image = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
+                image.Fill(Colors.White);
+
+                add("config", "{}"u8.ToArray());
+                add("noteSkin/note.png", image.SavePngToBuffer());
+                add("cursorSkin/cursor.png", image.SavePngToBuffer());
+                add("colorSet/pink.txt", "#ff00ff,#00ffff"u8.ToArray());
+            }
+
+            pack = stream.ToArray();
+        }
+
+        try
+        {
+            check(throws(() => RhsSkin.Read("not a zip"u8.ToArray())), "a file that is not a zip was read as a skin pack");
+
+            string skinName = RhsSkin.Install(pack, name, "smoke", out RhsSkin.Contents contents);
+            check(skinName == name, $"installed as '{skinName}'");
+            check(contents.Note != null && contents.Cursor != null && contents.Colors.Count == 2, "the pack's parts were not read");
+            check(File.Exists($"{folder}/{SkinManager.NOTE_IMAGE}") && File.Exists($"{folder}/game/cursor.png"), "images were not saved");
+            check(
+                File.ReadAllText($"{folder}/config.toml").Contains($"note_colors = \"{name}\"", StringComparison.Ordinal),
+                "skin config does not use its colorset"
+            );
+            check(RhsSkin.Install(pack, name, "smoke", out _) == name, "installing again made a second copy");
+            check(RhsSkin.Install(pack, "default", "smoke", out _) != "default", "a pack replaced the default skin");
+
+            settings.NoteMesh.Value = "skin";
+            settings.NoteColors.Value = "skin";
+            settings.Skin.Value = name;
+
+            var skin = SkinManager.Instance.Skin;
+            check(
+                skin.NoteMesh.GetSurfaceCount() == 1 && skin.NoteMesh.SurfaceGetMaterial(0) is StandardMaterial3D { AlbedoTexture: not null },
+                "the note image is not used for notes"
+            );
+            check(skin.NoteColors.Length == 2 && skin.NoteColors[0].IsEqualApprox(new Color(1, 0, 1)), "the pack's colors are not used");
+
+            settings.NoteMesh.Value = "squircle";
+            check(
+                skin.NoteMesh.SurfaceGetMaterial(0) is not StandardMaterial3D { AlbedoTexture: not null },
+                "a chosen note mesh did not win over the note image"
+            );
+        }
+        finally
+        {
+            settings.NoteMesh.Value = meshBefore;
+            settings.NoteColors.Value = colorsBefore;
+            settings.Skin.Value = skinBefore;
+
+            foreach (string path in Directory.GetDirectories($"{Constants.USER_FOLDER}/skins"))
+            {
+                if (File.Exists($"{path}/{RhsSkin.MARKER_FILE}") && File.ReadAllText($"{path}/{RhsSkin.MARKER_FILE}") == "smoke")
+                {
+                    Directory.Delete(path, true);
+                    File.Delete($"{Constants.USER_FOLDER}/colorsets/{Path.GetFileName(path)}.txt");
+                }
+            }
+        }
+
+        check(!Directory.Exists(folder) && !File.Exists(colorset), "test skin was not cleaned up");
+        await seconds(0.1);
+    }
+
+    private static bool throws(Action action)
+    {
+        try
+        {
+            action();
+            return false;
+        }
+        catch (Exception)
+        {
+            return true;
+        }
     }
 
     private async Task sortByDateAdded()
