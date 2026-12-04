@@ -17,16 +17,17 @@ Modified by AhPlace2, starting 2026-12-04. Changes compared to the upstream `ind
 
 - Renamed to Rhythia Plus, with its own user folder, installer ID and update channel,
   and a one-time import of maps, scores and settings from an existing Rhythia install
-- In-game browser for rhythia.com maps, colorsets, cursors and borders, with song
-  previews, a details panel and one-click download that opens the map in Play
+- In-game browser for rhythia.com maps, colorsets, cursors and borders (as in the Steam
+  version of Rhythia), plus song previews, a details panel and one-click download that opens the map in Play
 - Play menu: map filters and collections popup, Date Added sort, per-map offset
 - Gameplay: Sudden Death modifier, pitch lock, incompatible-modifier handling,
   rebindable keys, colorset editor, playfield offset, skinnable cursor trail
+  (rebuilt to match the Steam version of Rhythia)
 - Replay analysis overlay (hit timing bar, miss markers, frame stats)
 - Settings search, top bar keyboard shortcuts, larger clickable notifications, a "now playing" card with the song cover on the Home tab
 - A live settings preview with moving notes, camera, cursor and HUD (popups, health bar, counters)
 - Custom hit and miss sounds chosen in game (file picker or drag and drop)
-- Discord status under the Rhythia Plus name, with map covers and a download button
+- Discord status (already in Rhythia) now uses the Rhythia Plus name and icon, with map covers and a download button
 - Modifiers in columns of three; Rhythia Plus credits, its own issue tracker for feedback
 - Bug fixes, including a crash on exit in release builds and several map metadata issues
 - In-game smoke tests and a QA script (`tools/qa.ps1`)

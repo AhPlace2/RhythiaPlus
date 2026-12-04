@@ -4,7 +4,7 @@
 
 <h1 align="center">Rhythia Plus</h1>
 
-<h3 align="center">A free rhythm game where you move your mouse across a 3×3 grid, now with a built-in map browser, previews and more.</h3>
+<h3 align="center">A free rhythm game where you move your mouse across a 3×3 grid, now with song previews, a live settings preview, custom hit sounds and more.</h3>
 
 <p align="center">
   <a href="https://github.com/AhPlace2/RhythiaPlus/releases/latest"><img src="https://img.shields.io/github/v/release/AhPlace2/RhythiaPlus?label=Download&color=ff2a4a" alt="Latest release"></a>
@@ -41,18 +41,23 @@
 
 ## What's new in Plus
 
-- **Browse maps in the game.** Search rhythia.com, click a map to hear a preview, download it with one click and jump straight into Play.
-- **Smooth, endless map browser** with a details panel (cover, stats, preview, download).
-- **Sort by Date Added** to find your newest maps, plus map filters and collections.
-- **Gameplay extras:** Sudden Death modifier, pitch lock, rebindable keys, colorset editor, playfield offset, per-map offset.
-- **Replay analysis overlay** with a hit timing bar, miss markers and frame stats.
+Made for Rhythia Plus:
+
+- **Song previews in Browse:** click a map from rhythia.com to hear it before you download it. A details panel shows the cover, stats and download button, the list scrolls smoothly and loads more as you go, and the download notification opens the new map straight in Play.
 - **Live settings preview:** notes, cursor and camera move in the settings preview, so approach rate and distance, fade in/out, note size and opacity, pushback, FOV, camera parallax and cursor scale show as you change them. The HUD plays along too: score, combo, accuracy, hit and miss popups, the health bar with its easing, and HUD toggles apply instantly.
 - **Custom hit and miss sounds:** pick an mp3, ogg or wav with *Choose File* in Settings → Audio, or drag the file onto the Hit Sound File / Miss Sound File setting.
-- **Discord status:** shows Rhythia Plus with the song you are listening to or playing, the map cover for maps from rhythia.com, and a "Get Rhythia Plus" button.
-- **Quality of life:** a "now playing" card with the song cover on Home (hover the song title to see it again), modifiers laid out in columns of three, larger clickable notifications, settings search, `Ctrl+1…9` / `Ctrl+Tab` menu shortcuts.
-- **Fixes**, including a crash on exit in release builds.
-- **Own user folder** and a one-click import from an existing Rhythia install.
+- **Now-playing card** with the song cover on Home (hover the song title to see it again).
+- **Sort by Date Added** to find your newest maps.
+- **Quality of life:** settings search, `Ctrl+1…9` / `Ctrl+Tab` menu shortcuts, larger clickable notifications, modifiers laid out in columns of three.
+- **Own user folder** and a one-click import from an existing Rhythia install. Discord shows the Rhythia Plus name and icon.
+- **Fixes**, including a crash on exit in release builds and several map metadata issues.
 
+Also added: features the open-source Rhythia client did not have, rebuilt to match the Steam version of Rhythia. These are not Rhythia Plus ideas:
+
+- In-game browser for rhythia.com maps, colorsets, cursors and borders
+- Sudden Death modifier, pitch lock, rebindable keys, colorset editor, playfield offset and per-map offset
+- Map filters and collections
+- Replay analysis overlay
 The full list is in [NOTICE.md](NOTICE.md) and the git history.
 
 ---
