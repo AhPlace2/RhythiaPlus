@@ -63,6 +63,7 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Modifiers are stacked in columns of three", modifierColumns));
         tests.Add(("Extras credits Rhythia Plus and links point at its repo", extrasLinks));
         tests.Add(("Live preview follows note, camera and cursor settings", livePreview));
+        tests.Add(("Live preview plays the HUD: popups, health, counters and toggles", hudPreview));
         tests.Add(("Custom hit sound can be set from a file and reset", customHitSound));
         tests.Add(("Every visible setting has a settings panel", settingsPanelsExist));
         tests.Add(("Settings search filters settings across categories", settingsSearch));
@@ -709,6 +710,61 @@ public partial class SmokeTestRunner : Node
         {
             profile.FoV.Value = fov;
             profile.CursorScale.Value = cursorScale;
+            settings.ToggleSkinPreview();
+            settings.HideMenu();
+            await seconds(0.4);
+        }
+    }
+
+    private async Task hudPreview()
+    {
+        SettingsMenu settings = SettingsMenu.Instance;
+        SettingsProfile profile = SettingsManager.Instance.Settings;
+        bool superSimple = profile.SuperSimpleHUD.Value;
+        bool guides = profile.GridGuides.Value;
+
+        settings.ShowMenu(true);
+        await seconds(0.4);
+
+        if (!settings.WasSkinPreviewToggled)
+        {
+            settings.ToggleSkinPreview();
+        }
+
+        try
+        {
+            HudPreview hud = (HudPreview)settings.FindChild("HudPreview", true, false);
+            check(hud != null, "no HUD preview");
+
+            Node root = hud.GetParent().GetParent();
+            bool sawPopup = false;
+            bool sawDamage = false;
+
+            await waitUntil(
+                () =>
+                {
+                    sawPopup |= hud.Popups > 0;
+                    sawDamage |= hud.Health < 100;
+                    return hud.Hits > 0 && hud.Misses > 0 && sawPopup && sawDamage;
+                },
+                8,
+                $"HUD preview did not play: {hud.Hits} hits, {hud.Misses} misses, popups {sawPopup}, damage {sawDamage}"
+            );
+
+            Label score = root.GetNode<Label>("PanelLeft/PanelLeftViewport/Score");
+            check(score.Text != "0" && score.Text != "", $"score label shows '{score.Text}'");
+
+            profile.SuperSimpleHUD.Value = !superSimple;
+            profile.GridGuides.Value = !guides;
+            await seconds(0.1);
+
+            check(root.GetNode<Label3D>("Title/Label").Visible == superSimple, "super simple HUD does not apply to the preview at once");
+            check(root.GetNode<Node3D>("Grid/GridGuides").Visible == !guides, "grid guides do not apply to the preview at once");
+        }
+        finally
+        {
+            profile.SuperSimpleHUD.Value = superSimple;
+            profile.GridGuides.Value = guides;
             settings.ToggleSkinPreview();
             settings.HideMenu();
             await seconds(0.4);

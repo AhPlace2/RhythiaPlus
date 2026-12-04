@@ -46,7 +46,7 @@
 - **Sort by Date Added** to find your newest maps, plus map filters and collections.
 - **Gameplay extras:** Sudden Death modifier, pitch lock, rebindable keys, colorset editor, playfield offset, per-map offset.
 - **Replay analysis overlay** with a hit timing bar, miss markers and frame stats.
-- **Live settings preview:** notes, cursor and camera move in the settings preview, so approach rate and distance, fade in/out, note size and opacity, pushback, FOV, camera parallax and cursor scale show as you change them.
+- **Live settings preview:** notes, cursor and camera move in the settings preview, so approach rate and distance, fade in/out, note size and opacity, pushback, FOV, camera parallax and cursor scale show as you change them. The HUD plays along too: score, combo, accuracy, hit and miss popups, the health bar with its easing, and HUD toggles apply instantly.
 - **Custom hit and miss sounds:** pick an mp3, ogg or wav with *Choose File* in Settings → Audio, or drag the file onto the Hit Sound File / Miss Sound File setting.
 - **Quality of life:** a "now playing" card with the song cover on Home (hover the song title to see it again), modifiers laid out in columns of three, larger clickable notifications, settings search, `Ctrl+1…9` / `Ctrl+Tab` menu shortcuts.
 - **Fixes**, including a crash on exit in release builds.

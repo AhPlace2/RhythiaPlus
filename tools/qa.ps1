@@ -79,6 +79,8 @@ try {
 
         $arguments = @('--path', "`"$root`"")
         if ($Headless) { $arguments += '--headless' }
+        # Open the window off screen, so a real mouse moving over it cannot steal the simulated clicks
+        else { $arguments += @('--position', '20000,20000') }
         $arguments += '--'
         $arguments += $(if ($Offline) { '--smoke-test-offline' } else { '--smoke-test' })
 
