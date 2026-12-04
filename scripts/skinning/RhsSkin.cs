@@ -496,6 +496,7 @@ public static partial class RhsSkin
         style.ComboPosition = number(settings, "PlayfieldComboTextVerticalPositionPercent");
         style.ShowGrade = flag(settings, "LeftPanelGradeEnabled") == true;
         style.ShowPauses = flag(settings, "LeftPanelPausesEnabled") == true;
+        readLayout(settings, style);
         style.BackgroundColor = rgb(settings, "Background")?.ToHtml(false);
         style.FailVignetteColor = rgb(settings, "FailVignetteColor")?.ToHtml(false);
         style.FailVignetteOpacity = Math.Clamp(
@@ -516,6 +517,166 @@ public static partial class RhsSkin
         );
 
         return style;
+    }
+
+    /// <summary>
+    /// The HUD parts of the pack's layout list, by their number there; null for parts this game does not have (the
+    /// points, which the score stands in for, and the two lines under the health bar)
+    /// </summary>
+    private static readonly string[] layout_parts =
+    [
+        "ComboRing",
+        "Pauses",
+        "Grade",
+        "Accuracy",
+        "Score",
+        null,
+        "Misses",
+        "Notes",
+        "Title",
+        "ProgressBar",
+        "Health",
+        null,
+        null,
+        "Combo",
+    ];
+
+    /// <summary>
+    /// Opacity the pack's game gives its bars, which a bar in the layout list starts with
+    /// </summary>
+    private const double bar_opacity = 220.0 / 255;
+
+    /// <summary>
+    /// The entries of the pack's HUD layout list, each with its part's number in Id
+    /// </summary>
+    private static IEnumerable<Dictionary<string, JsonElement>> layoutEntries(Dictionary<string, JsonElement> settings)
+    {
+        if (!settings.TryGetValue("InterfaceLayout", out JsonElement list) || list.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return list.EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.Object)
+            .Select(item => item.EnumerateObject().ToDictionary(property => property.Name, property => property.Value));
+    }
+
+    /// <summary>
+    /// Color and opacity the pack's layout list gives the part with number <paramref name="id"/>, if any
+    /// </summary>
+    private static Color? layoutColor(Dictionary<string, JsonElement> settings, int id)
+    {
+        Dictionary<string, JsonElement> entry = layoutEntries(settings).FirstOrDefault(entry => number(entry, "Id") == id);
+
+        if (entry == null || flag(entry, "Hidden") == true)
+        {
+            return null;
+        }
+
+        Color? color = rgb(entry, "");
+        double? opacity = number(entry, "Opacity");
+
+        if (color == null && opacity == null)
+        {
+            return null;
+        }
+
+        Color result = color ?? Colors.White;
+        result.A = (float)Math.Clamp(opacity is double value && double.IsFinite(value) ? value : 1, 0, 1);
+
+        return result;
+    }
+
+    /// <summary>
+    /// Reads where the pack puts its HUD parts, their sizes and colors, and the parts it hides. Parts the pack moves
+    /// to the other side panel stay in their own.
+    /// </summary>
+    private static void readLayout(Dictionary<string, JsonElement> settings, SkinStyle style)
+    {
+        // The score shows the points when the pack has those instead, so it goes where the points go
+        bool scoreForPoints = flag(settings, "RightPanelScoreEnabled") == false && flag(settings, "RightPanelPointsEnabled") == true;
+
+        foreach (Dictionary<string, JsonElement> entry in layoutEntries(settings))
+        {
+            string part = number(entry, "Id") switch
+            {
+                4 when scoreForPoints => null,
+                5 when scoreForPoints => "Score",
+                double id when id >= 0 && id < layout_parts.Length && id == Math.Floor(id) => layout_parts[(int)id],
+                _ => null,
+            };
+
+            if (part == null)
+            {
+                continue;
+            }
+
+            if (flag(entry, "Hidden") == true)
+            {
+                switch (part)
+                {
+                    case "Grade":
+                        style.ShowGrade = false;
+                        break;
+                    case "Pauses":
+                        style.ShowPauses = false;
+                        break;
+                    case "Notes":
+                        style.Hidden.AddRange(["Hits", "Notes"]);
+                        break;
+                    default:
+                        style.Hidden.Add(part);
+                        break;
+                }
+
+                continue;
+            }
+
+            var element = new HudElement { Part = part };
+
+            if (number(entry, "Scale") is double scale && double.IsFinite(scale) && scale > 0)
+            {
+                element.Scale = Math.Clamp(scale, 0.1, 5);
+            }
+
+            if (layoutColor(settings, (int)number(entry, "Id")) is Color color)
+            {
+                // The bars get their color in their images, and the combo and its ring have their own colors already
+                switch (part)
+                {
+                    case "ProgressBar" or "Health":
+                        break;
+                    case "Combo":
+                        style.ComboColor = color.ToHtml(true);
+                        break;
+                    case "ComboRing":
+                        style.ComboRingColor = color.ToHtml(true);
+                        break;
+                    default:
+                        element.Color = color.ToHtml(true);
+                        break;
+                }
+            }
+
+            if (
+                flag(entry, "ScreenSpace") == true
+                && number(entry, "X") is double x
+                && number(entry, "Y") is double y
+                && double.IsFinite(x)
+                && double.IsFinite(y)
+            )
+            {
+                element.X = Math.Clamp(x, -0.5, 1.5);
+                element.Y = Math.Clamp(y, -0.5, 1.5);
+            }
+
+            if (element.Scale != 1 || element.Color != null || element.X != null)
+            {
+                style.Layout.Add(element);
+            }
+        }
+
+        style.Hidden = [.. style.Hidden.Distinct()];
     }
 
     /// <summary>
@@ -587,12 +748,13 @@ public static partial class RhsSkin
 
         return new BackgroundLayer
         {
-            // The pack's numbers: 0 stretches the picture to its box, 1 shows all of it, 2 fills the box
+            // The pack's numbers: 0 fills the box and cuts off what sticks out, 1 stretches the picture to its box,
+            // anything else shows all of it
             Fit = number(placement, "Fit") switch
             {
-                0 => "stretch",
-                1 => "contain",
-                _ => "cover",
+                0 or null => "cover",
+                1 => "stretch",
+                _ => "contain",
             },
             CenterX = finite(number(placement, "CenterX"), 0.5),
             CenterY = finite(number(placement, "CenterY"), 0.5),
@@ -605,8 +767,8 @@ public static partial class RhsSkin
             InSpace = number(placement, "Placement") == 1,
             SpaceX = finite(number(placement, "SpaceX"), 0),
             SpaceY = finite(number(placement, "SpaceY"), 0),
-            SpaceWidth = finite(number(placement, "SpaceWidth"), 1),
-            SpaceHeight = finite(number(placement, "SpaceHeight"), 1),
+            SpaceWidth = finite(number(placement, "SpaceWidth"), 8),
+            SpaceHeight = finite(number(placement, "SpaceHeight"), 8),
         };
     }
 
@@ -658,15 +820,22 @@ public static partial class RhsSkin
         editImage($"{game}/cursor_trail.png", trail, null, trailOpacity);
         editImage($"{game}/grid.png", rgb(settings, "BorderColor"), null, number(settings, "BorderOpacity") ?? 1);
         editImage($"{game}/grid_guides.png", rgb(settings, "PlayfieldGridColor"), null, number(settings, "PlayfieldGridOpacity") ?? 1);
-        editImage($"{game}/health.png", null, rgb(settings, "HealthBarColor"), number(settings, "HealthBarAlpha") ?? 1);
+        // A bar's color in the layout list is the one the pack's game shows, over the older bar settings
+        Color? healthLayout = layoutColor(settings, 10);
+        Color? health = healthLayout is Color healthColor ? new Color(healthColor, 1) : rgb(settings, "HealthBarColor");
+        double healthOpacity = (number(settings, "HealthBarAlpha") ?? 1) * barOpacity(healthLayout);
+        editImage($"{game}/health.png", null, health, healthOpacity);
 
         // The game's own health bar has a red track, which would tint a bar in the pack's color; it gets the dark
         // track of the progress bar instead
-        if (rgb(settings, "HealthBarColor") != null)
+        if (health != null)
         {
-            editImage($"{game}/health_background.png", null, new Color(40 / 255f, 40 / 255f, 40 / 255f), number(settings, "HealthBarAlpha") ?? 1);
+            editImage($"{game}/health_background.png", null, new Color(40 / 255f, 40 / 255f, 40 / 255f), healthOpacity);
         }
-        editImage($"{game}/progress.png", null, rgb(settings, "SongProgressBarColor"), number(settings, "SongProgressBarAlpha") ?? 1);
+
+        Color? progressLayout = layoutColor(settings, 9);
+        Color? progress = progressLayout is Color progressColor ? new Color(progressColor, 1) : rgb(settings, "SongProgressBarColor");
+        editImage($"{game}/progress.png", null, progress, (number(settings, "SongProgressBarAlpha") ?? 1) * barOpacity(progressLayout));
 
         Color? panel = rgb(settings, "PanelColor");
         double panelBackground = number(settings, "PanelBackgroundOpacity") ?? 1;
@@ -674,6 +843,11 @@ public static partial class RhsSkin
         editImage($"{game}/panel_right_background.png", panel, null, panelBackground);
         editImage($"{game}/miss_feedback.png", null, null, number(settings, "MissEffectOpacity") ?? 1);
     }
+
+    /// <summary>
+    /// How much a bar's opacity in the layout list fades it, next to the opacity bars start with
+    /// </summary>
+    private static double barOpacity(Color? layout) => layout is Color color ? Math.Clamp(color.A / bar_opacity, 0, 1) : 1;
 
     /// <summary>
     /// Multiplies an image by a color, or gives every pixel one color, and scales its opacity. Does nothing when that

@@ -619,8 +619,12 @@ public partial class SmokeTestRunner : Node
                     "PlayfieldComboTextFontSize":{"Value":150},"PlayfieldComboTextVerticalPositionPercent":{"Value":50},
                     "LeftPanelGradeEnabled":{"Value":true},"LeftPanelPausesEnabled":{"Value":true},"PlayfieldGridEnabled":{"Value":true},
                     "CursorTrailGradientEnabled":{"Value":true},
-                    "BackgroundImages":{"Value":[{"Fit":2,"Placement":0,"CenterX":0.5,"CenterY":0.5,"ScaleX":1,"ScaleY":1,"Rotation":0,
-                    "FlipHorizontal":false,"TintRed":255,"TintGreen":255,"TintBlue":255,"TintOpacity":1},{"Fit":1,"Placement":1,
+                    "InterfaceLayout":{"Value":[{"Id":6,"X":0.1,"Y":0.5,"Order":0,"Panel":null,"Scale":1.5,"ScreenSpace":true,
+                    "ScreenScale":0.0005,"Hidden":false,"Red":255,"Green":0,"Blue":0,"Opacity":1},{"Id":7,"Hidden":true},{"Id":1,"Hidden":true},
+                    {"Id":13,"X":0.5,"Y":0.3,"ScreenSpace":true,"Hidden":false},{"Id":10,"Red":0,"Green":0,"Blue":255,"Opacity":0.8627451},
+                    {"Id":5,"Hidden":true},{"Id":12,"Scale":2}]},
+                    "BackgroundImages":{"Value":[{"Fit":0,"Placement":0,"CenterX":0.5,"CenterY":0.5,"ScaleX":1,"ScaleY":1,"Rotation":0,
+                    "FlipHorizontal":false,"TintRed":255,"TintGreen":255,"TintBlue":255,"TintOpacity":1},{"Fit":2,"Placement":1,
                     "CenterX":0.5,"CenterY":0.5,"ScaleX":0.1,"ScaleY":0.1,"Rotation":30,"FlipHorizontal":true,"SpaceX":3,"SpaceY":0,
                     "SpaceWidth":1,"SpaceHeight":1,"TintRed":255,"TintGreen":0,"TintBlue":0,"TintOpacity":0.5}]},
                     "CursorTrailGradient":{"Value":[{"Position":1,"Red":0,"Green":0,"Blue":255},{"Position":0,"Red":255,"Green":0,"Blue":0}]}}
@@ -670,6 +674,20 @@ public partial class SmokeTestRunner : Node
                 $"hidden HUD parts are {string.Join(", ", contents.Style.Hidden)}"
             );
             check(File.Exists($"{folder}/{SkinManager.STYLE_FILE}"), "the HUD style was not saved");
+            check(
+                contents.Style.Layout
+                    is [{ Part: "Misses", X: 0.1, Y: 0.5, Scale: 1.5, Color: "ff0000ff" }, { Part: "Combo", X: 0.5, Y: 0.3, Color: null }]
+                    && contents.Style.Hidden.Contains("Notes")
+                    && !contents.Style.ShowPauses,
+                $"the HUD layout is {string.Join(", ", contents.Style.Layout.Select(element => $"{element.Part} {element.X} {element.Y} {element.Scale} {element.Color}"))}"
+            );
+
+            if (File.Exists($"{folder}/game/health.png"))
+            {
+                Image healthImage = Image.LoadFromFile($"{folder}/game/health.png");
+                Color healthColor = healthImage.GetPixel(healthImage.GetWidth() / 2, healthImage.GetHeight() / 2);
+                check(healthColor.B > 0.9f && healthColor.R < 0.1f, $"the health bar is {healthColor}, not the layout's blue");
+            }
             check(
                 contents.Style.HitEffect == "splash" && contents.Style.Chevrons && contents.Style.Rays && contents.Style.ShowGrade,
                 "the pack's effects were not read"
@@ -813,6 +831,32 @@ public partial class SmokeTestRunner : Node
                 "the fail vignette is not shown"
             );
 
+            // The layout puts the misses on the screen in red, and the combo higher up
+            Vector2 screenSize = GetViewport().GetVisibleRect().Size;
+            Label panelMisses = runner.HudManager.GetNode<Label>("PanelRight/PanelRightViewport/Misses");
+            Label placedMisses = runner.FindChild("HudLayout", false, false)?.GetNodeOrNull<Label>("Misses");
+            check(placedMisses != null, "the misses were not put on the screen");
+
+            if (placedMisses != null && !settings.SimpleHUD)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                Vector2 missesMiddle = placedMisses.Position + placedMisses.Size / 2;
+                check(placedMisses.Visible && placedMisses.Text == panelMisses.Text, $"the misses on the screen show '{placedMisses.Text}'");
+                check(
+                    missesMiddle.DistanceTo(new Vector2(0.1f, 0.5f) * screenSize) < 2,
+                    $"the misses are at {missesMiddle}, not at the left of the screen"
+                );
+                check(placedMisses.LabelSettings?.FontColor.IsEqualApprox(Colors.Red) == true, "the misses on the screen are not red");
+                check(panelMisses.SelfModulate.A == 0, "the panel still shows the misses");
+            }
+
+            Vector2 comboOnScreen = runner.Camera.UnprojectPosition(runner.HudManager.GetNode<Label3D>("Combo/Label").GlobalPosition);
+            check(
+                comboOnScreen.DistanceTo(new Vector2(0.5f, 0.3f) * screenSize) < 8,
+                $"the combo is at {comboOnScreen}, not where the layout puts it"
+            );
+
             var rings = runner.Renderers[0].GetNode<MultiMeshInstance3D>("HitEffects/Rings");
             await waitUntil(() => rings.Multimesh.InstanceCount > 0, 10, "no splash showed on a hit");
 
@@ -836,6 +880,11 @@ public partial class SmokeTestRunner : Node
                 "the panels stayed turned after changing skins"
             );
             check(Math.Abs(runner.HudManager.GetNode<GeometryInstance3D>("PanelLeft").Transparency) < 0.01, "the panels stayed see-through");
+            check(
+                runner.HudManager.GetNode<Label>("PanelRight/PanelRightViewport/Misses").SelfModulate.A == 1
+                    && runner.FindChild("HudLayout", false, false)?.GetNodeOrNull("Misses") == null,
+                "the misses stayed on the screen after changing skins"
+            );
             check(
                 runner.HudManager.GetNode<Label>("PanelRight/PanelRightViewport/Accuracy").LabelSettings?.Font != packFont,
                 "the pack's font stayed after changing skins"

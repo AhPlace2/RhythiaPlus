@@ -552,6 +552,7 @@ public partial class Runner : Node3D
         backgroundVideo?.Update();
         updatePanelExtras();
         fitPanelLabels();
+        updateHudLayout();
 
         // more reliable
         ulong now = Time.GetTicksUsec();
@@ -868,8 +869,10 @@ public partial class Runner : Node3D
         }
         Camera.Fov = (float)(double)settings.FoV;
         applyBackgroundImage();
+        undoHudLayout();
         applyHudFont();
         applyHudStyle();
+        applyHudLayout(SkinManager.Instance.Skin.Style);
         applySkinEffects();
 
         // temp until skinning support

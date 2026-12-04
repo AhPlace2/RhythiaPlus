@@ -156,6 +156,11 @@ public sealed class SkinStyle
     public bool ShowGrade { get; set; }
     public bool ShowPauses { get; set; }
 
+    /// <summary>
+    /// HUD parts the skin gives their own size, color or place on the screen (see <see cref="HudElement"/>)
+    /// </summary>
+    public List<HudElement> Layout { get; set; } = [];
+
     public bool IsEmpty =>
         Hidden.Count == 0
         && TextColor == null
@@ -176,7 +181,8 @@ public sealed class SkinStyle
         && !ShowPauses
         && Backgrounds.Count == 0
         && BackgroundColor == null
-        && FailVignetteOpacity == 0;
+        && FailVignetteOpacity == 0
+        && Layout.Count == 0;
 
     public static Color? ParseColor(string html) => html != null && Color.HtmlIsValid(html) ? Color.FromHtml(html) : null;
 
@@ -250,4 +256,50 @@ public sealed class BackgroundLayer
     public double SpaceY { get; set; }
     public double SpaceWidth { get; set; } = 1;
     public double SpaceHeight { get; set; } = 1;
+}
+
+/// <summary>
+/// One HUD part as the skin wants it: larger or smaller, in its own color, or taken out of its panel and put somewhere
+/// on the screen
+/// </summary>
+public sealed class HudElement
+{
+    /// <summary>
+    /// Which part, one of <see cref="PARTS"/>
+    /// </summary>
+    public string Part { get; set; }
+
+    /// <summary>
+    /// Size, 1 for the game's size
+    /// </summary>
+    public double Scale { get; set; } = 1;
+
+    /// <summary>
+    /// Color and opacity as #rrggbbaa; null keeps the part's own
+    /// </summary>
+    public string Color { get; set; }
+
+    /// <summary>
+    /// Middle of the part on the screen, 0 to 1 from the left and from the top; null keeps it where the game has it
+    /// </summary>
+    public double? X { get; set; }
+    public double? Y { get; set; }
+
+    /// <summary>
+    /// The parts a skin can place, with the HUD nodes that show them, the first being the one to place
+    /// </summary>
+    public static readonly Dictionary<string, string[]> PARTS = new()
+    {
+        ["ComboRing"] = ["PanelLeft/PanelLeftViewport/MultiplierProgress", "PanelLeft/PanelLeftViewport/Multiplier"],
+        ["Pauses"] = ["PanelLeft/PanelLeftViewport/Pauses"],
+        ["Grade"] = ["PanelLeft/PanelLeftViewport/Grade"],
+        ["Accuracy"] = ["PanelRight/PanelRightViewport/Accuracy"],
+        ["Score"] = ["PanelLeft/PanelLeftViewport/Score"],
+        ["Misses"] = ["PanelRight/PanelRightViewport/Misses", "PanelRight/PanelRightViewport/MissesIcon"],
+        ["Notes"] = ["PanelRight/PanelRightViewport/Hits", "PanelRight/PanelRightViewport/HitsIcon"],
+        ["Title"] = ["Title/Label"],
+        ["ProgressBar"] = ["ProgressBar", "Progress/Label"],
+        ["Health"] = ["Health"],
+        ["Combo"] = ["Combo/Label"],
+    };
 }
