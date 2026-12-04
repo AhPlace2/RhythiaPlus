@@ -44,7 +44,7 @@
 Made for Rhythia Plus:
 
 - **Song previews in Browse:** click a map from rhythia.com to hear it before you download it. A details panel shows the cover, stats and download button, the list scrolls smoothly and loads more as you go, and the download notification opens the new map straight in Play.
-- **Live settings preview:** notes, cursor and camera move in the settings preview, so approach rate and distance, fade in/out, note size and opacity, pushback, FOV, camera parallax and cursor scale show as you change them. The HUD plays along too: score, combo, accuracy, hit and miss popups, the health bar with its easing, and HUD toggles apply instantly.
+- **Live settings preview:** notes, cursor and camera move in the settings preview, so approach rate and distance, fade in/out, note size and opacity, pushback, FOV, camera parallax and cursor scale show as you change them. The HUD plays along too: score, combo, accuracy, hit and miss popups, the health bar with its easing, and HUD toggles apply instantly. The selected skin shows like in game, installed skin packs included: its background pictures, color and space (like a pack's grid), hit effect, HUD font, text colors and sizes, and its HUD layout.
 - **Custom hit and miss sounds:** pick an mp3, ogg or wav with *Choose File* in Settings → Audio, or drag the file onto the Hit Sound File / Miss Sound File setting.
 - **Now-playing card** with the song cover on Home (hover the song title to see it again).
 - **Sort by Date Added** to find your newest maps.

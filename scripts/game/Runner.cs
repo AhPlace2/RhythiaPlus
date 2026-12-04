@@ -59,37 +59,13 @@ public partial class Runner : Node3D
     // Far enough to sit behind every gameplay object, well inside the camera's far plane
     private VideoBackground backgroundVideo;
 
-    // The game's own HUD fonts and label looks, to put back when the next skin does not change them
-    private readonly Dictionary<Label, Font> originalLabelFonts = [];
-    private readonly Dictionary<Label, LabelSettings> originalLabelSettings = [];
-    private readonly Dictionary<Label3D, Font> originalLabel3DFonts = [];
-    private readonly Dictionary<Label3D, Color> originalLabel3DColors = [];
-    private readonly Dictionary<Label3D, Color> originalLabel3DOutlines = [];
-    private readonly Dictionary<CanvasItem, Color> originalItemColors = [];
-
-    // HUD parts a skin hid that the game does not show again by itself
-    private readonly List<Node3D> hiddenBySkin = [];
+    // The skin's look on the HUD
+    private HudSkin hudSkin;
 
     // Skin effects: hit effects with the notes, shapes over the background
     private HitEffects hitEffects;
     private BackgroundEffects backgroundEffects;
     private FailVignette failVignette;
-
-    /// <summary>
-    /// Panel texts the skin made larger: the size it asks for, and the text that size was last fitted to
-    /// </summary>
-    private readonly Dictionary<Label, (int Size, string Text)> scaledPanelLabels = [];
-    private readonly Dictionary<Label, Vector2> originalLabelSizes = [];
-
-    // Panels before the skin moved and turned them, to put back when the game ends
-    private Transform3D? panelLeftBeforeSkin;
-    private Transform3D? panelRightBeforeSkin;
-
-    // The combo number's own size and place, and the extra panel texts a skin can add
-    private int comboFontSize = -1;
-    private Vector3 comboPosition;
-    private Label gradeLabel;
-    private Label pausesLabel;
 
     [Export]
     public Godot.Collections.Array<Renderer> Renderers;
@@ -125,347 +101,9 @@ public partial class Runner : Node3D
         Cursor ??= GetNode<MeshInstance3D>("Cursor");
         // VideoStreamPlayer ??= GetNode<VideoStreamPlayer>("Video/VideoViewport/VideoStreamPlayer");
 
+        hudSkin = new HudSkin(this, HudManager, Camera, PanelLeft, PanelRight);
         gridMesh = (QuadMesh)Grid.Mesh;
         gridGuidesMesh = (QuadMesh)GridGuides.Mesh;
-    }
-
-    /// <summary>
-    /// Uses the skin's font for every text in the HUD, or the game's own fonts when the skin has none, and the skin's
-    /// text color on the side panels
-    /// </summary>
-    private void applyHudFont()
-    {
-        FontFile font = SkinManager.Instance.Skin.HudFont;
-        Color? textColor = SkinStyle.ParseColor(SkinManager.Instance.Skin.Style.TextColor);
-        float textScale = (float)SkinManager.Instance.Skin.Style.TextScale;
-        scaledPanelLabels.Clear();
-
-        foreach (Node node in HudManager.FindChildren("*", "", true, false))
-        {
-            if (node is Label label)
-            {
-                if (!originalLabelFonts.ContainsKey(label))
-                {
-                    originalLabelFonts[label] = label.GetThemeFont("font");
-                    originalLabelSettings[label] = label.LabelSettings;
-                    originalLabelSizes[label] = label.Size;
-                }
-
-                label.AddThemeFontOverride("font", font ?? originalLabelFonts[label]);
-
-                // Label settings carry their own font, which wins over the theme's
-                LabelSettings original = originalLabelSettings[label];
-                bool panelText = label.GetParent() is SubViewport viewport && viewport.Name.ToString().StartsWith("Panel", StringComparison.Ordinal);
-                Color? color = panelText ? textColor : null;
-                float scale = panelText ? textScale : 1;
-
-                if (original != null && (font != null || color != null || scale != 1))
-                {
-                    var labelSettings = (LabelSettings)original.Duplicate();
-                    labelSettings.Font = font ?? original.Font;
-                    labelSettings.FontSize = Math.Max(1, (int)Math.Round(original.FontSize * scale));
-
-                    if (color is Color rgb)
-                    {
-                        labelSettings.FontColor = new Color(rgb, original.FontColor.A);
-                    }
-
-                    label.LabelSettings = labelSettings;
-
-                    if (scale != 1)
-                    {
-                        scaledPanelLabels[label] = (labelSettings.FontSize, null);
-                    }
-                }
-                else
-                {
-                    label.LabelSettings = original;
-
-                    if (color is Color rgb)
-                    {
-                        label.AddThemeColorOverride("font_color", rgb);
-                    }
-                    else
-                    {
-                        label.RemoveThemeColorOverride("font_color");
-                    }
-                }
-            }
-            else if (node is Label3D label3D)
-            {
-                if (!originalLabel3DFonts.ContainsKey(label3D))
-                {
-                    originalLabel3DFonts[label3D] = label3D.Font;
-                }
-
-                label3D.Font = font ?? originalLabel3DFonts[label3D];
-            }
-        }
-    }
-
-    /// <summary>
-    /// Shrinks panel texts that the skin made larger when they no longer fit their place, so long numbers are not
-    /// cut off and do not run into each other
-    /// </summary>
-    private void fitPanelLabels()
-    {
-        foreach ((Label label, (int size, string text) fitted) in scaledPanelLabels.ToList())
-        {
-            if (!IsInstanceValid(label) || label.Text == fitted.text || label.LabelSettings == null)
-            {
-                continue;
-            }
-
-            // The place the text had before the skin made it larger, which grows with the text
-            Font font = label.LabelSettings.Font ?? label.GetThemeFont("font");
-            Vector2 room = originalLabelSizes.GetValueOrDefault(label, label.Size);
-
-            if (label.GetParent() is SubViewport viewport)
-            {
-                room = new(Math.Min(room.X, viewport.Size.X), room.Y);
-            }
-
-            Vector2 needed = font.GetStringSize(label.Text, HorizontalAlignment.Left, -1, fitted.size);
-            needed.Y = Math.Max(needed.Y, font.GetHeight(fitted.size));
-            float fit = Math.Min(needed.X > room.X && room.X > 0 ? room.X / needed.X : 1, needed.Y > room.Y && room.Y > 0 ? room.Y / needed.Y : 1);
-
-            // Never smaller than the game's own size
-            int smallest = originalLabelSettings.GetValueOrDefault(label)?.FontSize ?? 1;
-            label.LabelSettings.FontSize = Math.Max(Math.Min(smallest, fitted.size), (int)(fitted.size * fit));
-            scaledPanelLabels[label] = (fitted.size, label.Text);
-        }
-    }
-
-    /// <summary>
-    /// Hides the HUD parts the skin turns off, and sets its combo color and panel opacity
-    /// </summary>
-    private void applyHudStyle()
-    {
-        SkinStyle style = SkinManager.Instance.Skin.Style;
-
-        foreach (Node3D node in hiddenBySkin)
-        {
-            if (IsInstanceValid(node))
-            {
-                node.Visible = true;
-            }
-        }
-
-        hiddenBySkin.Clear();
-
-        foreach (string part in style.Hidden)
-        {
-            if (!SkinStyle.PARTS.TryGetValue(part, out string[] paths))
-            {
-                continue;
-            }
-
-            foreach (string path in paths)
-            {
-                Node node = HudManager.GetNodeOrNull(path);
-
-                if (node is Node3D node3D)
-                {
-                    node3D.Visible = false;
-                    hiddenBySkin.Add(node3D);
-                }
-                else if (node is CanvasItem item)
-                {
-                    // Panel texts are shown again by their panel every game
-                    item.Visible = false;
-                }
-            }
-        }
-
-        if (HudManager.GetNodeOrNull("Combo/Label") is Label3D combo)
-        {
-            if (!originalLabel3DColors.ContainsKey(combo))
-            {
-                originalLabel3DColors[combo] = combo.Modulate;
-                originalLabel3DOutlines[combo] = combo.OutlineModulate;
-            }
-
-            Color? comboColor = SkinStyle.ParseColor(style.ComboColor);
-            combo.Modulate = comboColor ?? originalLabel3DColors[combo];
-
-            // The combo's outline fades with it
-            Color outline = originalLabel3DOutlines[combo];
-            outline.A *= comboColor?.A ?? 1;
-            combo.OutlineModulate = outline;
-        }
-
-        // The ring around the combo multiplier takes the skin's color and opacity
-        if (HudManager.GetNodeOrNull("PanelLeft/PanelLeftViewport/MultiplierProgress") is CanvasItem ring)
-        {
-            if (!originalItemColors.ContainsKey(ring))
-            {
-                originalItemColors[ring] = ring.Modulate;
-            }
-
-            ring.Modulate = SkinStyle.ParseColor(style.ComboRingColor) ?? originalItemColors[ring];
-        }
-
-        float panelTransparency = 1 - (float)Math.Clamp(style.PanelOpacity ?? 1, 0, 1);
-
-        foreach (string panel in new[] { "PanelLeft", "PanelRight" })
-        {
-            if (HudManager.GetNodeOrNull(panel) is GeometryInstance3D geometry)
-            {
-                geometry.Transparency = panelTransparency;
-            }
-        }
-
-        applyPanelLayout(style);
-        applyComboLayout(style);
-        applyPanelExtras(style);
-    }
-
-    /// <summary>
-    /// Moves the side panels apart by the skin's gap and turns them by its angle. The gap is in panel pixels, 100 to a
-    /// unit; the angle is a fraction of a half turn, which puts the game's own angle of 10 degrees near 0.05.
-    /// </summary>
-    private void applyPanelLayout(SkinStyle style)
-    {
-        undoPanelLayout();
-
-        if (style.PanelGap == 0 && style.PanelAngle == null)
-        {
-            return;
-        }
-
-        panelLeftBeforeSkin = PanelLeft.Transform;
-        panelRightBeforeSkin = PanelRight.Transform;
-
-        float gap = (float)Math.Clamp(style.PanelGap, -200, 400) / 100;
-
-        foreach ((MeshInstance3D panel, float side) in new[] { (PanelLeft, -1f), (PanelRight, 1f) })
-        {
-            Transform3D transform = panel.Transform;
-            transform.Origin += new Vector3(side * gap, 0, 0);
-
-            if (style.PanelAngle is double angle)
-            {
-                // Turned toward the playfield, the same way the game turns it, around the panel's own middle
-                float turn = transform.Basis.GetEuler().Y;
-                float direction = turn == 0 ? -side : Math.Sign(turn);
-                transform.Basis = new Basis(Vector3.Up, direction * (float)Math.Clamp(angle * Math.PI, -Math.PI / 3, Math.PI / 3));
-            }
-
-            panel.Transform = transform;
-        }
-    }
-
-    private void undoPanelLayout()
-    {
-        if (panelLeftBeforeSkin is Transform3D left)
-        {
-            PanelLeft.Transform = left;
-        }
-
-        if (panelRightBeforeSkin is Transform3D right)
-        {
-            PanelRight.Transform = right;
-        }
-
-        panelLeftBeforeSkin = null;
-        panelRightBeforeSkin = null;
-    }
-
-    /// <summary>
-    /// Sizes the combo number on the playfield and places it at the skin's height, in percent of the playfield from its
-    /// top edge
-    /// </summary>
-    private void applyComboLayout(SkinStyle style)
-    {
-        if (HudManager.GetNodeOrNull("Combo/Label") is not Label3D combo)
-        {
-            return;
-        }
-
-        if (comboFontSize < 0)
-        {
-            comboFontSize = combo.FontSize;
-            comboPosition = combo.Position;
-        }
-
-        combo.FontSize = Math.Max(1, (int)Math.Round(comboFontSize * style.ComboSize / 100));
-
-        if (style.ComboPosition is double percent)
-        {
-            // The playfield seen at the label's depth: same size on screen as the grid at the camera's distance
-            float depth = Camera.Position.Z - comboPosition.Z;
-            float half = (float)(Constants.GRID_SIZE / 2) * depth / Math.Max(0.01f, Camera.Position.Z);
-            combo.Position = new Vector3(comboPosition.X, half - (float)Math.Clamp(percent, -50, 150) / 100 * 2 * half, comboPosition.Z);
-        }
-        else
-        {
-            combo.Position = comboPosition;
-        }
-    }
-
-    /// <summary>
-    /// Adds the grade and pause count to the left panel when the skin wants them
-    /// </summary>
-    private void applyPanelExtras(SkinStyle style)
-    {
-        var viewport = HudManager.GetNodeOrNull<SubViewport>("PanelLeft/PanelLeftViewport");
-
-        if (viewport == null)
-        {
-            return;
-        }
-
-        Label score = viewport.GetNode<Label>("Score");
-        gradeLabel ??= panelLabel(viewport, score, "Grade", 0.13f, 1);
-        pausesLabel ??= panelLabel(viewport, score, "Pauses", 0.95f, 0.5f);
-
-        bool panelShown = !settings.SimpleHUD && !settings.SuperSimpleHUD;
-        gradeLabel.Visible = style.ShowGrade && panelShown;
-        pausesLabel.Visible = style.ShowPauses && panelShown;
-        gradeLabel.LabelSettings = score.LabelSettings;
-        pausesLabel.LabelSettings = (LabelSettings)score.LabelSettings.Duplicate();
-        pausesLabel.LabelSettings.FontSize = Math.Max(1, score.LabelSettings.FontSize / 2);
-        updatePanelExtras();
-    }
-
-    private static Label panelLabel(SubViewport viewport, Label template, string name, float height, float scale)
-    {
-        var label = new Label
-        {
-            Name = name,
-            AnchorLeft = 0,
-            AnchorRight = 1,
-            AnchorTop = height,
-            AnchorBottom = height,
-            OffsetTop = -40 * scale,
-            OffsetBottom = 40 * scale,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            AutoTranslateMode = AutoTranslateModeEnum.Disabled,
-            Theme = template.Theme,
-        };
-
-        viewport.AddChild(label);
-
-        return label;
-    }
-
-    private void updatePanelExtras()
-    {
-        if (Attempt == null)
-        {
-            return;
-        }
-
-        if (gradeLabel?.Visible == true)
-        {
-            gradeLabel.Text = Grade(Attempt.Hits + Attempt.Misses == 0 ? 100 : Attempt.Accuracy);
-        }
-
-        if (pausesLabel?.Visible == true)
-        {
-            pausesLabel.Text = string.Format(util.I18n.LocaleCulture, util.I18n.Tr("{0} pauses"), Attempt.Pauses);
-        }
     }
 
     /// <summary>
@@ -550,9 +188,12 @@ public partial class Runner : Node3D
     public override void _Process(double delta)
     {
         backgroundVideo?.Update();
-        updatePanelExtras();
-        fitPanelLabels();
-        updateHudLayout();
+        if (Attempt != null)
+        {
+            hudSkin.UpdatePanelExtras(Grade(Attempt.Hits + Attempt.Misses == 0 ? 100 : Attempt.Accuracy), (int)Attempt.Pauses);
+        }
+
+        hudSkin.Update();
 
         // more reliable
         ulong now = Time.GetTicksUsec();
@@ -869,10 +510,7 @@ public partial class Runner : Node3D
         }
         Camera.Fov = (float)(double)settings.FoV;
         applyBackgroundImage();
-        undoHudLayout();
-        applyHudFont();
-        applyHudStyle();
-        applyHudLayout(SkinManager.Instance.Skin.Style);
+        hudSkin.Apply();
         applySkinEffects();
 
         // temp until skinning support
@@ -1288,7 +926,7 @@ public partial class Runner : Node3D
     /// </summary>
     private void resetHudItems()
     {
-        undoPanelLayout();
+        hudSkin.UndoPanelLayout();
 
         PanelLeft.Translate(new Vector3(-(float)panelOffset, 0, 0));
         PanelRight.Translate(new Vector3((float)panelOffset, 0, 0));

@@ -28,6 +28,7 @@ public partial class HudPreview : Node
     private TextureRect health;
 
     private ShaderMaterial multiplierProgress;
+    private HudSkin hudSkin;
 
     private string hudState;
     private float healthWidth;
@@ -76,6 +77,7 @@ public partial class HudPreview : Node
         health = root.GetNode<TextureRect>("Health/HealthViewport/Main");
 
         multiplierProgress?.SetShaderParameter("sides", multiplier_increment);
+        hudSkin = new HudSkin(this, root, root.GetNode<Camera3D>("Camera3D"), root.GetNode<Node3D>("PanelLeft"), root.GetNode<Node3D>("PanelRight"));
 
         preview.NoteJudged += onNoteJudged;
         preview.Restarted += reset;
@@ -130,6 +132,10 @@ public partial class HudPreview : Node
         missOpacity = Mathf.MoveToward(missOpacity, 0.62f, (float)delta * 1.5f);
         hits.Modulate = new(1, 1, 1, hitOpacity);
         misses.Modulate = new(1, 1, 1, missOpacity);
+
+        uint total = Hits + Misses;
+        hudSkin.UpdatePanelExtras(Runner.Grade(total == 0 ? 100 : (double)Hits / total * 100), 0);
+        hudSkin.Update();
     }
 
     /// <summary>
@@ -146,6 +152,9 @@ public partial class HudPreview : Node
         TitlePreview.Instance?.UpdateSkin();
 
         combo.Visible = !settings.SuperSimpleHUD && !settings.AltComboCounter;
+
+        // The skin's look last: it hides parts and restyles what the lines above showed
+        hudSkin?.Apply();
     }
 
     private void reset()

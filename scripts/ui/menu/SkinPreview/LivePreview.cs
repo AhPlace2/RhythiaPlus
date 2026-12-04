@@ -5,7 +5,8 @@ using Godot;
 /// Plays a short looping pattern in the settings preview, so note, camera and cursor settings can be seen while
 /// changing them: approach rate and distance, fade in and out, note size and opacity, pushback, field of view,
 /// camera parallax, cursor scale and opacity, and the skin's note colors. One note per loop is missed on purpose
-/// so <see cref="HudPreview"/> can show miss popups and the health bar.
+/// so <see cref="HudPreview"/> can show miss popups and the health bar. The skin's background, hit effect and HUD look
+/// show like in game.
 /// </summary>
 public partial class LivePreview : Node3D
 {
@@ -42,6 +43,16 @@ public partial class LivePreview : Node3D
     private Vector3 cameraOrigin;
     private double time;
     private bool running;
+    private HudPreview hud;
+    private HitEffects hitEffects;
+
+    // The skin's space, drawn on its own under the background like the game draws it
+    private SubViewport spaceView;
+    private string spaceName;
+
+    // What the background was laid out for, to lay it out again when the view or the field of view changes
+    private Vector2 backgroundView;
+    private float backgroundFov;
 
     /// <summary>
     /// A note reached the grid: true when the cursor hit it
@@ -90,7 +101,11 @@ public partial class LivePreview : Node3D
             },
         };
         AddChild(notes);
-        AddChild(new HudPreview());
+        hud = new HudPreview();
+        AddChild(hud);
+        hitEffects = new HitEffects { Name = "HitEffects" };
+        AddChild(hitEffects);
+        NoteJudged += onNoteJudged;
 
         applySkin(SkinManager.Instance.Skin);
         SkinManager.Instance.Loaded += applySkin;
@@ -110,6 +125,12 @@ public partial class LivePreview : Node3D
 
     private void applySkin(SkinProfile skin)
     {
+        hitEffects.Setup(null, SettingsManager.Instance.Settings);
+        applyBackground();
+
+        // After the HUD parts of the preview took the new skin's pictures
+        Callable.From(hud.RefreshHud).CallDeferred();
+
         noteMesh = skin.NoteMesh;
 
         if (noteMesh == null)
@@ -141,12 +162,127 @@ public partial class LivePreview : Node3D
         notes.Multimesh.Mesh = noteMesh;
     }
 
+    /// <summary>
+    /// Shows the skin's background pictures, color and moving shapes behind the preview, like in game
+    /// </summary>
+    private void applyBackground()
+    {
+        SkinProfile skin = SkinManager.Instance.Skin;
+
+        if (!BackgroundEffects.Wanted(skin))
+        {
+            Background?.GetParent()?.RemoveChild(Background);
+            Background?.QueueFree();
+            Background = null;
+            removeSpace();
+
+            return;
+        }
+
+        if (Background == null || !IsInstanceValid(Background))
+        {
+            Background = new BackgroundEffects();
+            camera.AddChild(Background);
+        }
+
+        backgroundView = GetViewport().GetVisibleRect().Size;
+        backgroundFov = camera.Fov;
+        Background.Setup(null, backgroundFov, backgroundView, null, this);
+        applySpace(skin);
+    }
+
+    /// <summary>
+    /// Draws the space the game shows with the skin, when it shows through the skin's background
+    /// </summary>
+    private void applySpace(SkinProfile skin)
+    {
+        bool filled = skin.Style.BackgroundColor != null && SettingsManager.Instance.Settings.GameSpace.Value == "skin";
+
+        if (filled && skin.Style.SpaceOpacity <= 0)
+        {
+            removeSpace();
+            Background.ShowSpace(null);
+
+            return;
+        }
+
+        if (spaceView == null)
+        {
+            spaceView = new SubViewport
+            {
+                Name = "SpaceView",
+                OwnWorld3D = true,
+                RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+            };
+            AddChild(spaceView);
+        }
+
+        spaceView.Size = (Vector2I)backgroundView;
+        BaseSpace next = SkinManager.NewGameSpace(skin, out string name);
+
+        if (Space == null || !IsInstanceValid(Space) || name != spaceName)
+        {
+            Space?.QueueFree();
+            Space = next;
+            spaceName = name;
+            spaceView.AddChild(Space);
+        }
+        else
+        {
+            next.Free();
+        }
+
+        Space.Load();
+        Background.ShowSpace(spaceView.GetTexture());
+    }
+
+    private void removeSpace()
+    {
+        spaceView?.QueueFree();
+        spaceView = null;
+        Space = null;
+        spaceName = null;
+    }
+
+    /// <summary>
+    /// The space drawn under the preview's background, or null when none shows
+    /// </summary>
+    public BaseSpace Space { get; private set; }
+
+    private void onNoteJudged(int index, bool hit)
+    {
+        if (!hit)
+        {
+            return;
+        }
+
+        Color[] colors = SkinManager.Instance.Skin.NoteColors;
+        Color color = colors.Length > 0 ? colors[index % colors.Length] : Colors.White;
+        hitEffects.Spawn(pattern[index], color);
+        Background?.NoteHit(color);
+    }
+
+    /// <summary>
+    /// The background shown behind the preview, or null when the skin has none
+    /// </summary>
+    public BackgroundEffects Background { get; private set; }
+
     public override void _Process(double delta)
     {
-        if (!IsVisibleInTree() || SettingsMenu.Instance?.WasSkinPreviewToggled == false)
+        bool shown = IsVisibleInTree() && SettingsMenu.Instance?.WasSkinPreviewToggled != false;
+
+        // The space is drawn only while the preview shows
+        spaceView?.RenderTargetUpdateMode = shown ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
+
+        if (!shown)
         {
             running = false;
             return;
+        }
+
+        if (Background != null && (GetViewport().GetVisibleRect().Size != backgroundView || !Mathf.IsEqualApprox(camera.Fov, backgroundFov)))
+        {
+            applyBackground();
         }
 
         var settings = SettingsManager.Instance.Settings;

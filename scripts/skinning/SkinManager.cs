@@ -410,6 +410,17 @@ public partial class SkinManager : Node
         return mesh;
     }
 
+    /// <summary>
+    /// A new copy of the space the game shows with <paramref name="skin"/>, and the name of that space
+    /// </summary>
+    public static BaseSpace NewGameSpace(SkinProfile skin, out string name)
+    {
+        var settings = SettingsManager.Instance.Settings;
+        name = settings.GameSpace == "skin" ? skin.Config.GameSpace : settings.GameSpace;
+
+        return loadSpace($"res://prefabs/spaces/{name}.tscn");
+    }
+
     private static BaseSpace loadSpace(string path)
     {
         return GD.Load<PackedScene>(resourceExists(path) ? path : "res://prefabs/spaces/void.tscn").Instantiate<Node3D>() as BaseSpace;

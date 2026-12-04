@@ -65,7 +65,7 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Menus keep working after playing a map (later tests check filters and the now-playing card)", menusAfterPlaying));
         // After a map was played, so the cached game scene has to pick up the new skin
         tests.Add(("Steam skin packs (.rhs) install as a skin with a note image", rhsSkinInstall));
-        tests.Add(("Steam skin packs with a 3D note model, a hit sound and a grid use them", rhsNoteModel));
+        tests.Add(("Steam skin packs with a 3D note model, a hit sound and a grid use them, also in the settings preview", rhsNoteModel));
         tests.Add(("A skin's background video plays in game (set RHYTHIA_TEST_VIDEO to a video file)", backgroundVideoPlays));
         tests.Add(("An installed skin plays and is captured (set RHYTHIA_TEST_SKIN to its name)", installedSkinScreenshot));
         tests.Add(("Skin packs install, play and are captured (set RHYTHIA_TEST_PACKS to .rhs files split by ;)", skinPackScreenshots));
@@ -626,7 +626,9 @@ public partial class SmokeTestRunner : Node
                     "config",
                     """
                     {"NoteScale":{"Value":1},"BackgroundGridEnabled":{"Value":true},"BackgroundGridCellSize":{"Value":640},
-                    "BackgroundGridCenterGap":{"Value":2200},"BackgroundGridSpeedMultiplier":{"Value":1.5},"BackgroundGridFadeFalloff":{"Value":2.7}}
+                    "BackgroundGridCenterGap":{"Value":2200},"BackgroundGridSpeedMultiplier":{"Value":1.5},"BackgroundGridFadeFalloff":{"Value":2.7},
+                    "BackgroundRed":{"Value":0},"BackgroundGreen":{"Value":0},"BackgroundBlue":{"Value":40},
+                    "InterfaceTextColorRed":{"Value":255},"InterfaceTextColorGreen":{"Value":0},"InterfaceTextColorBlue":{"Value":0}}
                     """u8.ToArray()
                 );
                 add("noteSkin/square.obj", System.Text.Encoding.UTF8.GetBytes(model));
@@ -711,6 +713,40 @@ public partial class SmokeTestRunner : Node
                     SoundManager.HitSound.Stream is AudioStreamWav { Data.Length: 800 },
                     $"the hit sound plays as {SoundManager.HitSound.Stream?.GetType().Name}, not the pack's wav"
                 );
+            }
+
+            // The settings preview shows the skin like the game does: its background color, its grid and its HUD colors
+            string spaceBefore = settings.GameSpace.Value;
+            settings.GameSpace.Value = "skin";
+            SettingsMenu menu = SettingsMenu.Instance;
+            menu.ShowMenu(true);
+            await seconds(0.4);
+
+            if (!menu.WasSkinPreviewToggled)
+            {
+                menu.ToggleSkinPreview();
+            }
+
+            try
+            {
+                await seconds(0.5);
+                var preview = (LivePreview)menu.FindChild("LivePreview", true, false);
+                Label score = preview.GetParent().GetNode<Label>("PanelLeft/PanelLeftViewport/Score");
+                check(
+                    preview.Background != null && preview.Space is spaces.Grid,
+                    $"the preview shows {(preview.Background == null ? "no background" : "a background")} over {preview.Space?.GetType().Name ?? "no space"}"
+                );
+                check(
+                    score.LabelSettings?.FontColor is Color text && text.R > 0.9f && text.G < 0.1f,
+                    $"the preview's score is colored {score.LabelSettings?.FontColor}, not the skin's red"
+                );
+            }
+            finally
+            {
+                menu.ToggleSkinPreview();
+                menu.HideMenu();
+                await seconds(0.4);
+                settings.GameSpace.Value = spaceBefore;
             }
         }
         finally
@@ -1203,6 +1239,24 @@ public partial class SmokeTestRunner : Node
                 await seconds(1);
                 GetViewport().GetTexture().GetImage().SavePng($"{OS.GetUserDataDir()}/smoke/packs/{i}.png");
                 await leaveGame();
+
+                // The same skin in the settings preview
+                SettingsMenu menu = SettingsMenu.Instance;
+                menu.ShowMenu(true);
+                await seconds(0.4);
+
+                if (!menu.WasSkinPreviewToggled)
+                {
+                    menu.ToggleSkinPreview();
+                }
+
+                await seconds(1.5);
+                var panel = menu.GetNode<Control>("SkinPreviewPanel");
+                Rect2I area = new((Vector2I)panel.GetGlobalRect().Position, (Vector2I)panel.GetGlobalRect().Size);
+                GetViewport().GetTexture().GetImage().GetRegion(area).SavePng($"{OS.GetUserDataDir()}/smoke/packs/{i}-preview.png");
+                menu.ToggleSkinPreview();
+                menu.HideMenu();
+                await seconds(0.4);
             }
             finally
             {

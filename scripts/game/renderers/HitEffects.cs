@@ -76,7 +76,8 @@ public partial class HitEffects : Node3D
     }
 
     /// <summary>
-    /// Starts showing the current skin's hit effect for the game <paramref name="runner"/> plays
+    /// Starts showing the current skin's hit effect for the game <paramref name="runner"/> plays, or with no runner
+    /// for the hits passed to <see cref="Spawn"/>
     /// </summary>
     public void Setup(Runner runner, SettingsProfile settings)
     {
@@ -90,7 +91,7 @@ public partial class HitEffects : Node3D
         pieces.Multimesh.InstanceCount = 0;
         pieces.Multimesh.Mesh = SkinManager.Instance.Skin.NoteMesh;
 
-        if (style.HitEffect != null)
+        if (style.HitEffect != null && runner != null)
         {
             runner.HitResultChanged += onHit;
         }
@@ -104,14 +105,27 @@ public partial class HitEffects : Node3D
 
     private void onHit(int noteIndex, HitResult result)
     {
-        if (result != HitResult.Hit || runner?.Attempt == null || effects.Count >= max_effects)
+        if (result != HitResult.Hit || runner?.Attempt == null)
         {
             return;
         }
 
         Note note = runner.Attempt.Map.Notes[noteIndex];
         Color[] colors = SkinManager.Instance.Skin.NoteColors;
-        Color noteColor = colors.Length > 0 ? colors[note.Index % colors.Length] : Colors.White;
+        Spawn(new(note.X, note.Y), colors.Length > 0 ? colors[note.Index % colors.Length] : Colors.White);
+    }
+
+    /// <summary>
+    /// Shows the skin's hit effect for a note of <paramref name="noteColor"/> hit at <paramref name="position"/>, in
+    /// grid units
+    /// </summary>
+    public void Spawn(Vector2 position, Color noteColor)
+    {
+        if (style?.HitEffect == null || effects.Count >= max_effects)
+        {
+            return;
+        }
+
         Color? effectColor = SkinStyle.ParseColor(style.HitEffectColor);
         float[] angles = [];
 
@@ -132,7 +146,7 @@ public partial class HitEffects : Node3D
             noteColor = effectColor ?? noteColor;
         }
 
-        effects.Add(new(Time.GetTicksUsec() / 1e6, new(note.X, note.Y), noteColor, angles));
+        effects.Add(new(Time.GetTicksUsec() / 1e6, position, noteColor, angles));
     }
 
     public override void _Process(double delta)

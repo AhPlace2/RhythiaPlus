@@ -32,6 +32,10 @@ public partial class BackgroundEffects : MeshInstance3D
         uniform sampler2D layers : filter_linear;
         uniform sampler2D behind : hint_screen_texture, filter_nearest;
 
+        // The space drawn somewhere else, as the screen shows it, to use instead of what is behind
+        uniform bool use_space_view = false;
+        uniform sampler2D space_view : filter_linear;
+
         // The skin's background color under everything, and how strongly the space's scenery (tunnel, grid) lights
         // up over it and the pictures, as the skin's background effects do
         uniform bool filled = false;
@@ -49,7 +53,7 @@ public partial class BackgroundEffects : MeshInstance3D
 
         void fragment() {
             vec4 top = texture(layers, SCREEN_UV);
-            vec3 below = to_screen(texture(behind, SCREEN_UV).rgb);
+            vec3 below = use_space_view ? texture(space_view, SCREEN_UV).rgb : to_screen(texture(behind, SCREEN_UV).rgb);
             vec3 shown = filled
                 ? clamp(top.rgb + fill * (1.0 - top.a) + below * space_opacity, 0.0, 1.0)
                 : top.rgb + below * (1.0 - top.a);
@@ -214,7 +218,8 @@ public partial class BackgroundEffects : MeshInstance3D
     /// <summary>
     /// Shows the current skin's background for a game seen with the field of view <paramref name="fov"/> in a view of
     /// <paramref name="view"/> pixels. <paramref name="video"/> is the texture of the playing video, or null.
-    /// Pictures placed in the space go in <paramref name="playfield"/>, which has the notes' units.
+    /// Pictures placed in the space go in <paramref name="playfield"/>, which has the notes' units. Without a
+    /// <paramref name="runner"/>, the accent follows the hits passed to <see cref="NoteHit"/>.
     /// </summary>
     public void Setup(Runner runner, float fov, Vector2 view, Texture2D video, Node3D playfield)
     {
@@ -277,11 +282,14 @@ public partial class BackgroundEffects : MeshInstance3D
         display.SetShaderParameter("fill", fill is Color color ? new Vector3(color.R, color.G, color.B) : Vector3.Zero);
         display.SetShaderParameter("space_opacity", (float)style.SpaceOpacity);
 
-        runner.HitResultChanged -= onHit;
-
-        if (style.AccentFromHitNote)
+        if (runner != null)
         {
-            runner.HitResultChanged += onHit;
+            runner.HitResultChanged -= onHit;
+
+            if (style.AccentFromHitNote)
+            {
+                runner.HitResultChanged += onHit;
+            }
         }
     }
 
@@ -428,6 +436,27 @@ public partial class BackgroundEffects : MeshInstance3D
     }
 
     private void setAccent(Color color) => shapes.SetShaderParameter("accent", color);
+
+    /// <summary>
+    /// Shows the space drawn into <paramref name="view"/> under the background, instead of the scene behind it; null
+    /// to show the scene behind again
+    /// </summary>
+    public void ShowSpace(Texture2D view)
+    {
+        display.SetShaderParameter("use_space_view", view != null);
+        display.SetShaderParameter("space_view", view);
+    }
+
+    /// <summary>
+    /// A note of <paramref name="color"/> was hit: the shapes take its color when the skin wants that
+    /// </summary>
+    public void NoteHit(Color color)
+    {
+        if (style?.AccentFromHitNote == true)
+        {
+            setAccent(color);
+        }
+    }
 
     private void onHit(int noteIndex, HitResult result)
     {
