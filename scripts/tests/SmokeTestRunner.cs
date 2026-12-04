@@ -2235,9 +2235,22 @@ public partial class SmokeTestRunner : Node
 
         Vector2 position = control.GetGlobalTransformWithCanvas() * (control.Size / 2);
 
-        await moveMouse(position);
+        // Right after the control under the mouse changes (a button turning into "Installed"), Godot takes the first
+        // pushed move as leaving that control at the old place, so the move is sent again before the click counts as
+        // blocked
+        Control hovered = null;
 
-        Control hovered = GetViewport().GuiGetHoveredControl();
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            await moveMouse(position);
+            hovered = GetViewport().GuiGetHoveredControl();
+
+            if (hovered == control || (hovered != null && control.IsAncestorOf(hovered)))
+            {
+                break;
+            }
+        }
+
         check(
             hovered == control || (hovered != null && control.IsAncestorOf(hovered)),
             $"click on '{describe(control)}' at {position} (screen {control.GetViewportRect().Size}) would hit '{hovered?.GetPath()}' instead"
