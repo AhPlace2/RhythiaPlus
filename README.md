@@ -70,7 +70,7 @@ The full list is in [NOTICE.md](NOTICE.md) and the git history.
 | ![Home with the now-playing card](docs/media/home.jpg) | ![Song list and modifiers](docs/media/play.jpg) |
 | **Browse rhythia.com with previews** | **Filters and collections** |
 | ![Browse](docs/media/browse.jpg) | ![Filters](docs/media/filters.jpg) |
-| **Settings preview playing notes and the HUD** | **The preview showing a skin pack's background** |
+| **Settings preview playing notes and the HUD** | **The preview playing a skin pack's background video** |
 | ![Settings preview playing notes and the HUD](docs/media/settings.jpg) | ![Settings preview with a skin pack](docs/media/settings-skin.jpg) |
 | **Your own hit and miss sounds** | |
 | ![Hit and miss sound picker](docs/media/sounds.jpg) | |
