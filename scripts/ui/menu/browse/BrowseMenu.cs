@@ -1464,7 +1464,7 @@ public partial class BrowseMenu : Panel
     {
         // Redirects are followed manually so every hop is checked against the host allowlist
         var client = new HttpClient(new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(60) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("RhythiaClient/1.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("RhythiaPlus/1.0");
 
         return client;
     }

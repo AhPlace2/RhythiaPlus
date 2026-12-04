@@ -1,0 +1,32 @@
+# Notice
+
+**Rhythia Plus** is a modified version of [Rhythia](https://github.com/Rhythia/Client)
+(formerly *Sound Space Plus*), created by the Rhythia Org and its contributors.
+
+It is distributed under the same license, the
+[GNU Affero General Public License v3.0](LICENSE). The complete source code of every
+release is available from this repository at that release's tag.
+
+Rhythia Plus is not made by, affiliated with, or endorsed by the Rhythia Org,
+CAPO Games, Steam Rhythia or rhythia.com. Maps shown in the in-game Browse menu are
+downloaded from rhythia.com and belong to their respective mappers.
+
+## Modifications
+
+Modified by AhPlace2, starting 2026-12-04. Changes compared to the upstream `indev` branch:
+
+- Renamed to Rhythia Plus, with its own user folder, installer ID and update channel,
+  and a one-time import of maps, scores and settings from an existing Rhythia install
+- In-game browser for rhythia.com maps, colorsets, cursors and borders, with song
+  previews, a details panel and one-click download that opens the map in Play
+- Play menu: map filters and collections popup, Date Added sort, per-map offset
+- Gameplay: Sudden Death modifier, pitch lock, incompatible-modifier handling,
+  rebindable keys, colorset editor, playfield offset, skinnable cursor trail
+- Replay analysis overlay (hit timing bar, miss markers, frame stats)
+- Settings search, top bar keyboard shortcuts, clickable notifications
+- Bug fixes, including a crash on exit in release builds and several map metadata issues
+- In-game smoke tests and a QA script (`tools/qa.ps1`)
+- Several open upstream pull requests merged early (#156, #184, #189, #190, #191,
+  #205, #206, #207, #210)
+
+The full list of changes is the git history of this repository.

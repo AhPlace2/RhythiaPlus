@@ -169,6 +169,15 @@ public partial class SmokeTestRunner : Node
             await shot("play-sort");
             sort.ButtonPressed = false;
 
+            if (RhythiaImport.SourceFolder != null)
+            {
+                OptionPopup import = RhythiaImport.Offer();
+                await shot("import-rhythia");
+                import.Hide();
+                await waitUntil(() => !IsInstanceValid(import) || !import.IsVisibleInTree(), 5, "import popup did not close");
+                await seconds(0.5);
+            }
+
             await openMenu("Home");
 
             SettingsMenu settings = SettingsMenu.Instance;

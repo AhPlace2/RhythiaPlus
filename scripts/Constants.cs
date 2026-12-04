@@ -54,4 +54,10 @@ public partial class Constants : Node
         { "English (United States)", "en_US" },
         { "Italian (Italy)", "it_IT" },
     };
+
+    // Runs on first use of the user folder, so a queued Rhythia import lands before the database or settings load
+    static Constants()
+    {
+        RhythiaImport.RunPending();
+    }
 }

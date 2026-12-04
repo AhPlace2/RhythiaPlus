@@ -63,6 +63,8 @@ public partial class MainMenu : BaseScene
         {
             button.TooltipText = $"Ctrl+{shortcut++}";
         }
+
+        RhythiaImport.OfferOnce();
     }
 
     /// <summary>

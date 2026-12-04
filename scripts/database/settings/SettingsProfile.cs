@@ -458,6 +458,11 @@ public partial class SettingsProfile
 
     [Order]
     /// <summary>
+    /// Copies maps, scores and settings from an existing Rhythia install
+    /// </summary>
+    public SettingsItem<Variant> ImportRhythia { get; private set; }
+
+    /// <summary>
     /// Import settings from previous (nightly) version
     /// </summary>
     public SettingsItem<Variant> ImportNightlyProfile { get; private set; }
@@ -1452,6 +1457,24 @@ public partial class SettingsProfile
                 I18n.Locale = Constants.ALIAS_TO_LANGCODE.GetValueOrDefault(value) ?? Constants.SUPPORTED_LANGUAGES[0];
             },
             List = new(Constants.SUPPORTED_LANGUAGES[0]) { Values = Constants.ALIAS_TO_LANGCODE.Keys.ToList() },
+        };
+
+        ImportRhythia = new(default)
+        {
+            Id = "ImportRhythia",
+            Title = "Import from Rhythia",
+            Description = "Copies maps, scores, replays, skins and settings from an existing Rhythia install. The game restarts once.",
+            Section = SettingsSection.Other,
+            Buttons =
+            [
+                new()
+                {
+                    Title = "Import",
+                    Description = "Import from Rhythia and restart",
+                    OnPressed = () => RhythiaImport.Offer(),
+                },
+            ],
+            SaveToDisk = false,
         };
 
         ImportNightlyProfile = new(default)

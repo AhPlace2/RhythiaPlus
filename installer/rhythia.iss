@@ -2,19 +2,19 @@
 ; SEE THE DOCUMENTATION FOR DETAILS ON CREATING INNO SETUP SCRIPT FILES!
 ; Non-commercial use only.
 
-#define MyAppName "Rhythia"
+#define MyAppName "Rhythia Plus"
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 #define MyAppVersion AppVersion
-#define MyAppPublisher "Rhythia Org"
-#define MyAppURL "https://github.com/Rhythia"
+#define MyAppPublisher "AhPlace2"
+#define MyAppURL "https://github.com/AhPlace2/RhythiaPlus"
 #define EscapeConstArgument(Value) StringChange(StringChange(StringChange(Value, "%", "%25"), ",", "%2c"), "}", "%7d")
 
 [Setup]
 ; NOTE: The value of AppId uniquely identifies this application. Do not use the same AppId value in installers for other applications.
 ; (To generate a new GUID, click Tools | Generate GUID inside the IDE.)
-AppId={{58B8F9FB-4F1F-4953-BEA4-C7FA437761D9}
+AppId={{7588FC95-B3D7-4D34-A5B0-150A1894961E}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 ;AppVerName={cm:NameAndVersion,{#EscapeConstArgument(MyAppName)},{#EscapeConstArgument(MyAppVersion)}}
@@ -30,7 +30,7 @@ InfoAfterFile=ReadMe.rtf
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir={#OutputDir}
-OutputBaseFilename=Rhythia Installer
+OutputBaseFilename=Rhythia Plus Installer
 SetupIconFile=..\textures\icon.ico
 SolidCompression=yes
 WizardStyle=modern dark polar
@@ -47,7 +47,7 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files.
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\Rhythia.exe"; Tasks: startmenuicon
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\Rhythia.exe"; Tasks: desktopicon
+Name: "{group}\{#MyAppName}"; Filename: "{app}\RhythiaPlus.exe"; Tasks: startmenuicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\RhythiaPlus.exe"; Tasks: desktopicon
 Name: "{group}\{cm:ProgramOnTheWeb,{#MyAppName}}"; Filename: "{#MyAppURL}"
 

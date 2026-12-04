@@ -107,21 +107,21 @@ jobs:
       - name: Verify exports exist
         shell: bash
         run: |
-          test -f "builds/Windows Desktop/Rhythia.exe" || { echo "::error::Windows export missing"; exit 1; }
-          test -f "builds/Linux/Rhythia.x86_64" || { echo "::error::Linux export missing"; exit 1; }
-          test -f "builds/macOS/Rhythia.zip" || { echo "::error::macOS export missing"; exit 1; }
+          test -f "builds/Windows Desktop/RhythiaPlus.exe" || { echo "::error::Windows export missing"; exit 1; }
+          test -f "builds/Linux/RhythiaPlus.x86_64" || { echo "::error::Linux export missing"; exit 1; }
+          test -f "builds/macOS/RhythiaPlus.zip" || { echo "::error::macOS export missing"; exit 1; }
 
       - name: Compress exports
         run: |
           mkdir -p dist
           (cd "builds/Windows Desktop" && zip -r "$GITHUB_WORKSPACE/dist/windows.zip" .)
           (cd "builds/Linux" && zip -r "$GITHUB_WORKSPACE/dist/linux.zip" .)
-          cp builds/macOS/Rhythia.zip dist/macos.zip
+          cp builds/macOS/RhythiaPlus.zip dist/macos.zip
 
       - name: Upload Windows build for installer
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: rhythia-windows
+          name: rhythia-plus-windows
           path: builds/Windows Desktop/
           if-no-files-found: error
 
@@ -150,7 +150,7 @@ jobs:
 
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: rhythia-windows
+          name: rhythia-plus-windows
           path: builds/Windows Desktop/
 
       - name: Build installer

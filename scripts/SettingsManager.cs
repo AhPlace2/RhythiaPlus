@@ -222,7 +222,7 @@ public partial class SettingsManager : Node
 
         var popup = new OptionPopup("Restart required.", "Would you like to restart the game?");
 
-        popup.AddOption("Restart", Callable.From(restartGame));
+        popup.AddOption("Restart", Callable.From(RestartGame));
         popup.AddOption(
             "Restart And Copy",
             Callable.From(() =>
@@ -266,7 +266,7 @@ public partial class SettingsManager : Node
         ToastNotification.Notify("Settings reset to default successfully!");
     }
 
-    private static void restartGame()
+    public static void RestartGame()
     {
         int pid = OS.GetProcessId();
         string executablePath = OS.GetExecutablePath();
@@ -303,7 +303,7 @@ public partial class SettingsManager : Node
                 {
                     File.Delete(Path.Combine(destinationPath, "user_folder_path.txt"));
                 }
-                restartGame();
+                RestartGame();
             })
         );
         popup.AddOption(I18n.Tr("Cancel"), Callable.From(popup.Hide));

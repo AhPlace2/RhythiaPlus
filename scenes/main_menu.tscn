@@ -544,7 +544,7 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_vanrq")
 text = "RELEASE NOTES"
 alignment = 0
 script = ExtResource("8_akqfu")
-Link = "https://github.com/Rhythia/Client/releases/tag/{0}"
+Link = "https://github.com/AhPlace2/RhythiaPlus/releases/tag/v{0}"
 
 [node name="MarginContainer5" type="MarginContainer" parent="Menus/Home/Buttons" unique_id=2078578335]
 layout_mode = 2
@@ -1931,7 +1931,7 @@ tooltip_auto_translate_mode = 2
 theme_override_fonts/normal_font = ExtResource("19_c6nra")
 theme_override_font_sizes/normal_font_size = 18
 bbcode_enabled = true
-text = "Rhythia [font_size=12][color=ffffffa0]{0}"
+text = "Rhythia Plus [font_size=12][color=ffffffa0]{0}"
 shortcut_keys_enabled = false
 vertical_alignment = 1
 script = ExtResource("45_mb34c")
@@ -2025,7 +2025,7 @@ grow_vertical = 2
 mouse_filter = 1
 flat = true
 script = ExtResource("44_ybca7")
-Link = "https://github.com/Rhythia"
+Link = "https://github.com/AhPlace2/RhythiaPlus"
 
 [node name="Discord" type="TextureButton" parent="TopBar/LinkButtons" unique_id=36147158]
 layout_mode = 2
