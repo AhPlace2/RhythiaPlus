@@ -91,7 +91,7 @@ public partial class OptionPopup : Control
         button.Pressed += () =>
         {
             // Choosing an option is not a cancel, so close without emitting Canceled
-            Show(false, false);
+            setShown(false, false);
             callback.Call();
         };
 
@@ -99,9 +99,9 @@ public partial class OptionPopup : Control
         Options[text] = button;
     }
 
-    public void Show(bool show = true) => Show(show, true);
+    public void Show(bool show = true) => setShown(show, true);
 
-    private void Show(bool show, bool emitCanceled)
+    private void setShown(bool show, bool emitCanceled)
     {
         bool wasShown = Shown;
         Shown = show;

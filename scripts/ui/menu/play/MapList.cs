@@ -393,12 +393,7 @@ public partial class MapList : Panel, ISkinnable
                     Control focused = GetViewport().GuiGetFocusOwner();
 
                     // The lobby can still point at a map that was just deleted
-                    if (
-                        Lobby.Map != null
-                        && IsVisibleInTree()
-                        && focused is not LineEdit
-                        && MapManager.Maps.Any(map => map.Name == Lobby.Map.Name)
-                    )
+                    if (Lobby.Map != null && IsVisibleInTree() && focused is not LineEdit && MapManager.Maps.Any(map => map.Name == Lobby.Map.Name))
                     {
                         Game.Play(Lobby.Map, Lobby.Speed, Lobby.StartFrom, Lobby.CameraMode, Lobby.Modifiers);
                     }

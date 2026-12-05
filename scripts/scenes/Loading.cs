@@ -29,16 +29,16 @@ public partial class Loading : BaseScene
     // The intro opens on the original Rhythia splash, then turns it into the Rhythia Plus one: the plus
     // icon drops onto the logo and the word "plus" slides out from behind "rhythia". The pieces are cut
     // from the 1280x720 splash images and laid out in that pixel space (see buildPlusIntro).
-    private const float splashWidth = 1280;
-    private const float splashHeight = 720;
+    private const float splash_width = 1280;
+    private const float splash_height = 720;
 
-    private static readonly Vector2 squareStart = new(196, 205);
-    private static readonly Vector2 squareEnd = new(166, 205);
-    private static readonly Vector2 rhythiaStart = new(530, 288);
-    private static readonly Vector2 rhythiaSmallEnd = new(560, 300);
-    private static readonly Vector2 plusIconEnd = new(374, 323);
-    private static readonly Vector2 plusWordEnd = new(975, 300);
-    private const float rhythiaEndScale = 0.8f;
+    private static readonly Vector2 square_start = new(196, 205);
+    private static readonly Vector2 square_end = new(166, 205);
+    private static readonly Vector2 rhythia_start = new(530, 288);
+    private static readonly Vector2 rhythia_small_end = new(560, 300);
+    private static readonly Vector2 plus_icon_end = new(374, 323);
+    private static readonly Vector2 plus_word_end = new(975, 300);
+    private const float rhythia_end_scale = 0.8f;
 
     private Control introCanvas;
     private TextureRect introSquare;
@@ -108,10 +108,10 @@ public partial class Loading : BaseScene
 
         // Match the splash TextureRect's "keep aspect centered" fit
         Rect2 area = splash.GetGlobalRect();
-        float scale = Math.Min(area.Size.X / splashWidth, area.Size.Y / splashHeight);
+        float scale = Math.Min(area.Size.X / splash_width, area.Size.Y / splash_height);
 
         introCanvas.Scale = Vector2.One * scale;
-        introCanvas.Position = area.Position + (area.Size - new Vector2(splashWidth, splashHeight) * scale) / 2;
+        introCanvas.Position = area.Position + (area.Size - new Vector2(splash_width, splash_height) * scale) / 2;
     }
 
     private static TextureRect introLayer(Control parent, string texture, Vector2 position)
@@ -138,17 +138,17 @@ public partial class Loading : BaseScene
         {
             Name = "PlusIntro",
             MouseFilter = Control.MouseFilterEnum.Ignore,
-            Size = new Vector2(splashWidth, splashHeight),
+            Size = new Vector2(splash_width, splash_height),
             Visible = false,
         };
         splash.AddSibling(introCanvas);
 
-        introSquare = introLayer(introCanvas, "splash_square.png", squareStart);
+        introSquare = introLayer(introCanvas, "splash_square.png", square_start);
 
         // "rhythia" at its original size, cross-faded into the smaller copy from the plus splash as it shrinks
-        introRhythia = introLayer(introCanvas, "splash_rhythia.png", rhythiaStart);
+        introRhythia = introLayer(introCanvas, "splash_rhythia.png", rhythia_start);
         introRhythiaSmall = introLayer(introCanvas, "splash_rhythia_small.png", rhythiaSmallStart());
-        introRhythiaSmall.Scale = Vector2.One / rhythiaEndScale;
+        introRhythiaSmall.Scale = Vector2.One / rhythia_end_scale;
         introRhythiaSmall.Modulate = transparent;
 
         // "plus" is clipped at the end of "rhythia" so it looks like it slides out from behind it
@@ -157,7 +157,7 @@ public partial class Loading : BaseScene
             MouseFilter = Control.MouseFilterEnum.Ignore,
             ClipContents = true,
             Position = new Vector2(944, 280),
-            Size = new Vector2(splashWidth - 944, 160),
+            Size = new Vector2(splash_width - 944, 160),
         };
         introCanvas.AddChild(introPlusWordClip);
 
@@ -173,26 +173,26 @@ public partial class Loading : BaseScene
     private static Vector2 rhythiaSmallStart()
     {
         // Glyph top-left inside each crop: (6, 5) in the original, (6, 6) in the small one
-        Vector2 glyphs = rhythiaStart + new Vector2(6, 5);
+        Vector2 glyphs = rhythia_start + new Vector2(6, 5);
 
-        return glyphs - new Vector2(6, 6) / rhythiaEndScale;
+        return glyphs - new Vector2(6, 6) / rhythia_end_scale;
     }
 
     // Rhythia's crop is scaled around its top-left, so move it to keep its glyphs on the small copy's
-    private static Vector2 rhythiaEnd() => rhythiaSmallEnd + new Vector2(6, 6) - new Vector2(6, 5) * rhythiaEndScale;
+    private static Vector2 rhythiaEnd() => rhythia_small_end + new Vector2(6, 6) - new Vector2(6, 5) * rhythia_end_scale;
 
-    private static Vector2 plusIconStart() => plusIconEnd - new Vector2(0, 420);
+    private static Vector2 plusIconStart() => plus_icon_end - new Vector2(0, 420);
 
-    private Vector2 plusWordFinal() => plusWordEnd - introPlusWordClip.Position;
+    private Vector2 plusWordFinal() => plus_word_end - introPlusWordClip.Position;
 
     private Vector2 plusWordHidden() => new(-230, plusWordFinal().Y);
 
     private Tween enter()
     {
-        const double splitTime = 1.2;
-        const double fallTime = 0.65;
-        const double slideStart = splitTime + 0.55;
-        const double slideTime = 0.6;
+        const double split_time = 1.2;
+        const double fall_time = 0.65;
+        const double slide_start = split_time + 0.55;
+        const double slide_time = 0.6;
 
         var inTween = CreateTween().SetTrans(Tween.TransitionType.Quad).SetParallel();
         inTween.TweenProperty(background, "color", Color.FromHtml("#060509"), 1);
@@ -210,7 +210,7 @@ public partial class Loading : BaseScene
                 ),
                 0.2,
                 1.0,
-                splitTime
+                split_time
             )
             .SetTrans(Tween.TransitionType.Quint)
             .SetEase(Tween.EaseType.Out);
@@ -226,57 +226,57 @@ public partial class Loading : BaseScene
                     _Process(0);
                 })
             )
-            .SetDelay(splitTime);
+            .SetDelay(split_time);
 
         // 2. The plus drops onto the logo while logo and text make room for it
         inTween
-            .TweenProperty(introPlusIcon, "position", plusIconEnd, fallTime)
-            .SetDelay(splitTime)
+            .TweenProperty(introPlusIcon, "position", plus_icon_end, fall_time)
+            .SetDelay(split_time)
             .SetTrans(Tween.TransitionType.Bounce)
             .SetEase(Tween.EaseType.Out);
-        inTween.TweenProperty(introPlusIcon, "modulate", opaque, 0.15).SetDelay(splitTime);
+        inTween.TweenProperty(introPlusIcon, "modulate", opaque, 0.15).SetDelay(split_time);
         introPlusIcon.RotationDegrees = -90;
         inTween
-            .TweenProperty(introPlusIcon, "rotation_degrees", 0f, fallTime * 0.6)
-            .SetDelay(splitTime)
+            .TweenProperty(introPlusIcon, "rotation_degrees", 0f, fall_time * 0.6)
+            .SetDelay(split_time)
             .SetTrans(Tween.TransitionType.Cubic)
             .SetEase(Tween.EaseType.Out);
 
         inTween
-            .TweenProperty(introSquare, "position", squareEnd, 0.5)
-            .SetDelay(splitTime)
+            .TweenProperty(introSquare, "position", square_end, 0.5)
+            .SetDelay(split_time)
             .SetTrans(Tween.TransitionType.Cubic)
             .SetEase(Tween.EaseType.InOut);
 
         foreach (
             (TextureRect rect, Vector2 position, Vector2 scale) in new[]
             {
-                (introRhythia, rhythiaEnd(), Vector2.One * rhythiaEndScale),
-                (introRhythiaSmall, rhythiaSmallEnd, Vector2.One),
+                (introRhythia, rhythiaEnd(), Vector2.One * rhythia_end_scale),
+                (introRhythiaSmall, rhythia_small_end, Vector2.One),
             }
         )
         {
             inTween
                 .TweenProperty(rect, "position", position, 0.5)
-                .SetDelay(splitTime)
+                .SetDelay(split_time)
                 .SetTrans(Tween.TransitionType.Cubic)
                 .SetEase(Tween.EaseType.InOut);
-            inTween.TweenProperty(rect, "scale", scale, 0.5).SetDelay(splitTime).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.InOut);
+            inTween.TweenProperty(rect, "scale", scale, 0.5).SetDelay(split_time).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.InOut);
         }
 
-        inTween.TweenProperty(introRhythia, "modulate", transparent, 0.4).SetDelay(splitTime + 0.1);
-        inTween.TweenProperty(introRhythiaSmall, "modulate", opaque, 0.4).SetDelay(splitTime + 0.1);
+        inTween.TweenProperty(introRhythia, "modulate", transparent, 0.4).SetDelay(split_time + 0.1);
+        inTween.TweenProperty(introRhythiaSmall, "modulate", opaque, 0.4).SetDelay(split_time + 0.1);
 
         // 3. "plus" slides out from behind "rhythia"
         inTween
-            .TweenProperty(introPlusWord, "position", plusWordFinal(), slideTime)
-            .SetDelay(slideStart)
+            .TweenProperty(introPlusWord, "position", plusWordFinal(), slide_time)
+            .SetDelay(slide_start)
             .SetTrans(Tween.TransitionType.Expo)
             .SetEase(Tween.EaseType.Out);
-        inTween.TweenProperty(introPlusWord, "modulate", opaque, slideTime * 0.5).SetDelay(slideStart);
+        inTween.TweenProperty(introPlusWord, "modulate", opaque, slide_time * 0.5).SetDelay(slide_start);
 
         // Short hold on the finished logo before the menu can take over
-        inTween.TweenInterval(slideStart + slideTime + 0.25);
+        inTween.TweenInterval(slide_start + slide_time + 0.25);
 
         return inTween;
     }

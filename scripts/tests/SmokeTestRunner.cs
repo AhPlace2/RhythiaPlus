@@ -1350,10 +1350,7 @@ public partial class SmokeTestRunner : Node
                     toast.Visible = false;
                 }
 
-                if (NowPlayingPopup.Instance != null)
-                {
-                    NowPlayingPopup.Instance.Visible = false;
-                }
+                NowPlayingPopup.Instance?.Visible = false;
 
                 await seconds(0.2);
                 var panel = menu.GetNode<Control>("SkinPreviewPanel");
@@ -2198,7 +2195,10 @@ public partial class SmokeTestRunner : Node
             edit.EmitSignal(TextEdit.SignalName.TextChanged);
             Button install = descendants<Button>(popup).First(button => button.Text.StartsWith("Download & Install", StringComparison.Ordinal));
             check(install.Text == "Download & Install (2)" && !install.Disabled, $"install button shows '{install.Text}'");
-            check(descendants<Label>(popup).Any(label => label.Text.Contains("2 links are not Discord", StringComparison.Ordinal)), "skipped links are not mentioned");
+            check(
+                descendants<Label>(popup).Any(label => label.Text.Contains("2 links are not Discord", StringComparison.Ordinal)),
+                "skipped links are not mentioned"
+            );
             // Set RHYTHIA_TEST_IMPORT_SHOT to a .png path to capture the popup
             if (System.Environment.GetEnvironmentVariable("RHYTHIA_TEST_IMPORT_SHOT") is { Length: > 0 } shotPath)
             {
@@ -2209,7 +2209,9 @@ public partial class SmokeTestRunner : Node
             popup.Hide();
 
             // A .zip pack with a map in a subfolder, a readme and macOS junk installs just the map
-            string source = MapManager.Maps.FirstOrDefault(map => Directory.Exists(map.FolderPath) && File.Exists(Path.Combine(map.FolderPath, "objects.phxmo")))?.FolderPath;
+            string source = MapManager
+                .Maps.FirstOrDefault(map => Directory.Exists(map.FolderPath) && File.Exists(Path.Combine(map.FolderPath, "objects.phxmo")))
+                ?.FolderPath;
             check(source != null, "no installed map to build a test pack from");
 
             Directory.CreateDirectory(folder);
@@ -2229,7 +2231,11 @@ public partial class SmokeTestRunner : Node
 
             await MapLinkImport.ImportFiles([pack]);
             await waitUntil(() => MapManager.Maps.Any(map => map.Name == name), 10, "the map from the .zip pack was not installed");
-            check(!Directory.Exists(Path.Combine(Constants.USER_FOLDER, "cache", "link_import")) || Directory.GetDirectories(Path.Combine(Constants.USER_FOLDER, "cache", "link_import")).Length == 0, "the unpacked files were not cleaned up");
+            check(
+                !Directory.Exists(Path.Combine(Constants.USER_FOLDER, "cache", "link_import"))
+                    || Directory.GetDirectories(Path.Combine(Constants.USER_FOLDER, "cache", "link_import")).Length == 0,
+                "the unpacked files were not cleaned up"
+            );
         }
         finally
         {

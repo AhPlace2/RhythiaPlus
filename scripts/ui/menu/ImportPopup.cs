@@ -138,7 +138,15 @@ public partial class ImportPopup : PopupPanel
         installButton.Disabled = allowed == 0;
         installButton.Text = allowed > 1 ? $"Download & Install ({allowed})" : "Download & Install";
 
-        statusLabel.Text = other > 0 ? I18n.TrN("{0} link is not a Discord attachment and will be skipped", "{0} links are not Discord attachments and will be skipped", other, other) : "";
+        statusLabel.Text =
+            other > 0
+                ? I18n.TrN(
+                    "{0} link is not a Discord attachment and will be skipped",
+                    "{0} links are not Discord attachments and will be skipped",
+                    other,
+                    other
+                )
+                : "";
     }
 
     private async void install()
@@ -154,13 +162,16 @@ public partial class ImportPopup : PopupPanel
         installButton.Disabled = true;
         linksEdit.Editable = false;
 
-        MapLinkImport.Result result = await MapLinkImport.ImportLinks(links, text =>
-        {
-            if (IsInstanceValid(statusLabel))
+        MapLinkImport.Result result = await MapLinkImport.ImportLinks(
+            links,
+            text =>
             {
-                statusLabel.Text = text;
+                if (IsInstanceValid(statusLabel))
+                {
+                    statusLabel.Text = text;
+                }
             }
-        });
+        );
 
         busy = false;
 

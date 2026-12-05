@@ -1256,8 +1256,7 @@ public partial class BrowseMenu : Panel
     private static Map findLibraryMap(string title, string owner)
     {
         // Mappers is not stored in the database, so maps loaded from the cache only carry CachedMappers
-        static string[] libraryMappers(Map map) =>
-            map.Mappers is { Length: > 0 } mappers ? mappers : (map.CachedMappers ?? string.Empty).Split("_");
+        static string[] libraryMappers(Map map) => map.Mappers is { Length: > 0 } mappers ? mappers : (map.CachedMappers ?? string.Empty).Split("_");
 
         if (string.IsNullOrWhiteSpace(title) || MapManager.Maps == null)
         {

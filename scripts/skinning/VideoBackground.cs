@@ -158,8 +158,7 @@ public sealed class VideoBackground : IDisposable
     /// </summary>
     public static void CloseFolder(string folder)
     {
-        string prefix =
-            System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(folder)) + System.IO.Path.DirectorySeparatorChar;
+        string prefix = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(folder)) + System.IO.Path.DirectorySeparatorChar;
         VideoBackground[] inside;
 
         lock (open_lock)

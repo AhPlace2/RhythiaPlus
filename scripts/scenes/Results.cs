@@ -115,7 +115,15 @@ public partial class Results : BaseScene
                 Replay replay = new(path);
                 SoundManager.Song.Stop();
 
-                Game.Play(new Map { FolderPath = replay.MapFilePath }, replay.Speed, replay.StartFrom, replay.CameraMode, replay.Modifiers, null, [replay]);
+                Game.Play(
+                    new Map { FolderPath = replay.MapFilePath },
+                    replay.Speed,
+                    replay.StartFrom,
+                    replay.CameraMode,
+                    replay.Modifiers,
+                    null,
+                    [replay]
+                );
             }
         };
     }

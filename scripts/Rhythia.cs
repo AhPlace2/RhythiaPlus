@@ -33,7 +33,7 @@ public partial class Rhythia : Node
     /// Completes once the startup legacy map migration is done (or failed). MapCache.Load waits for it,
     /// so the full cache sync never runs on the same database while migrated maps are still being inserted
     /// </summary>
-    public static readonly TaskCompletionSource LegacyMapsMigrated = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public static readonly TaskCompletionSource LEGACY_MAPS_MIGRATED = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public override async void _Ready()
     {
@@ -110,7 +110,7 @@ public partial class Rhythia : Node
         }
         finally
         {
-            LegacyMapsMigrated.TrySetResult();
+            LEGACY_MAPS_MIGRATED.TrySetResult();
         }
 
         if (TempMode)

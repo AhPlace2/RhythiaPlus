@@ -40,11 +40,7 @@ public static partial class MapLinkImport
             return [];
         }
 
-        return LinkRegex()
-            .Matches(text)
-            .Select(match => match.Value.TrimEnd('>', ')', ']', ',', '.', '"', '\''))
-            .Distinct()
-            .ToList();
+        return LinkRegex().Matches(text).Select(match => match.Value.TrimEnd('>', ')', ']', ',', '.', '"', '\'')).Distinct().ToList();
     }
 
     public static bool IsAllowedLink(string link) => Uri.TryCreate(link, UriKind.Absolute, out Uri uri) && isAllowedHost(uri);
@@ -176,10 +172,7 @@ public static partial class MapLinkImport
     private static HttpClient createHttpClient()
     {
         // Redirects are followed manually so every hop is checked against the host allowlist
-        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
-        {
-            Timeout = Timeout.InfiniteTimeSpan,
-        };
+        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("RhythiaPlus/1.0");
 
         return client;
@@ -400,8 +393,7 @@ public static partial class MapLinkImport
         return $"{name}: {reason}";
     }
 
-    private static string formatSize(long bytes) =>
-        bytes >= 1 << 20 ? $"{bytes / (double)(1 << 20):0.0} MB" : $"{Math.Max(bytes / 1024, 1)} KB";
+    private static string formatSize(long bytes) => bytes >= 1 << 20 ? $"{bytes / (double)(1 << 20):0.0} MB" : $"{Math.Max(bytes / 1024, 1)} KB";
 
     private static void report(Action<string> progress, string text)
     {

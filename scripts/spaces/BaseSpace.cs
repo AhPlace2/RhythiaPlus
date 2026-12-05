@@ -109,7 +109,9 @@ public partial class BaseSpace : Node3D
         image.Convert(Image.Format.Rgba8);
 
         byte[] data = image.GetData();
-        long r = 0, g = 0, b = 0;
+        long r = 0,
+            g = 0,
+            b = 0;
         int count = 0;
 
         for (int i = 0; i + 3 < data.Length; i += 4)
