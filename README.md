@@ -4,7 +4,7 @@
 
 <h1 align="center">Rhythia Plus</h1>
 
-<h3 align="center">A free rhythm game where you move your mouse across a 3×3 grid, now with song previews, a settings preview that plays like the game, custom hit sounds and more.</h3>
+<h3 align="center">A free rhythm game where you move your mouse across a 3×3 grid, now with song previews, a settings preview that plays like the game, easier custom sounds and more.</h3>
 
 <p align="center">
   <a href="https://github.com/AhPlace2/RhythiaPlus/releases/latest"><img src="https://img.shields.io/github/v/release/AhPlace2/RhythiaPlus?label=Download&color=ff2a4a" alt="Latest release"></a>
@@ -44,7 +44,7 @@
 - 🎵 **Song previews in Browse:** hear a map before you download it
 - 🎮 **Live settings preview:** notes, cursor, camera and HUD move as you change settings
 - 💬 **Import from Discord:** copy map links, press **Import**, done. `.zip` map packs work too
-- 🔊 **Custom hit and miss sounds** (mp3, ogg or wav)
+- 🔊 **Easier custom sounds:** pick a file or drag it onto the setting
 - 🖼️ **Now-playing card** with the song cover on Home
 - 📅 **Sort by Date Added** to find your newest maps
 - ⌨️ **Quality of life:** settings search, `Ctrl+1…9` menu shortcuts, clickable notifications
@@ -59,15 +59,13 @@ map filters and collections, and replay analysis. Details in [NOTICE.md](NOTICE.
 
 ## Screenshots
 
-| Home with the now-playing card | Song list and modifiers |
+| Now playing on Home | Browse with previews |
 |---|---|
-| ![Home with the now-playing card](docs/media/home.jpg) | ![Song list and modifiers](docs/media/play.jpg) |
-| **Browse rhythia.com with previews** | **Filters and collections** |
-| ![Browse](docs/media/browse.jpg) | ![Filters](docs/media/filters.jpg) |
-| **Settings preview playing notes and the HUD** | **The preview playing a skin pack's background video** |
+| ![Home with the now-playing card](docs/media/home.jpg) | ![Browse](docs/media/browse.jpg) |
+| **Live settings preview** | **Skins show like in game** |
 | ![Settings preview playing notes and the HUD](docs/media/settings.jpg) | ![Settings preview with a skin pack](docs/media/settings-skin.jpg) |
-| **Your own hit and miss sounds** | |
-| ![Hit and miss sound picker](docs/media/sounds.jpg) | |
+| **Filters and collections** | **Easier custom sounds** |
+| ![Filters](docs/media/filters.jpg) | ![Custom sound picker](docs/media/sounds.jpg) |
 
 <p align="center">
   <img src="docs/media/gameplay.jpg" alt="Gameplay" width="640"/>
