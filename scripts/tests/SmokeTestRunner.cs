@@ -58,8 +58,12 @@ public partial class SmokeTestRunner : Node
         offline = OS.GetCmdlineUserArgs().Contains(OFFLINE_ARGUMENT);
         ProcessMode = ProcessModeEnum.Always;
 
-        // Never make noise while testing; bus mute is not saved to settings
-        AudioServer.SetBusMute(0, true);
+        // Never make noise while testing, but keep the sound in recordings; bus mute is not saved to settings
+        bool recording = OS.GetCmdlineUserArgs()
+            .Any(argument =>
+                argument.StartsWith(RECORD_ARGUMENT, StringComparison.Ordinal) || argument.StartsWith(TOUR_ARGUMENT, StringComparison.Ordinal)
+            );
+        AudioServer.SetBusMute(0, !recording);
 
         tests.Add(("Boot reaches the main menu", bootReachesMainMenu));
         tests.Add(("Every installed map points at its own folder", mapLibraryIntact));
@@ -2555,9 +2559,9 @@ public partial class SmokeTestRunner : Node
     }
 
     /// <summary>
-    /// Started with <c>--write-movie tour.avi --fixed-fps 30 -- --record-tour</c>: walks through the main Rhythia Plus
-    /// features for a showcase video and logs the frame range of each part (RECORD part=name start=.. end=..), so the
-    /// loading in between can be cut out.
+    /// Walks through the main Rhythia Plus features for a showcase video, recorded by OBS (or <c>--write-movie</c>).
+    /// Started with <c>-- --record-tour</c>; moves the real mouse, so leave it alone while it runs. Logs when each part
+    /// starts and ends (RECORD part=name start=unix ms, frame) so the loading in between can be cut out.
     /// </summary>
     private async Task recordTour()
     {
@@ -2566,20 +2570,73 @@ public partial class SmokeTestRunner : Node
         double fov = profile.FoV.Value;
         double approachRate = profile.ApproachRate.Value;
         bool displayFps = profile.DisplayFPS.Value;
+        double[] volumes = [profile.VolumeMaster.Value, profile.VolumeMusic.Value, profile.VolumeMenuMusic.Value];
         string part = null;
+
+        string stamp() => $"{(long)(Time.GetUnixTimeFromSystem() * 1000)} frame={Engine.GetFramesDrawn()}";
 
         void begin(string name)
         {
             part = name;
-            log($"RECORD part={name} start={Engine.GetFramesDrawn()}");
+            log($"RECORD part={name} start={stamp()}");
         }
 
-        void end() => log($"RECORD part={part} end={Engine.GetFramesDrawn()}");
+        void end() => log($"RECORD part={part} end={stamp()}");
+
+        // Eases the real mouse to a point, so the cursor shows in a screen recording
+        async Task glide(Vector2 target, double time = 0.45)
+        {
+            Vector2 from = GetViewport().GetMousePosition();
+            ulong start = Time.GetTicksMsec();
+            double t = 0;
+
+            while (t < 1)
+            {
+                t = Math.Min(1, (Time.GetTicksMsec() - start) / 1000.0 / time);
+                double eased = t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2;
+                Vector2 position = from.Lerp(target, (float)eased);
+                Input.WarpMouse(position);
+                GetViewport().PushInput(new InputEventMouseMotion { Position = position, GlobalPosition = position }, true);
+                await frame();
+            }
+        }
+
+        Vector2 center(Control control) => control.GetGlobalTransformWithCanvas() * (control.Size / 2);
+
+        async Task glideClick(Control control)
+        {
+            await glide(center(control));
+            await seconds(0.15);
+            await click(control);
+        }
+
+        async Task openTab(string name)
+        {
+            await glide(center(mainMenu().TopBar.GetNode<Button>($"MenuButtons/{name}")));
+            await seconds(0.1);
+            await openMenu(name);
+        }
+
+        async Task animate(double time, Action<double> step)
+        {
+            ulong start = Time.GetTicksMsec();
+            double t = 0;
+
+            while (t < 1)
+            {
+                t = Math.Min(1, (Time.GetTicksMsec() - start) / 1000.0 / time);
+                step(t < 0.5 ? 2 * t * t : 1 - Math.Pow(-2 * t + 2, 2) / 2);
+                await frame();
+            }
+        }
 
         try
         {
             await bootReachesMainMenu();
             profile.DisplayFPS.Value = false;
+            profile.VolumeMaster.Value = 100;
+            profile.VolumeMusic.Value = 70;
+            profile.VolumeMenuMusic.Value = 70;
 
             Map gameplay =
                 MapManager
@@ -2588,45 +2645,65 @@ public partial class SmokeTestRunner : Node
                     .FirstOrDefault()
                 ?? throw new SkipException("needs an installed map with a cover");
 
+            Vector2 screen = GetViewport().GetVisibleRect().Size;
+
             // Home: the now-playing card with the song cover
             await openMenu("Home");
-            await seconds(0.5);
+            Input.WarpMouse(screen / 2);
+            await seconds(1);
             begin("home");
             SoundManager.PlayJukebox(gameplay, false);
-            await seconds(3.5);
+            await seconds(1.5);
+            await glide(center(NowPlayingPopup.Instance) + new Vector2(0, 60), 0.8);
+            await seconds(1.5);
             end();
 
             // Browse: pick a map and its preview plays
-            Panel browse = await openMenu("Browse");
+            await openTab("Browse");
+            Panel browse = mainMenu().CurrentMenu;
             await click(findButton(browse, "Maps"));
             VBoxContainer results = (VBoxContainer)descendants<ScrollContainer>(browse).First().GetChild(0);
             await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Count() > 3, 30, "no map rows appeared");
             await seconds(1);
             begin("browse");
-            await seconds(0.8);
-            await click(results.GetChildren().OfType<PanelContainer>().ElementAt(1));
+            await seconds(0.5);
+            await glideClick(results.GetChildren().OfType<PanelContainer>().ElementAt(1));
             await waitUntil(() => SoundManager.PreviewPlaying, 60, "preview never started playing");
-            await seconds(4.5);
+            await seconds(1.5);
+            await glide(center(descendants<Button>(browse).First(button => button.Name == "Download")), 0.7);
+            await seconds(2.5);
             end();
 
             // Import: Discord links on the clipboard are already filled in
             DisplayServer.ClipboardSet(
                 "https://cdn.discordapp.com/attachments/1/2/Lost_Woods.sspm\nhttps://cdn.discordapp.com/attachments/1/3/Weekly_Map_Pack.zip"
             );
-            await openMenu("Play");
+            await openTab("Play");
             await seconds(0.6);
             begin("import");
-            await seconds(0.8);
-            await click(findButton(mainMenu(), "Import"));
-            await seconds(3);
+            await seconds(0.4);
+            await glideClick(findButton(mainMenu(), "Import"));
+            await seconds(0.5);
+            ImportPopup popup = GetTree().Root.GetChildren().OfType<ImportPopup>().FirstOrDefault();
+
+            if (popup != null)
+            {
+                Button install = descendants<Button>(popup).First(button => button.Text.StartsWith("Download & Install", StringComparison.Ordinal));
+                await glide(popup.Position + (Vector2)popup.Size / 2, 0.6);
+                await glide(install.GetGlobalTransformWithCanvas() * (install.Size / 2) + popup.Position, 0.6);
+            }
+
+            await seconds(2);
             end();
-            GetTree().Root.GetChildren().OfType<ImportPopup>().FirstOrDefault()?.Hide();
+            popup?.Hide();
             DisplayServer.ClipboardSet(clipboard);
 
             // Settings: the preview plays and follows the settings as they change
+            await glide(center(findButton(mainMenu(), "Settings")));
+            await seconds(0.15);
             SettingsMenu settings = SettingsMenu.Instance;
             settings.ShowMenu(true);
-            await seconds(0.4);
+            await seconds(0.6);
 
             if (!settings.WasSkinPreviewToggled)
             {
@@ -2635,23 +2712,18 @@ public partial class SmokeTestRunner : Node
 
             await seconds(1);
             begin("settings");
-            await seconds(1.2);
-
-            for (int i = 0; i <= 45; i++)
-            {
-                profile.FoV.Value = Mathf.Lerp(fov, 100, i / 45.0);
-                await frame();
-            }
-
+            await glide(screen * new Vector2(0.75f, 0.45f), 0.8);
             await seconds(0.6);
-
-            for (int i = 0; i <= 45; i++)
-            {
-                profile.FoV.Value = Mathf.Lerp(100, fov, i / 45.0);
-                profile.ApproachRate.Value = Mathf.Lerp(approachRate, approachRate * 0.5, i / 45.0);
-                await frame();
-            }
-
+            await animate(1.6, t => profile.FoV.Value = Mathf.Lerp(fov, 100, t));
+            await seconds(0.5);
+            await animate(
+                1.6,
+                t =>
+                {
+                    profile.FoV.Value = Mathf.Lerp(100, fov, t);
+                    profile.ApproachRate.Value = Mathf.Lerp(approachRate, approachRate * 0.5, t);
+                }
+            );
             await seconds(1.5);
             end();
             profile.FoV.Value = fov;
@@ -2661,10 +2733,11 @@ public partial class SmokeTestRunner : Node
             await seconds(0.4);
 
             // Gameplay
+            Input.WarpMouse(screen / 2);
             await play(gameplay, 1, [new AutoplayModifier()]);
             await waitUntil(() => Game.Instance.Runner.Playing && Game.Attempt.Progress > gameplay.Notes[0].Millisecond, 30, "game did not start");
             begin("gameplay");
-            await seconds(10);
+            await seconds(12);
             end();
         }
         catch (Exception exception)
@@ -2677,6 +2750,9 @@ public partial class SmokeTestRunner : Node
             profile.FoV.Value = fov;
             profile.ApproachRate.Value = approachRate;
             profile.DisplayFPS.Value = displayFps;
+            profile.VolumeMaster.Value = volumes[0];
+            profile.VolumeMusic.Value = volumes[1];
+            profile.VolumeMenuMusic.Value = volumes[2];
 
             if (Game.Instance != null)
             {
