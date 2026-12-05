@@ -84,6 +84,11 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore --locked-mode
 
+      # Godot imports scenes before it compiles C#. Without a built assembly, exported node properties
+      # (like Runner.Renderers) are dropped from the exported scenes and gameplay breaks in release builds.
+      - name: Build C# assembly before import
+        run: dotnet build --no-restore
+
       - name: Detect build type
         id: kind
         run: |

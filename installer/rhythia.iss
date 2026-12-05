@@ -47,6 +47,7 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\RhythiaPlus.exe"; Tasks: startmenuicon
+Name: "{group}\{#MyAppName} (Compatibility mode)"; Filename: "{app}\RhythiaPlus.exe"; Parameters: "--rendering-method gl_compatibility --rendering-driver opengl3"; Tasks: startmenuicon
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\RhythiaPlus.exe"; Tasks: desktopicon
 Name: "{group}\{cm:ProgramOnTheWeb,{#MyAppName}}"; Filename: "{#MyAppURL}"
 

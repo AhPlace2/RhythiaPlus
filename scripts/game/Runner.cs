@@ -93,7 +93,19 @@ public partial class Runner : Node3D
 
         HudManager ??= GetNode<HudManager>("HUD");
         Camera ??= GetNode<Camera3D>("Camera3D");
-        Renderers ??= GetNode<Godot.Collections.Array<Renderer>>("Renderers");
+        // Exported node arrays can come back empty when a build was exported before its C# assembly was compiled
+        if (Renderers == null || Renderers.Count == 0)
+        {
+            Renderers = [];
+
+            foreach (Node child in GetNode("Renderers").GetChildren())
+            {
+                if (child is Renderer renderer)
+                {
+                    Renderers.Add(renderer);
+                }
+            }
+        }
         Grid ??= HudManager.GetNode<MeshInstance3D>("Grid");
         GridGuides ??= Grid.GetNode<MeshInstance3D>("GridGuides");
         PanelLeft ??= HudManager.GetNode<MeshInstance3D>("PanelLeft");
