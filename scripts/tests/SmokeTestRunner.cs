@@ -22,6 +22,12 @@ public partial class SmokeTestRunner : Node
     public const string RECORD_ARGUMENT = "--record-gameplay";
 
     /// <summary>
+    /// Limits --ui-screenshots to these top bar menus and skips the popups, settings and gameplay shots,
+    /// for example --shots-only=Play or --shots-only=Play|Browse
+    /// </summary>
+    public const string SHOTS_ONLY_ARGUMENT = "--shots-only=";
+
+    /// <summary>
     /// Runs only the tests whose name contains the text after this argument, for example --smoke-only=Browse|Settings
     /// </summary>
     public const string ONLY_ARGUMENT = "--smoke-only=";
@@ -170,6 +176,10 @@ public partial class SmokeTestRunner : Node
         Directory.CreateDirectory(folder);
 
         int count = 0;
+        string[] onlyMenus = OS.GetCmdlineUserArgs()
+            .FirstOrDefault(each => each.StartsWith(SHOTS_ONLY_ARGUMENT, StringComparison.Ordinal))
+            ?[SHOTS_ONLY_ARGUMENT.Length..]
+            .Split('|', StringSplitOptions.RemoveEmptyEntries);
 
         async Task shot(string name)
         {
@@ -186,6 +196,11 @@ public partial class SmokeTestRunner : Node
 
             foreach (Button button in menu.TopBar.GetNode("MenuButtons").GetChildren().OfType<Button>())
             {
+                if (onlyMenus != null && !onlyMenus.Contains(button.Name.ToString(), StringComparer.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 Panel panel = await openMenu(button.Name);
 
                 if (button.Name == "Browse")
@@ -204,6 +219,11 @@ public partial class SmokeTestRunner : Node
                 }
 
                 await shot($"menu-{button.Name.ToString().ToLowerInvariant()}");
+            }
+
+            if (onlyMenus != null)
+            {
+                return;
             }
 
             Panel playMenu = await openMenu("Play");
@@ -283,12 +303,12 @@ public partial class SmokeTestRunner : Node
         }
         finally
         {
+            // Also reached by the early return of --shots-only
             await leaveGame();
+            cleanup();
+            log($"RESULT screenshots={count} folder={folder}");
+            GetTree().Quit(0);
         }
-
-        cleanup();
-        log($"RESULT screenshots={count} folder={folder}");
-        GetTree().Quit(0);
     }
 
     #endregion
