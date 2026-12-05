@@ -120,10 +120,10 @@ public partial class SmokeTestRunner : Node
             {
                 string record = OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith(RECORD_ARGUMENT, StringComparison.Ordinal));
 
-                bool tour = OS.GetCmdlineUserArgs().Contains(TOUR_ARGUMENT);
+                string tour = OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith(TOUR_ARGUMENT, StringComparison.Ordinal));
 
                 _ =
-                    tour ? recordTour()
+                    tour != null ? recordTour(tour)
                     : record != null ? recordGameplay(record)
                     : screenshots != null ? captureScreenshots(screenshots)
                     : runAll();
@@ -2563,8 +2563,10 @@ public partial class SmokeTestRunner : Node
     /// Started with <c>-- --record-tour</c>; moves the real mouse, so leave it alone while it runs. Logs when each part
     /// starts and ends (RECORD part=name start=unix ms, frame) so the loading in between can be cut out.
     /// </summary>
-    private async Task recordTour()
+    private async Task recordTour(string argument)
     {
+        int separator = argument.IndexOf('=', StringComparison.Ordinal);
+        string query = separator > 0 ? argument[(separator + 1)..] : null;
         string clipboard = DisplayServer.ClipboardGet();
         SettingsProfile profile = SettingsManager.Instance.Settings;
         double fov = profile.FoV.Value;
@@ -2639,11 +2641,16 @@ public partial class SmokeTestRunner : Node
             profile.VolumeMenuMusic.Value = 70;
 
             Map gameplay =
-                MapManager
-                    .Maps.Where(map => !map.Ephemeral && map.Length > 40000 && map.Notes.Length > 50 && map.Cover != Map.DefaultCover)
-                    .OrderBy(map => Math.Abs(map.Notes.Length / (map.Length / 1000.0) - 5))
-                    .FirstOrDefault()
-                ?? throw new SkipException("needs an installed map with a cover");
+                (
+                    query != null
+                        ? MapManager.Maps.FirstOrDefault(map =>
+                            !map.Ephemeral && $"{map.Artist} - {map.Title}".Contains(query, StringComparison.OrdinalIgnoreCase)
+                        )
+                        : MapManager
+                            .Maps.Where(map => !map.Ephemeral && map.Length > 40000 && map.Notes.Length > 50 && map.Cover != Map.DefaultCover)
+                            .OrderBy(map => Math.Abs(map.Notes.Length / (map.Length / 1000.0) - 5))
+                            .FirstOrDefault()
+                ) ?? throw new SkipException($"no installed map matches '{query}'");
 
             Vector2 screen = GetViewport().GetVisibleRect().Size;
 
@@ -2667,7 +2674,36 @@ public partial class SmokeTestRunner : Node
             await seconds(1);
             begin("browse");
             await seconds(0.5);
-            await glideClick(results.GetChildren().OfType<PanelContainer>().ElementAt(1));
+            PanelContainer pick = results.GetChildren().OfType<PanelContainer>().ElementAt(1);
+
+            if (query != null)
+            {
+                // Search rhythia.com for the same song, typed like a player would
+                LineEdit search = descendants<LineEdit>(browse).First(edit => edit.PlaceholderText.StartsWith("Search", StringComparison.Ordinal));
+                await glideClick(search);
+                string title = gameplay.Title;
+
+                foreach (char letter in title)
+                {
+                    search.Text += letter;
+                    search.CaretColumn = search.Text.Length;
+                    search.EmitSignal(LineEdit.SignalName.TextChanged, search.Text);
+                    await seconds(0.06);
+                }
+
+                string word = title.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+                await waitUntil(
+                    () =>
+                        results.GetChildren().OfType<PanelContainer>().FirstOrDefault() is { } first
+                        && descendants<Label>(first).Any(label => label.Text.Contains(word, StringComparison.OrdinalIgnoreCase)),
+                    30,
+                    $"search for '{title}' found nothing"
+                );
+                await seconds(0.6);
+                pick = results.GetChildren().OfType<PanelContainer>().First();
+            }
+
+            await glideClick(pick);
             await waitUntil(() => SoundManager.PreviewPlaying, 60, "preview never started playing");
             await seconds(1.5);
             await glide(center(descendants<Button>(browse).First(button => button.Name == "Download")), 0.7);
