@@ -99,6 +99,7 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Stats panel shows playtime, total score and favourite map", statsPanel));
         tests.Add(("Keybind box captures a key and Backspace resets it", keybindCapture));
         tests.Add(("Colorset editor saves and selects a colorset", colorsetEditor));
+        tests.Add(("Import popup reads pasted Discord links and installs .zip map packs", importLinksAndPacks));
         tests.Add(("Every modifier has an icon, a replay name and a unique name", modifiersRegistered));
         tests.Add(("Sudden Death and No Fail exclude each other", suddenDeathExcludesNoFail));
         tests.Add(("Autoplay run: hits, pitch lock, offsets, playfield offset", autoplayRun));
@@ -2121,6 +2122,95 @@ public partial class SmokeTestRunner : Node
             settings.KeyPause.Value = original;
             SettingsMenu.Instance.HideMenu();
             await seconds(0.3);
+        }
+    }
+
+    private async Task importLinksAndPacks()
+    {
+        const string name = "__smoke_link_import__";
+        string folder = Path.Combine(Constants.USER_FOLDER, "cache", "smoke_link_import");
+        string clipboard = DisplayServer.ClipboardGet();
+
+        try
+        {
+            // Pasted links: Discord attachments are kept, anything else is skipped
+            string pasted =
+                "check this https://cdn.discordapp.com/attachments/1/2/a_map.sspm?ex=1&is=2&hm=3&\n"
+                + "<https://media.discordapp.net/attachments/1/2/pack.zip?ex=1>\n"
+                + "https://cdn.discordapp.com.evil.example/attachments/x.sspm http://cdn.discordapp.com/attachments/1/2/b.rhm "
+                + "https://cdn.discordapp.com/attachments/1/2/a_map.sspm?ex=1&is=2&hm=3&";
+            List<string> links = MapLinkImport.FindLinks(pasted);
+            check(links.Count == 4, $"expected 4 distinct links, found {links.Count}");
+            check(links.Count(MapLinkImport.IsAllowedLink) == 2, "only the two https Discord links should be allowed");
+            check(links[1].EndsWith("?ex=1", StringComparison.Ordinal), $"angle bracket not trimmed from '{links[1]}'");
+
+            // The Import button opens the popup with both ways to import
+            await openMenu("Play");
+            DisplayServer.ClipboardSet("");
+            await click(findButton(mainMenu(), "Import"));
+            await seconds(0.3);
+
+            ImportPopup popup = GetTree().Root.GetChildren().OfType<ImportPopup>().FirstOrDefault();
+            check(popup != null && popup.Visible, "import popup did not open");
+            findButton(popup, "Choose Files...");
+
+            TextEdit edit = descendants<TextEdit>(popup).First();
+            edit.Text = pasted;
+            edit.EmitSignal(TextEdit.SignalName.TextChanged);
+            Button install = descendants<Button>(popup).First(button => button.Text.StartsWith("Download & Install", StringComparison.Ordinal));
+            check(install.Text == "Download & Install (2)" && !install.Disabled, $"install button shows '{install.Text}'");
+            check(descendants<Label>(popup).Any(label => label.Text.Contains("2 links are not Discord", StringComparison.Ordinal)), "skipped links are not mentioned");
+            // Set RHYTHIA_TEST_IMPORT_SHOT to a .png path to capture the popup
+            if (System.Environment.GetEnvironmentVariable("RHYTHIA_TEST_IMPORT_SHOT") is { Length: > 0 } shotPath)
+            {
+                await seconds(0.3);
+                GetViewport().GetTexture().GetImage().SavePng(shotPath);
+            }
+
+            popup.Hide();
+
+            // A .zip pack with a map in a subfolder, a readme and macOS junk installs just the map
+            string source = MapManager.Maps.FirstOrDefault(map => Directory.Exists(map.FolderPath) && File.Exists(Path.Combine(map.FolderPath, "objects.phxmo")))?.FolderPath;
+            check(source != null, "no installed map to build a test pack from");
+
+            Directory.CreateDirectory(folder);
+            string phxm = Path.Combine(folder, $"{name}.phxm");
+            System.IO.Compression.ZipFile.CreateFromDirectory(source, phxm);
+
+            string pack = Path.Combine(folder, "Smoke_Pack.zip");
+
+            using (var archive = System.IO.Compression.ZipFile.Open(pack, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(archive, phxm, $"Smoke Pack/{name}.phxm");
+                archive.CreateEntry("Smoke Pack/readme.txt");
+                archive.CreateEntry($"__MACOSX/Smoke Pack/._{name}.phxm");
+            }
+
+            File.Delete(phxm);
+
+            await MapLinkImport.ImportFiles([pack]);
+            await waitUntil(() => MapManager.Maps.Any(map => map.Name == name), 10, "the map from the .zip pack was not installed");
+            check(!Directory.Exists(Path.Combine(Constants.USER_FOLDER, "cache", "link_import")) || Directory.GetDirectories(Path.Combine(Constants.USER_FOLDER, "cache", "link_import")).Length == 0, "the unpacked files were not cleaned up");
+        }
+        finally
+        {
+            DisplayServer.ClipboardSet(clipboard);
+
+            Map imported = MapManager.Maps.FirstOrDefault(map => map.Name == name);
+
+            if (imported != null)
+            {
+                MapManager.Delete(imported);
+                await seconds(0.5);
+                SoundManager.UpdateJukeboxQueue();
+            }
+
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, true);
+            }
+
+            await openMenu("Home");
         }
     }
 

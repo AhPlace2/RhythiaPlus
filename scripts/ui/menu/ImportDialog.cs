@@ -7,7 +7,7 @@ public partial class ImportDialog : FileDialog
     {
         FilesSelected += (paths) =>
         {
-            MapParser.BulkImport(paths);
+            _ = MapLinkImport.ImportFiles(paths);
         };
     }
 }

@@ -128,6 +128,9 @@ public partial class Rhythia : Node
             AddChild(new SmokeTestRunner());
         }
 
+        // Downloads left behind by a link import that was cut short
+        _ = System.Threading.Tasks.Task.Run(MapLinkImport.CleanUpLeftovers);
+
         GetViewport()
             .Connect(
                 "files_dropped",
@@ -143,7 +146,7 @@ public partial class Rhythia : Node
                         {
                             string ext = file.GetExtension();
 
-                            if (MapParser.IsValidExt(ext))
+                            if (MapParser.IsValidExt(ext) || ext.ToLowerInvariant() == "zip")
                             {
                                 maps.Add(file);
                             }
@@ -175,7 +178,7 @@ public partial class Rhythia : Node
 
                         if (maps.Count > 0)
                         {
-                            MapParser.BulkImport([.. maps]);
+                            _ = MapLinkImport.ImportFiles([.. maps]);
 
                             if (SceneManager.Scene is MainMenu)
                             {

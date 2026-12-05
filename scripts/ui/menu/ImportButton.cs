@@ -12,6 +12,6 @@ public partial class ImportButton : Button
 
     public override void _Pressed()
     {
-        importDialog.Show();
+        ImportPopup.Open(importDialog);
     }
 }
