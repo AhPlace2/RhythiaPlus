@@ -128,6 +128,11 @@ public partial class JukeboxPanel : Panel, ISkinnable
     /// </summary>
     public bool HoverCoverShown => IsInstanceValid(hoverCover) && hoverCover.Visible && hoverCover.Modulate.A > 0.5f;
 
+    /// <summary>
+    /// The hovered map has no cover, so the difficulty-coloured placeholder tile is shown
+    /// </summary>
+    public bool HoverCoverIsPlaceholder { get; private set; }
+
     private void setupHoverCover()
     {
         hoverCover = new()
@@ -172,13 +177,13 @@ public partial class JukeboxPanel : Panel, ISkinnable
         }
 
         Texture2D cover = Map.Cover;
+        HoverCoverIsPlaceholder = cover == null || cover == Map.DefaultCover;
 
-        if (cover == null || cover == Map.DefaultCover)
-        {
-            return;
-        }
-
-        hoverCoverImage.Texture = cover;
+        // Without a cover, use the same difficulty-tinted tile as the map info panel
+        hoverCoverImage.Texture = HoverCoverIsPlaceholder ? SkinManager.Instance.Skin.MapInfoCoverBackgroundImage : cover;
+        hoverCoverImage.SelfModulate = HoverCoverIsPlaceholder
+            ? Constants.DIFFICULTY_COLORS[Math.Clamp(Map.Difficulty, 0, Constants.DIFFICULTY_COLORS.Length - 1)]
+            : Colors.White;
         hoverCover.ResetSize();
 
         // Centred over the song title, just above the jukebox bar

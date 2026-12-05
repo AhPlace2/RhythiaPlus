@@ -178,8 +178,7 @@ public partial class SmokeTestRunner : Node
         int count = 0;
         string[] onlyMenus = OS.GetCmdlineUserArgs()
             .FirstOrDefault(each => each.StartsWith(SHOTS_ONLY_ARGUMENT, StringComparison.Ordinal))
-            ?[SHOTS_ONLY_ARGUMENT.Length..]
-            .Split('|', StringSplitOptions.RemoveEmptyEntries);
+            ?[SHOTS_ONLY_ARGUMENT.Length..].Split('|', StringSplitOptions.RemoveEmptyEntries);
 
         async Task shot(string name)
         {
@@ -1612,6 +1611,23 @@ public partial class SmokeTestRunner : Node
         title.EmitSignal(Control.SignalName.MouseExited);
         await seconds(0.4);
         check(!jukebox.HoverCoverShown, "the cover stayed after the mouse left");
+
+        check(!jukebox.HoverCoverIsPlaceholder, "the no-cover placeholder showed for a map with a cover");
+
+        // A map without a cover gets a placeholder instead of nothing
+        Map coverless = MapManager.Maps.FirstOrDefault(map => map.Cover == Map.DefaultCover);
+
+        if (coverless != null)
+        {
+            jukebox.UpdateMap(coverless);
+            title.EmitSignal(Control.SignalName.MouseEntered);
+            await seconds(0.4);
+            check(jukebox.HoverCoverShown, "nothing slid up for a map without a cover");
+            check(jukebox.HoverCoverIsPlaceholder, "the no-cover placeholder did not show");
+            title.EmitSignal(Control.SignalName.MouseExited);
+            await seconds(0.4);
+            jukebox.UpdateMap(map);
+        }
 
         // Not on other tabs
         await openMenu("Play");
