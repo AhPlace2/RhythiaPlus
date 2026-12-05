@@ -29,7 +29,7 @@
 - [What's new in Plus](#whats-new-in-plus)
 - [Screenshots](#screenshots)
 - [Download](#download)
-- [Installation](#installation)
+- [Setup](#setup)
 - [Coming from Rhythia](#coming-from-rhythia)
 - [User Folder](#user-folder)
 - [Getting Maps](#getting-maps)
@@ -90,7 +90,7 @@ All versions are on the [releases page](https://github.com/AhPlace2/RhythiaPlus/
 
 ---
 
-## Installation
+## Setup
 
 ### Windows
 
