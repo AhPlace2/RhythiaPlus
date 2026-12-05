@@ -41,26 +41,19 @@
 
 ## What's new in Plus
 
-Made for Rhythia Plus:
+- 🎵 **Song previews in Browse:** hear a map before you download it
+- 🎮 **Live settings preview:** notes, cursor, camera and HUD move as you change settings
+- 💬 **Import from Discord:** copy map links, press **Import**, done. `.zip` map packs work too
+- 🔊 **Custom hit and miss sounds** (mp3, ogg or wav)
+- 🖼️ **Now-playing card** with the song cover on Home
+- 📅 **Sort by Date Added** to find your newest maps
+- ⌨️ **Quality of life:** settings search, `Ctrl+1…9` menu shortcuts, clickable notifications
+- 📁 **Own user folder** with one-click import from Rhythia
+- 🛠️ **Fixes**, including a crash on exit
 
-- **Song previews in Browse:** click a map from rhythia.com to hear it before you download it. A details panel shows the cover, stats and download button, the list scrolls smoothly and loads more as you go, and the download notification opens the new map straight in Play.
-- **A settings preview that plays like the game:** Rhythia already had a settings preview (*Toggle Live Preview*), but it was a still picture of the grid and HUD with the skin's images. In Plus it plays: notes, cursor and camera move, so approach rate and distance, fade in/out, note size and opacity, pushback, FOV, camera parallax and cursor scale show as you change them. The HUD plays along too: score, combo, accuracy, hit and miss popups, the health bar with its easing, and HUD toggles apply instantly. The selected skin now shows like in game, installed skin packs included: its background pictures, video and color, the space under them (like a pack's grid), hit effect, HUD font, text colors and sizes, and its HUD layout, laid out for the shape of your game window.
-- **Custom hit and miss sounds:** pick an mp3, ogg or wav with *Choose File* in Settings → Audio, or drag the file onto the Hit Sound File / Miss Sound File setting.
-- **Now-playing card** with the song cover on Home (hover the song title to see it again).
-- **Sort by Date Added** to find your newest maps.
-- **Import maps from Discord links:** copy Discord attachment links (one or many), press **Import** in Play and they are already filled in. Rhythia Plus downloads and installs them. `.zip` map packs are unpacked too, from links, the file picker or drag and drop. Only `cdn.discordapp.com` and `media.discordapp.net` links are downloaded.
-- **Quality of life:** settings search, `Ctrl+1…9` / `Ctrl+Tab` menu shortcuts, larger clickable notifications, modifiers laid out in columns of three.
-- **Own user folder** and a one-click import from an existing Rhythia install. Discord shows the Rhythia Plus name and icon.
-- **Fixes**, including a crash on exit in release builds and several map metadata issues.
-
-Also added: features the open-source Rhythia client did not have, rebuilt to match the Steam version of Rhythia. These are not Rhythia Plus ideas:
-
-- In-game browser for rhythia.com maps (with the difficulty filter and sorts), skin packs (.rhs), notes, colorsets, cursors and borders. Skin packs install as a new skin with their cursor, cursor trail, border, note image or 3D note model (from Steam's Note Builder), hit sound, colors, background and HUD font, plus their HUD style: cursor, trail, border, bar and panel colors and opacities, hidden HUD parts, text and combo colors, a shrinking trail and the background effect. Their gameplay settings (approach rate and distance, FOV, parallax, fade, note and cursor size, pushback, trail, background color) go into a new settings profile named after the pack, along with death slowdown and the replay overlay toggle. Also rebuilt to match the Steam version for these packs: backgrounds made of several pictures, each placed, sized, turned, mirrored and tinted on the screen or in the space, over the pack's background color and mixed like Steam does; mp4 and mov background videos (on Windows, through the video decoder built into Windows), splash and break hit effects, half ghost, chevron and ray backgrounds, the moving grid background drawn over the pictures in the accent color, with the pack's cell size, gap, speed and fade (an approximation on the game's own grid space; line width stays the space's own), panel gap and angle, text and combo sizes, the combo's height, a gradient and shrinking cursor trail, grade and pause counters on the left panel, the fail vignette, and the pack's HUD layout: each HUD part in its own size and color, hidden, or placed anywhere on the screen. Not imported: borders or colorsets built into Steam Rhythia, which are not in the pack file, HUD parts moved to the other side panel (they stay in their own), and the sine wave background, which none of the packs checked uses and whose look is unknown (it shows the waves space), and a few settings with no counterpart (grid parallax, bounded camera spin, the leaderboard toggle, and the points and mods lines of the Steam HUD)
-- Sudden Death modifier, pitch lock, rebindable keys, colorset editor, playfield offset and per-map offset
-- Map filters and collections
-- Replay analysis overlay
-
-The full list is in [NOTICE.md](NOTICE.md) and the git history.
+Also rebuilt from the Steam version of Rhythia: the rhythia.com browser, skin packs (`.rhs`) with
+backgrounds, videos and HUD layouts, Sudden Death, pitch lock, rebindable keys, colorset editor, offsets,
+map filters and collections, and replay analysis. Details in [NOTICE.md](NOTICE.md).
 
 ---
 
