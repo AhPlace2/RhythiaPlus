@@ -48,6 +48,7 @@ Made for Rhythia Plus:
 - **Custom hit and miss sounds:** pick an mp3, ogg or wav with *Choose File* in Settings → Audio, or drag the file onto the Hit Sound File / Miss Sound File setting.
 - **Now-playing card** with the song cover on Home (hover the song title to see it again).
 - **Sort by Date Added** to find your newest maps.
+- **Import maps from Discord links:** copy Discord attachment links (one or many), press **Import** in Play and they are already filled in. Rhythia Plus downloads and installs them. `.zip` map packs are unpacked too, from links, the file picker or drag and drop. Only `cdn.discordapp.com` and `media.discordapp.net` links are downloaded.
 - **Quality of life:** settings search, `Ctrl+1…9` / `Ctrl+Tab` menu shortcuts, larger clickable notifications, modifiers laid out in columns of three.
 - **Own user folder** and a one-click import from an existing Rhythia install. Discord shows the Rhythia Plus name and icon.
 - **Fixes**, including a crash on exit in release builds and several map metadata issues.
@@ -157,7 +158,8 @@ You can also open it from the **User Folder** button in the game, or move it in 
 
 - Open **Browse** in the top bar, search for a map, click it to hear a preview and press **Download**.
   The download notification takes you straight to the map in Play.
-- Or drag and drop `.sspm`, `.phxm` or `.rhm` files onto the game window, or use the **Import** button in Play.
+- Or drag and drop `.sspm`, `.phxm`, `.rhm` or `.zip` map pack files onto the game window, or use the **Import** button in Play.
+- Found maps on Discord? Copy the attachment links, then press **Import** in Play: links on the clipboard are filled in for you (or press **Paste**). Press **Import** in the popup and the maps download and install.
 
 ---
 
