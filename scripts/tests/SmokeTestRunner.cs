@@ -20,6 +20,7 @@ public partial class SmokeTestRunner : Node
     public const string OFFLINE_ARGUMENT = "--smoke-test-offline";
     public const string SCREENSHOT_ARGUMENT = "--ui-screenshots";
     public const string RECORD_ARGUMENT = "--record-gameplay";
+    public const string TOUR_ARGUMENT = "--record-tour";
 
     /// <summary>
     /// Limits --ui-screenshots to these top bar menus and skips the popups, settings and gameplay shots,
@@ -49,6 +50,7 @@ public partial class SmokeTestRunner : Node
                 argument is ARGUMENT or OFFLINE_ARGUMENT
                 || argument.StartsWith(SCREENSHOT_ARGUMENT, StringComparison.Ordinal)
                 || argument.StartsWith(RECORD_ARGUMENT, StringComparison.Ordinal)
+                || argument.StartsWith(TOUR_ARGUMENT, StringComparison.Ordinal)
             );
 
     public override void _Ready()
@@ -114,8 +116,11 @@ public partial class SmokeTestRunner : Node
             {
                 string record = OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith(RECORD_ARGUMENT, StringComparison.Ordinal));
 
+                bool tour = OS.GetCmdlineUserArgs().Contains(TOUR_ARGUMENT);
+
                 _ =
-                    record != null ? recordGameplay(record)
+                    tour ? recordTour()
+                    : record != null ? recordGameplay(record)
                     : screenshots != null ? captureScreenshots(screenshots)
                     : runAll();
             })
@@ -2543,6 +2548,140 @@ public partial class SmokeTestRunner : Node
         finally
         {
             await leaveGame();
+        }
+
+        cleanup();
+        GetTree().Quit(0);
+    }
+
+    /// <summary>
+    /// Started with <c>--write-movie tour.avi --fixed-fps 30 -- --record-tour</c>: walks through the main Rhythia Plus
+    /// features for a showcase video and logs the frame range of each part (RECORD part=name start=.. end=..), so the
+    /// loading in between can be cut out.
+    /// </summary>
+    private async Task recordTour()
+    {
+        string clipboard = DisplayServer.ClipboardGet();
+        SettingsProfile profile = SettingsManager.Instance.Settings;
+        double fov = profile.FoV.Value;
+        double approachRate = profile.ApproachRate.Value;
+        bool displayFps = profile.DisplayFPS.Value;
+        string part = null;
+
+        void begin(string name)
+        {
+            part = name;
+            log($"RECORD part={name} start={Engine.GetFramesDrawn()}");
+        }
+
+        void end() => log($"RECORD part={part} end={Engine.GetFramesDrawn()}");
+
+        try
+        {
+            await bootReachesMainMenu();
+            profile.DisplayFPS.Value = false;
+
+            Map gameplay =
+                MapManager
+                    .Maps.Where(map => !map.Ephemeral && map.Length > 40000 && map.Notes.Length > 50 && map.Cover != Map.DefaultCover)
+                    .OrderBy(map => Math.Abs(map.Notes.Length / (map.Length / 1000.0) - 5))
+                    .FirstOrDefault()
+                ?? throw new SkipException("needs an installed map with a cover");
+
+            // Home: the now-playing card with the song cover
+            await openMenu("Home");
+            await seconds(0.5);
+            begin("home");
+            SoundManager.PlayJukebox(gameplay, false);
+            await seconds(3.5);
+            end();
+
+            // Browse: pick a map and its preview plays
+            Panel browse = await openMenu("Browse");
+            await click(findButton(browse, "Maps"));
+            VBoxContainer results = (VBoxContainer)descendants<ScrollContainer>(browse).First().GetChild(0);
+            await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Count() > 3, 30, "no map rows appeared");
+            await seconds(1);
+            begin("browse");
+            await seconds(0.8);
+            await click(results.GetChildren().OfType<PanelContainer>().ElementAt(1));
+            await waitUntil(() => SoundManager.PreviewPlaying, 60, "preview never started playing");
+            await seconds(4.5);
+            end();
+
+            // Import: Discord links on the clipboard are already filled in
+            DisplayServer.ClipboardSet(
+                "https://cdn.discordapp.com/attachments/1/2/Lost_Woods.sspm\nhttps://cdn.discordapp.com/attachments/1/3/Weekly_Map_Pack.zip"
+            );
+            await openMenu("Play");
+            await seconds(0.6);
+            begin("import");
+            await seconds(0.8);
+            await click(findButton(mainMenu(), "Import"));
+            await seconds(3);
+            end();
+            GetTree().Root.GetChildren().OfType<ImportPopup>().FirstOrDefault()?.Hide();
+            DisplayServer.ClipboardSet(clipboard);
+
+            // Settings: the preview plays and follows the settings as they change
+            SettingsMenu settings = SettingsMenu.Instance;
+            settings.ShowMenu(true);
+            await seconds(0.4);
+
+            if (!settings.WasSkinPreviewToggled)
+            {
+                settings.ToggleSkinPreview();
+            }
+
+            await seconds(1);
+            begin("settings");
+            await seconds(1.2);
+
+            for (int i = 0; i <= 45; i++)
+            {
+                profile.FoV.Value = Mathf.Lerp(fov, 100, i / 45.0);
+                await frame();
+            }
+
+            await seconds(0.6);
+
+            for (int i = 0; i <= 45; i++)
+            {
+                profile.FoV.Value = Mathf.Lerp(100, fov, i / 45.0);
+                profile.ApproachRate.Value = Mathf.Lerp(approachRate, approachRate * 0.5, i / 45.0);
+                await frame();
+            }
+
+            await seconds(1.5);
+            end();
+            profile.FoV.Value = fov;
+            profile.ApproachRate.Value = approachRate;
+            settings.ToggleSkinPreview();
+            settings.HideMenu();
+            await seconds(0.4);
+
+            // Gameplay
+            await play(gameplay, 1, [new AutoplayModifier()]);
+            await waitUntil(() => Game.Instance.Runner.Playing && Game.Attempt.Progress > gameplay.Notes[0].Millisecond, 30, "game did not start");
+            begin("gameplay");
+            await seconds(10);
+            end();
+        }
+        catch (Exception exception)
+        {
+            log($"FAIL  record: {exception.Message}");
+        }
+        finally
+        {
+            DisplayServer.ClipboardSet(clipboard);
+            profile.FoV.Value = fov;
+            profile.ApproachRate.Value = approachRate;
+            profile.DisplayFPS.Value = displayFps;
+
+            if (Game.Instance != null)
+            {
+                await leaveGame();
+            }
         }
 
         cleanup();
