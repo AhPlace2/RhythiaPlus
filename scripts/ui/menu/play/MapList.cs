@@ -120,8 +120,20 @@ public partial class MapList : Panel, ISkinnable
         scrollBarBackgroundMiddle = scrollBarBackground.GetNode<TextureRect>("Middle");
         scrollBarBackgroundBottom = scrollBarBackground.GetNode<TextureRect>("Bottom");
 
-        Sorting.ValueChanged += (_, _) => Sort();
-        Ascending.ValueChanged += (_, _) => Sort();
+        // The sort chosen last time comes back on the next launch
+        restoreSort();
+        SettingsManager.Instance.Loaded += restoreSort;
+
+        Sorting.ValueChanged += (_, _) =>
+        {
+            SettingsManager.Instance.Settings.MapSort.Value = Sorting.Value.ToString();
+            Sort();
+        };
+        Ascending.ValueChanged += (_, _) =>
+        {
+            SettingsManager.Instance.Settings.MapSortAscending.Value = Ascending.Value;
+            Sort();
+        };
 
         MouseExited += () =>
         {
@@ -473,6 +485,18 @@ public partial class MapList : Panel, ISkinnable
         {
             mainMenu.Transition(mainMenu.PlayMenu);
         }
+    }
+
+    private void restoreSort()
+    {
+        var settings = SettingsManager.Instance.Settings;
+
+        if (Enum.TryParse(settings.MapSort.Value, out SortType sort) && Enum.IsDefined(sort))
+        {
+            Sorting.Value = sort;
+        }
+
+        Ascending.Value = settings.MapSortAscending.Value;
     }
 
     public void Sort()

@@ -1515,8 +1515,34 @@ public partial class SmokeTestRunner : Node
         Button sort = play.GetNode<Button>("SubTopBar/HBoxContainer/Sort");
         string sortButtons = "Panel/MarginContainer/VBoxContainer/SortTypeButtons";
         MapList list = MapList.Instance;
+        MapList.SortType originalSort = list.Sorting.Value;
+        bool originalAscending = list.Ascending.Value;
 
+        try
+        {
+            await sortByDateAddedChecks(sort, sortButtons, list);
+        }
+        finally
+        {
+            list.Sorting.Value = originalSort;
+            list.Ascending.Value = originalAscending;
+            sort.ButtonPressed = false;
+
+            // The checks save the settings file, so save the restored sort too
+            SettingsManager.Save();
+        }
+    }
+
+    private async Task sortByDateAddedChecks(Button sort, string sortButtons, MapList list)
+    {
         await click(sort);
+
+        // The saved sort comes back on launch, so start from another one
+        if (list.Sorting.Value == MapList.SortType.DateAdded)
+        {
+            await click(sort.GetNode<Button>($"{sortButtons}/Alphabetical"));
+        }
+
         await click(sort.GetNode<Button>($"{sortButtons}/DateAdded"));
 
         check(list.Sorting.Value == MapList.SortType.DateAdded, "Date Added did not change the sorting");
@@ -1544,6 +1570,20 @@ public partial class SmokeTestRunner : Node
             check(unfavorited[0].DateAdded == newest.DateAdded, "the newest map is not at the top");
         }
 
+        // The choice is saved and comes back when the settings are loaded again, as on the next launch
+        var settings = SettingsManager.Instance.Settings;
+        check(settings.MapSort.Value == "DateAdded" && !settings.MapSortAscending.Value, "the chosen sort is not stored in the settings");
+        SettingsManager.Save();
+        settings.MapSort.Value = "Alphabetical";
+        SettingsManager.Load();
+        await seconds(0.2);
+        check(list.Sorting.Value == MapList.SortType.DateAdded && !list.Ascending.Value, "the saved sort was not restored");
+        check(sort.GetNode<Button>($"{sortButtons}/DateAdded").Disabled, "the restored sort is not marked in the sort menu");
+        check(
+            sort.GetNode<Label>("Panel/MarginContainer/VBoxContainer/HBoxContainer/VBoxContainer/SortOrder").Text == "Newest first",
+            "order label does not match the restored sort"
+        );
+
         // Toggling the order shows the oldest maps first
         await click(sort.GetNode<Button>("Panel/MarginContainer/VBoxContainer/HBoxContainer/Sort"));
         check(list.Ascending.Value, "the order button did not switch to oldest first");
@@ -1555,7 +1595,6 @@ public partial class SmokeTestRunner : Node
         // Picking another sort goes back to its natural order: alphabetical, A to Z
         await click(sort.GetNode<Button>($"{sortButtons}/Alphabetical"));
         check(list.Sorting.Value == MapList.SortType.Alphabetical && list.Ascending.Value, "Alphabetical did not go back to A to Z");
-        sort.ButtonPressed = false;
     }
 
     private async Task nowPlayingPopup()

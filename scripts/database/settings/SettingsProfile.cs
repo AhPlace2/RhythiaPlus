@@ -503,6 +503,13 @@ public partial class SettingsProfile
     /// </summary>
     public SettingsItem<Variant> NightlyImportDialog { get; private set; }
 
+    /// <summary>
+    /// Last chosen Play menu sort (a <see cref="MapList.SortType"/> name), kept between launches
+    /// </summary>
+    public SettingsItem<string> MapSort { get; private set; }
+
+    public SettingsItem<bool> MapSortAscending { get; private set; }
+
     [Order]
     /// <summary>
     /// Imports meshes from the nightly folder
@@ -1559,6 +1566,24 @@ public partial class SettingsProfile
                 },
             ],
             SaveToDisk = false,
+        };
+
+        MapSort = new(nameof(MapList.SortType.Alphabetical))
+        {
+            Id = "MapSort",
+            Title = "Map Sort",
+            Description = "Sort order of the Play menu map list",
+            Section = SettingsSection.Other,
+            Visible = false,
+        };
+
+        MapSortAscending = new(true)
+        {
+            Id = "MapSortAscending",
+            Title = "Map Sort Ascending",
+            Description = "Direction of the Play menu sort order",
+            Section = SettingsSection.Other,
+            Visible = false,
         };
 
         NightlyImportDialog = new(default)

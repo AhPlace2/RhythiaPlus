@@ -24,11 +24,36 @@ public partial class SortMenuButton : Button, ISkinnable
         order.Pressed += toggleOrder;
         SkinManager.Instance.Loaded += UpdateSkin;
 
-        previousButton = buttons.GetNode<Button>("Alphabetical");
-
         foreach (Button button in buttons.GetChildren().Cast<Button>())
         {
             button.Pressed += () => selectSort(button);
+        }
+
+        // The sort can also change without a click, when the saved one is restored
+        MapList.Instance.Sorting.ValueChanged += (_, _) => Callable.From(syncState).CallDeferred();
+        MapList.Instance.Ascending.ValueChanged += (_, _) => Callable.From(syncState).CallDeferred();
+
+        syncState();
+    }
+
+    private void syncState()
+    {
+        if (!IsInstanceValid(this))
+        {
+            return;
+        }
+
+        string current = MapList.Instance.Sorting.Value.ToString();
+
+        foreach (Button button in buttons.GetChildren().Cast<Button>())
+        {
+            bool selected = button.Name.ToString().Equals(current, StringComparison.OrdinalIgnoreCase);
+            button.Disabled = selected;
+
+            if (selected)
+            {
+                previousButton = button;
+            }
         }
 
         UpdateSkin(SkinManager.Instance.Skin);
