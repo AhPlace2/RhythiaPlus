@@ -139,7 +139,7 @@ Some graphics cards, mostly older Intel ones, have trouble with the normal rende
 
 - **Windows:** run `RhythiaPlus (Compatibility mode).bat` next to the game, or the Start Menu shortcut of the same name if you used the installer.
 - **Linux:** run `./compatibility-mode.sh` next to the game.
-- **macOS:** start the app in Terminal with `open RhythiaPlus.app --args --rendering-method gl_compatibility --rendering-driver opengl3`.
+- **macOS:** start the app in Terminal with `open "Rhythia Plus.app" --args --rendering-method gl_compatibility --rendering-driver opengl3`.
 
 ---
 
