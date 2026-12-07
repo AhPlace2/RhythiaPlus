@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rhythia Plus</title>
-<meta name="description" content="Rhythia Plus: a free, open-source rhythm game where you move your mouse across a 3×3 grid. A community fork of Rhythia with song previews, a settings preview that plays like the game, easier custom sounds and more.">
+<meta name="description" content="Rhythia Plus: a free, open-source rhythm game where you move your mouse across a 3×3 grid. A community fork of Rhythia with replay analysis, two map sources with song previews, map editing, new modifiers and more.">
 <meta property="og:title" content="Rhythia Plus">
-<meta property="og:description" content="Free, open-source aim rhythm game. Community fork of Rhythia with song previews, a settings preview that plays like the game, easier custom sounds and more.">
+<meta property="og:description" content="Free, open-source aim rhythm game. Community fork of Rhythia with replay analysis, two map sources with song previews, map editing, new modifiers and more.">
 <meta property="og:image" content="https://ahplace2.github.io/RhythiaPlus/media/gameplay.jpg">
 <meta name="theme-color" content="#ff2a4a">
 <link rel="icon" type="image/png" href="media/icon.png">
@@ -72,10 +72,10 @@
   h2 { font-size: 30px; margin: 0 0 8px; }
   .lead { color: var(--muted); margin: 0 0 32px; }
 
-  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .group { margin: 32px 0 12px; font-size: 20px; color: var(--accent-soft); }
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
   @media (max-width: 900px) {
     .features { grid-template-columns: repeat(2, 1fr); }
-    .feature:last-child:nth-child(odd) { grid-column: 1 / -1; }
   }
   @media (max-width: 600px) { .features { grid-template-columns: 1fr; } }
   .feature { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
@@ -129,7 +129,7 @@
   <div class="wrap">
     <h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Rhythia Plus</h1>
     <img class="logo" src="media/logo.png" alt="Rhythia Plus logo">
-    <p class="tag">A free, open-source rhythm game where you move your mouse across a 3×3 grid. Community fork of Rhythia with song previews, a settings preview that plays like the game, easier custom sounds and more.</p>
+    <p class="tag">A free, open-source rhythm game where you move your mouse across a 3×3 grid. Community fork of Rhythia with replay analysis, two map sources with song previews, map editing, new modifiers and more.</p>
     <div class="buttons">
       <a class="btn primary" id="download" href="https://github.com/AhPlace2/RhythiaPlus/releases/latest/download/windows.zip">Download for Windows</a>
       <a class="btn" href="https://github.com/AhPlace2/RhythiaPlus/releases/latest">Linux, macOS &amp; installer</a>
@@ -146,16 +146,35 @@
 <section id="features">
   <div class="wrap">
     <h2>What's new in Plus</h2>
-    <p class="lead">Made for Rhythia Plus:</p>
+    <p class="lead">Many of these were suggested by players.</p>
+    <h3 class="group">Replays</h3>
     <div class="features">
-      <div class="feature"><h3><span class="dot"></span>Song previews in Browse</h3><p>Click a map from rhythia.com to hear it before you download it, with its cover, stats and difficulty.</p></div>
-      <div class="feature"><h3><span class="dot"></span>Smooth endless browsing</h3><p>Momentum scrolling, more maps load as you scroll, and the download notification opens the new map in Play.</p></div>
-      <div class="feature"><h3><span class="dot"></span>Import from Discord</h3><p>Copy map links from Discord and press Import: they are filled in, downloaded and installed. Zip map packs work too.</p></div>
-      <div class="feature"><h3><span class="dot"></span>A settings preview that plays</h3><p>Rhythia's preview was a still picture. Now notes, cursor, camera and HUD move as you change settings, and your skin shows like in game.</p></div>
-      <div class="feature"><h3><span class="dot"></span>Easier custom sounds</h3><p>Pick an mp3, ogg or wav in Settings, or drag it onto the setting.</p></div>
-      <div class="feature"><h3><span class="dot"></span>Now playing</h3><p>A card with the song cover on Home. Hover the song title to see it again.</p></div>
-      <div class="feature"><h3><span class="dot"></span>Sort by Date Added</h3><p>Find the maps you added last at the top of the song list.</p></div>
-      <div class="feature"><h3><span class="dot"></span>Quality of life</h3><p>Settings search, Ctrl+1…9 menu shortcuts, larger clickable notifications and many fixes.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Watch at your speed</h3><p>Play a replay from 0.1x to 4x with the song, and jump from miss to miss.</p></div>
+      <div class="feature"><h3><span class="dot"></span>See why you missed</h3><p>Show hitboxes, the cursor's path, hit timings, a difficulty graph and frame times, each with its own switch.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Compare with your best</h3><p>Watch two runs of a map at the same time, with both cursors and both scores side by side.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Share them</h3><p>Export a replay for a friend, or drop one onto the window to watch it. Choose which runs are kept.</p></div>
+    </div>
+    <h3 class="group">Maps</h3>
+    <div class="features">
+      <div class="feature"><h3><span class="dot"></span>Two map sources</h3><p>Search rhythia.com and the Community library in Browse, one of them or both at once.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Song previews</h3><p>Click a map to hear it before you download it, with its cover, stats and difficulty.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Edit your maps</h3><p>Right-click a map to play, favorite, export or delete it, or to change its difficulty, BPM, tags and cover.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Find them again</h3><p>Sort by date added or note count, search tags, or show all covers in a wide grid.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Import from Discord</h3><p>Copy map links from Discord and press Import: they are downloaded and installed. Zip map packs work too.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Map videos</h3><p>A map's own video plays behind the notes, in time with the song. Dim it or turn it off.</p></div>
+    </div>
+    <h3 class="group">Playing</h3>
+    <div class="features">
+      <div class="feature"><h3><span class="dot"></span>New scoring</h3><p>A perfect run is 1,000,000 on every map, with grades and hit timings. Your old scores are converted.</p></div>
+      <div class="feature"><h3><span class="dot"></span>New modifiers</h3><p>Perfection, Reverse, Spin Notes and Click.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Bookmarks</h3><p>Press B at a hard part and start there next time.</p></div>
+      <div class="feature"><h3><span class="dot"></span>More looks</h3><p>Combo numbers on notes, colors by snap, next and first note markers, hit and miss animations.</p></div>
+    </div>
+    <h3 class="group">Everything else</h3>
+    <div class="features">
+      <div class="feature"><h3><span class="dot"></span>A settings preview that plays</h3><p>Notes, cursor, camera and HUD move as you change settings, and your skin shows like in game.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Your own sounds and font</h3><p>Pick a hit or miss sound in Settings or drag it onto the setting. The menu font can be changed too.</p></div>
+      <div class="feature"><h3><span class="dot"></span>Quality of life</h3><p>Settings search, Ctrl+1…9 menu shortcuts, a countdown after a pause, mute when tabbed out and many fixes.</p></div>
       <div class="feature"><h3><span class="dot"></span>Bring your Rhythia data</h3><p>On first start, import maps, scores, replays, skins and settings from Rhythia in one click.</p></div>
     </div>
     <p class="lead" style="margin-top:28px">Also added: features the open-source Rhythia client did not have, rebuilt to match the Steam version of Rhythia. These are not Rhythia Plus ideas: the in-game rhythia.com browser for maps, skin packs (.rhs) with their backgrounds, background videos, hit effects and HUD layout, notes and other skin assets, Sudden Death, pitch lock, rebindable keys, colorset editor, playfield and per-map offset, map filters and collections, and replay analysis.</p>
@@ -166,13 +185,15 @@
     <h2>Screenshots</h2>
     <p class="lead">Click a screenshot to enlarge it.</p>
     <div class="gallery">
-      <figure class="wide"><img src="media/home.jpg" alt="Home with the now-playing card" loading="lazy"><figcaption>Now playing on Home</figcaption></figure>
-      <figure><img src="media/browse.jpg" alt="Browsing rhythia.com maps with a preview playing" loading="lazy"><figcaption>Browse with previews</figcaption></figure>
-      <figure><img src="media/filters.jpg" alt="Map filters" loading="lazy"><figcaption>Filters and collections</figcaption></figure>
-      <figure class="wide"><img src="media/settings.jpg" alt="Settings with the preview playing notes and the HUD" loading="lazy"><figcaption>Live settings preview</figcaption></figure>
+      <figure class="wide"><img src="media/replay.jpg" alt="A replay with hitboxes, the cursor's path and a second cursor of the best run" loading="lazy"><figcaption>Replays: hitboxes, cursor path and a comparison with your best</figcaption></figure>
+      <figure><img src="media/browse.jpg" alt="Browsing maps of rhythia.com and Community with a preview playing" loading="lazy"><figcaption>Browse both map sources with previews</figcaption></figure>
+      <figure><img src="media/grid.jpg" alt="The map list as a wide grid of covers" loading="lazy"><figcaption>Your maps as a wide grid</figcaption></figure>
+      <figure><img src="media/edit.jpg" alt="Editing the difficulty, BPM, tags and cover of a map" loading="lazy"><figcaption>Edit a map</figcaption></figure>
+      <figure><img src="media/looks.jpg" alt="Gameplay with combo numbers on notes colored by snap" loading="lazy"><figcaption>Combo numbers and colors by snap</figcaption></figure>
+      <figure class="wide"><img src="media/settings.jpg" alt="Note settings with the preview playing notes and the HUD" loading="lazy"><figcaption>Live settings preview</figcaption></figure>
       <figure class="wide"><img src="media/settings-skin.jpg" alt="Settings preview playing a skin pack's background video of a grass field" loading="lazy"><figcaption>Skins show like in game</figcaption></figure>
-      <figure class="wide"><img src="media/sounds.jpg" alt="Audio settings with Choose File, Preview and Default for hit and miss sounds" loading="lazy"><figcaption>Easier custom sounds</figcaption></figure>
-      <figure class="wide"><img src="media/gameplay.jpg" alt="Gameplay" loading="lazy"><figcaption>Gameplay</figcaption></figure>
+      <figure><img src="media/home.jpg" alt="Home with the now-playing card" loading="lazy"><figcaption>Now playing on Home</figcaption></figure>
+      <figure><img src="media/gameplay.jpg" alt="Gameplay" loading="lazy"><figcaption>Gameplay</figcaption></figure>
     </div>
   </div>
 </section>
@@ -184,15 +205,16 @@
     <div class="steps">
       <div class="step"><b>Windows</b><br>Download <code>windows.zip</code>, extract it and run <code>RhythiaPlus.exe</code>, or use the installer from the <a href="https://github.com/AhPlace2/RhythiaPlus/releases/latest">latest release</a>. Needs the <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe">Visual C++ Redistributable</a>.</div>
       <div class="step"><b>Linux</b><br>Download <code>linux.zip</code>, extract it, then run <code>chmod +x RhythiaPlus.x86_64</code> and <code>./RhythiaPlus.x86_64</code>.</div>
-      <div class="step"><b>macOS</b><br>Download <code>macos.zip</code>. The app is not signed: right-click it and choose <b>Open</b> the first time.</div>
+      <div class="step"><b>macOS</b><br>Download <code>macos.zip</code>. The app is not signed: open it once, then click <b>Open Anyway</b> in <b>System Settings → Privacy &amp; Security</b>.</div>
       <div class="step"><b>Coming from Rhythia?</b><br>Accept the import on first start, or later in <b>Settings → Other → Import from Rhythia</b>. Your Rhythia folder is left untouched.</div>
+      <div class="step"><b>Invisible notes or a flickering picture?</b><br>Start the game in <a href="https://github.com/AhPlace2/RhythiaPlus#invisible-notes-or-a-flickering-picture">compatibility mode</a>, which comes with the Windows and Linux downloads.</div>
     </div>
   </div>
 </section>
 
 <section>
   <div class="wrap">
-    <p class="notice">Rhythia Plus is a community fork of <a href="https://github.com/Rhythia/Client">Rhythia</a> by the Rhythia Org and its contributors, who made the original game. It is not made by, affiliated with, or endorsed by the Rhythia Org, CAPO Games, Steam Rhythia or rhythia.com. Report Rhythia Plus bugs on <a href="https://github.com/AhPlace2/RhythiaPlus/issues">GitHub</a>. Maps in the Browse menu come from rhythia.com and belong to their mappers.</p>
+    <p class="notice">Rhythia Plus is a community fork of <a href="https://github.com/Rhythia/Client">Rhythia</a> by the Rhythia Org and its contributors, who made the original game. It is not made by, affiliated with, or endorsed by the Rhythia Org, CAPO Games, Steam Rhythia or rhythia.com. Report Rhythia Plus bugs on <a href="https://github.com/AhPlace2/RhythiaPlus/issues">GitHub</a>. Maps in the Browse menu come from rhythia.com and the Community library, and belong to their mappers.</p>
   </div>
 </section>
 

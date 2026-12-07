@@ -4,7 +4,7 @@
 
 <h1 align="center">Rhythia Plus</h1>
 
-<h3 align="center">A free rhythm game where you move your mouse across a 3×3 grid, now with song previews, a settings preview that plays like the game, easier custom sounds and more.</h3>
+<h3 align="center">A free rhythm game where you move your mouse across a 3×3 grid, now with replay analysis, two map sources with song previews, map editing, new modifiers and more.</h3>
 
 <p align="center">
   <a href="https://github.com/AhPlace2/RhythiaPlus/releases/latest"><img src="https://img.shields.io/github/v/release/AhPlace2/RhythiaPlus?label=Download&color=ff2a4a" alt="Latest release"></a>
@@ -41,23 +41,34 @@
 
 ## What's new in Plus
 
-- 🎵 **Song previews in Browse:** hear a map before you download it
+**Replays**
+- ⏪ **Speed and misses:** play them from 0.1x to 4x and jump from miss to miss
+- 🔍 **Analysis:** hitboxes, the cursor's path, hit timings, a difficulty graph and frame times, each with its own switch
+- 🆚 **Compare** a run with your best or any other replay of the map, with both cursors and scores at once
+- 📤 **Share:** export and import replays, and choose which runs are kept
+
+**Maps**
 - 🌍 **Two map sources:** search rhythia.com and the Community library in Browse, one of them or both at once
-- 🏆 **New scoring:** a perfect run is 1,000,000 on every map, with grades and hit timings. Your old scores are converted
-- 🎬 **Map videos:** a map's own video plays behind the notes, in time with the song. Dim it or turn it off in **Settings → Spaces**, or per map in Play
-- 🎮 **Live settings preview:** notes, cursor, camera and HUD move as you change settings
+- 🎵 **Song previews:** hear a map before you download it
+- 🗂️ **Right-click a map** to play, favorite, export or delete it, or to edit its difficulty, BPM, tags and cover
+- 📅 **Find them again:** sort by date added or note count, search tags, or show the covers in a wide grid
 - 💬 **Import from Discord:** copy map links, press **Import**, done. `.zip` map packs work too
-- 🔊 **Easier custom sounds:** pick a file or drag it onto the setting
-- 🖼️ **Now-playing card** with the song cover on Home
-- 📅 **More ways to find maps:** sort by date added or note count, search tags, or show the covers in a wide grid
-- 🗂️ **Right-click a map** to play, favorite, edit, export or delete it
-- 🔖 **Bookmarks:** mark a spot with `B` while playing and start there next time
-- ⏪ **Better replays:** slow them down or speed them up, jump from miss to miss, see hitboxes and the cursor's path, compare a run with your best, and send them to friends
+- 🎬 **Map videos:** a map's own video plays behind the notes, in time with the song. Dim it or turn it off in **Settings → Spaces**, or per map in Play
+
+**Playing**
+- 🏆 **New scoring:** a perfect run is 1,000,000 on every map, with grades and hit timings. Your old scores are converted
 - 🧩 **New modifiers:** Perfection, Reverse, Spin Notes and Click
-- ✨ **More looks:** combo numbers on notes, snap colors, hit and miss animations, your own menu font
-- ⌨️ **Quality of life:** settings search, `Ctrl+1…9` menu shortcuts, clickable notifications
+- 🔖 **Bookmarks:** mark a spot with `B` while playing and start there next time
+- ✨ **More looks:** combo numbers on notes, colors by snap, next and first note markers, hit and miss animations
+
+**Everything else**
+- 🎮 **Live settings preview:** notes, cursor, camera and HUD move as you change settings
+- 🔊 **Your own sounds and font:** pick a file or drag it onto the sound's setting, and choose the menu font
+- 🖼️ **Now-playing card** with the song cover on Home
+- ⌨️ **Quality of life:** settings search, `Ctrl+1…9` menu shortcuts, a countdown after a pause, mute when tabbed out
 - 📁 **Own user folder** with one-click import from Rhythia
-- 🛠️ **Fixes**, including a crash on exit
+
+What changed in each version is on the [releases page](https://github.com/AhPlace2/RhythiaPlus/releases).
 
 Also rebuilt from the Steam version of Rhythia: the rhythia.com browser, skin packs (`.rhs`) with
 backgrounds, videos and HUD layouts, Sudden Death, pitch lock, rebindable keys, colorset editor, offsets,
@@ -67,17 +78,20 @@ map filters and collections, and replay analysis. Details in [NOTICE.md](NOTICE.
 
 ## Screenshots
 
-| Now playing on Home | Browse with previews |
+<p align="center">
+  <img src="docs/media/replay.jpg" alt="A replay with hitboxes, the cursor's path and a second cursor of the best run" width="800"/><br>
+  <b>Replays with hitboxes, cursor path and a comparison with your best</b>
+</p>
+
+| Browse both map sources with previews | Your maps as a wide grid |
 |---|---|
-| ![Home with the now-playing card](docs/media/home.jpg) | ![Browse](docs/media/browse.jpg) |
+| ![Browsing maps of rhythia.com and Community](docs/media/browse.jpg) | ![The map list as a grid of covers](docs/media/grid.jpg) |
+| **Edit a map** | **Combo numbers and colors by snap** |
+| ![Editing difficulty, BPM, tags and cover](docs/media/edit.jpg) | ![Gameplay with numbered, colored notes](docs/media/looks.jpg) |
 | **Live settings preview** | **Skins show like in game** |
 | ![Settings preview playing notes and the HUD](docs/media/settings.jpg) | ![Settings preview with a skin pack](docs/media/settings-skin.jpg) |
-| **Filters and collections** | **Easier custom sounds** |
-| ![Filters](docs/media/filters.jpg) | ![Custom sound picker](docs/media/sounds.jpg) |
-
-<p align="center">
-  <img src="docs/media/gameplay.jpg" alt="Gameplay" width="640"/>
-</p>
+| **Now playing on Home** | **Gameplay** |
+| ![Home with the now-playing card](docs/media/home.jpg) | ![Gameplay](docs/media/gameplay.jpg) |
 
 A short gameplay video is on the [website](https://ahplace2.github.io/RhythiaPlus/).
 
