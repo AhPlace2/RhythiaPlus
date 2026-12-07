@@ -9,7 +9,18 @@ release is available from this repository at that release's tag.
 
 Rhythia Plus is not made by, affiliated with, or endorsed by the Rhythia Org,
 CAPO Games, Steam Rhythia or rhythia.com. Maps shown in the in-game Browse menu are
-downloaded from rhythia.com and belong to their respective mappers.
+downloaded from rhythia.com or the community library at rhythia-api.nyarw.moe and belong
+to their respective mappers.
+
+## Video decoder
+
+Builds come with [GDE GoZen](https://github.com/Rhythia/gde_gozen) v0.1.0, unchanged: the Rhythia Org's version of
+[GDE GoZen](https://github.com/VoylinsGamedevJourney/gde_gozen) by Voylin's Gamedev Journey. It contains libraries from the
+[FFmpeg](https://ffmpeg.org) project. Both are under the
+[GNU Lesser General Public License v2.1](addons/gde_gozen/LICENSE).
+
+It is a separate library file, `libgozen`, which you can replace with your own build. Its source code and how to build
+it: <https://github.com/Rhythia/gde_gozen/tree/v0.1.0>.
 
 ## Modifications
 
@@ -19,6 +30,11 @@ Modified by AhPlace2, starting 2026-12-04. Changes compared to the upstream `ind
   and a one-time import of maps, scores and settings from an existing Rhythia install
 - In-game browser for rhythia.com maps, skin packs (.rhs), notes, colorsets, cursors and borders (as in the
   Steam version of Rhythia), with the difficulty filter; skin packs and note images are converted to Rhythia Plus skins, plus song previews, a details panel and one-click download that opens the map in Play
+- Community maps as a second source in the browser, with the card layout, both based on the upstream `map-browser` branch
+- Scoring based on the upstream `score-overhaul` branch: a perfect run is worth 1,000,000, with hit timings and grades;
+  scores from before are converted, from their replay where there is one
+- Map videos behind the notes, in time with the song, with a dim setting and switches for all maps or one; based on the
+  idea and decoder of the upstream `map-browser` branch, with its own player
 - Play menu: map filters and collections popup, Date Added sort, per-map offset
 - Gameplay: Sudden Death modifier, pitch lock, incompatible-modifier handling,
   rebindable keys, colorset editor, playfield offset, skinnable cursor trail

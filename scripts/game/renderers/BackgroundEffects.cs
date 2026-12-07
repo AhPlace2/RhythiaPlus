@@ -62,8 +62,10 @@ public partial class BackgroundEffects : MeshInstance3D
         }
         """;
 
-    private const string layer_shader_code = """
+    private const string layer_shader_code = $$"""
         shader_type canvas_item;
+
+        {{VideoBackground.SHADER_CODE}}
 
         // Part of the picture that shows in the box, around its middle: below 1 cuts it off, above 1 leaves room
         uniform vec2 shown = vec2(1.0);
@@ -78,7 +80,9 @@ public partial class BackgroundEffects : MeshInstance3D
                 discard;
             }
 
-            COLOR = texture(TEXTURE, uv) * tint;
+            uv = is_video ? video_uv(uv) : uv;
+            vec4 color = texture(TEXTURE, uv);
+            COLOR = (is_video ? vec4(video_color(color.r, uv), 1.0) : color) * tint;
         }
         """;
 
@@ -131,11 +135,14 @@ public partial class BackgroundEffects : MeshInstance3D
         }
         """;
 
-    private const string space_shader_code = """
+    private const string space_shader_code = $$"""
         shader_type spatial;
         render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, fog_disabled;
 
+        {{VideoBackground.SHADER_CODE}}
+
         uniform sampler2D picture : source_color, filter_linear_mipmap;
+        uniform sampler2D video_y : filter_linear, repeat_disable;
         uniform vec2 shown = vec2(1.0);
         uniform bool flip = false;
         uniform vec4 tint : source_color = vec4(1.0);
@@ -148,7 +155,15 @@ public partial class BackgroundEffects : MeshInstance3D
                 discard;
             }
 
-            vec4 color = texture(picture, uv) * tint;
+            vec4 color = texture(picture, uv);
+
+            if (is_video) {
+                uv = video_uv(uv);
+                vec3 screen = video_color(texture(video_y, uv).r, uv);
+                color = vec4(mix(screen / 12.92, pow((screen + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), screen)), 1.0);
+            }
+
+            color *= tint;
             ALBEDO = color.rgb;
             ALPHA = color.a;
         }
@@ -166,6 +181,7 @@ public partial class BackgroundEffects : MeshInstance3D
     private readonly List<Node3D> spacePictures = [];
     private SkinStyle style;
     private Runner runner;
+    private ShaderMaterial mapVideoMaterial;
 
     /// <summary>
     /// Pictures shown on the screen, and in the space
@@ -174,9 +190,14 @@ public partial class BackgroundEffects : MeshInstance3D
     public int SpaceLayers => spacePictures.Count;
 
     /// <summary>
-    /// The video's texture when the background has one, else null
+    /// The skin's playing video when the background has one, else null
     /// </summary>
-    public Texture2D Video { get; private set; }
+    public VideoBackground Video { get; private set; }
+
+    /// <summary>
+    /// The map's own video when it is shown instead of the skin's background, else null
+    /// </summary>
+    public VideoBackground MapVideo { get; private set; }
 
     /// <summary>
     /// True when the current skin has a background: pictures, a video or moving shapes
@@ -217,7 +238,7 @@ public partial class BackgroundEffects : MeshInstance3D
 
     /// <summary>
     /// Shows the current skin's background for a game seen with the field of view <paramref name="fov"/> in a view of
-    /// <paramref name="view"/> pixels. <paramref name="video"/> is the texture of the playing video, or null.
+    /// <paramref name="view"/> pixels. <paramref name="video"/> is the skin's playing video, or null.
     /// Pictures placed in the space go in <paramref name="playfield"/>, which has the notes' units. Without a
     /// <paramref name="runner"/>, the accent follows the hits passed to <see cref="NoteHit"/>.
     /// <para>
@@ -225,13 +246,27 @@ public partial class BackgroundEffects : MeshInstance3D
     /// the view and cut off at the sides, so a narrower view (the settings preview) shows the middle of what the game
     /// window shows, rather than the skin's boxes squeezed to the view's own shape.
     /// </para>
+    /// <para>
+    /// A <paramref name="mapVideo"/> fills the screen in place of the skin's background, as dark as
+    /// <see cref="ShowMapVideo"/> says.
+    /// </para>
     /// </summary>
-    public void Setup(Runner runner, float fov, Vector2 view, Texture2D video, Node3D playfield, float screenAspect = 0)
+    public void Setup(
+        Runner runner,
+        float fov,
+        Vector2 view,
+        VideoBackground video,
+        Node3D playfield,
+        float screenAspect = 0,
+        VideoBackground mapVideo = null
+    )
     {
         this.runner = runner;
         SkinProfile skin = SkinManager.Instance.Skin;
         style = skin.Style;
         Video = video;
+        MapVideo = mapVideo;
+        mapVideoMaterial = null;
 
         view = new(Mathf.Max(view.X, 16), Mathf.Max(view.Y, 9));
 
@@ -260,32 +295,41 @@ public partial class BackgroundEffects : MeshInstance3D
         spacePictures.Clear();
         ScreenLayers = 0;
 
-        foreach ((BackgroundLayer layer, ImageTexture picture) in skin.BackgroundLayers)
+        if (mapVideo != null)
         {
-            Texture2D texture = layer.File == BackgroundLayer.VIDEO ? video : picture;
+            mapVideoMaterial = addScreenPicture(new BackgroundLayer { File = BackgroundLayer.VIDEO }, mapVideo.Texture, layout, mapVideo);
+        }
+        else
+        {
+            foreach ((BackgroundLayer layer, ImageTexture picture) in skin.BackgroundLayers)
+            {
+                VideoBackground playing = layer.File == BackgroundLayer.VIDEO ? video : null;
+                Texture2D texture = playing?.Texture ?? picture;
 
-            if (texture == null || texture.GetWidth() == 0 || texture.GetHeight() == 0 || layer.Opacity <= 0)
-            {
-                continue;
+                if (texture == null || texture.GetWidth() == 0 || texture.GetHeight() == 0 || layer.Opacity <= 0)
+                {
+                    continue;
+                }
+
+                if (layer.InSpace)
+                {
+                    addSpacePicture(layer, texture, playfield, playing);
+                }
+                else
+                {
+                    addScreenPicture(layer, texture, layout, playing);
+                }
             }
 
-            if (layer.InSpace)
-            {
-                addSpacePicture(layer, texture, playfield);
-            }
-            else
-            {
-                addScreenPicture(layer, texture, layout);
-            }
+            addShapes(layout);
         }
 
-        addShapes(layout);
         setAccent(accentColor());
 
         // Like Steam Rhythia, the skin's color fills the screen behind its pictures, while the game shows the skin's
         // own space; a space the player picked stays visible
         Color? fill = SkinStyle.ParseColor(style.BackgroundColor);
-        bool filled = fill != null && SettingsManager.Instance.Settings.GameSpace.Value == "skin";
+        bool filled = mapVideo == null && fill != null && SettingsManager.Instance.Settings.GameSpace.Value == "skin";
         display.SetShaderParameter("filled", filled);
         display.SetShaderParameter("fill", fill is Color color ? new Vector3(color.R, color.G, color.B) : Vector3.Zero);
         display.SetShaderParameter("space_opacity", (float)style.SpaceOpacity);
@@ -345,14 +389,15 @@ public partial class BackgroundEffects : MeshInstance3D
         return tint;
     }
 
-    private void addScreenPicture(BackgroundLayer layer, Texture2D texture, Vector2 view)
+    private ShaderMaterial addScreenPicture(BackgroundLayer layer, Texture2D texture, Vector2 view, VideoBackground video)
     {
         Vector2 box = new((float)layer.Width * view.X, (float)layer.Height * view.Y);
         Vector2 center = new((float)layer.CenterX * view.X, (float)layer.CenterY * view.Y);
         var material = new ShaderMaterial { Shader = layerShader };
-        material.SetShaderParameter("shown", shownPart(layer.Fit, texture.GetSize(), box));
+        material.SetShaderParameter("shown", shownPart(layer.Fit, video?.Size ?? texture.GetSize(), box));
         material.SetShaderParameter("flip", layer.Flip);
         material.SetShaderParameter("tint", tintOf(layer));
+        video?.Apply(material);
 
         var rect = new TextureRect
         {
@@ -366,14 +411,16 @@ public partial class BackgroundEffects : MeshInstance3D
             RotationDegrees = (float)layer.Rotation,
             Material = material,
             MouseFilter = Control.MouseFilterEnum.Ignore,
-            TextureFilter = texture == Video ? CanvasItem.TextureFilterEnum.Linear : CanvasItem.TextureFilterEnum.LinearWithMipmaps,
+            TextureFilter = video != null ? CanvasItem.TextureFilterEnum.Linear : CanvasItem.TextureFilterEnum.LinearWithMipmaps,
         };
 
         screenRoot.AddChild(rect);
         ScreenLayers++;
+
+        return material;
     }
 
-    private void addSpacePicture(BackgroundLayer layer, Texture2D texture, Node3D playfield)
+    private void addSpacePicture(BackgroundLayer layer, Texture2D texture, Node3D playfield, VideoBackground video)
     {
         if (playfield == null)
         {
@@ -382,8 +429,9 @@ public partial class BackgroundEffects : MeshInstance3D
 
         Vector2 size = new((float)layer.SpaceWidth, (float)layer.SpaceHeight);
         var material = new ShaderMaterial { Shader = spaceShader };
-        material.SetShaderParameter("picture", texture);
-        material.SetShaderParameter("shown", shownPart(layer.Fit, texture.GetSize(), size));
+        material.SetShaderParameter(video != null ? "video_y" : "picture", texture);
+        material.SetShaderParameter("shown", shownPart(layer.Fit, video?.Size ?? texture.GetSize(), size));
+        video?.Apply(material);
         material.SetShaderParameter("flip", layer.Flip);
         material.SetShaderParameter("tint", tintOf(layer));
 
@@ -442,6 +490,12 @@ public partial class BackgroundEffects : MeshInstance3D
 
         return accent is Color color && color.V > 0.02f ? color : Colors.White;
     }
+
+    /// <summary>
+    /// Shows the map's video this bright and this opaque, both from 0 to 1. The space shows through it.
+    /// </summary>
+    public void ShowMapVideo(float brightness, float opacity) =>
+        mapVideoMaterial?.SetShaderParameter("tint", new Color(brightness, brightness, brightness, opacity));
 
     private void setAccent(Color color) => shapes.SetShaderParameter("accent", color);
 

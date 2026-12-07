@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Linq;
 using Godot;
 
@@ -24,6 +23,7 @@ public partial class Grid : MeshInstance3D, IUIComponent
         if (Runner.Attempt == null)
             return;
         Runner.HitResultChanged -= onHitResultChanged;
+        Runner.NoteHit -= spawnHitIcon;
         // QueueFree();
     }
 
@@ -71,6 +71,7 @@ public partial class Grid : MeshInstance3D, IUIComponent
         FlashlightSprite = GetNode<Sprite3D>("Cursor/Flashlight/FlashlightSprite");
 
         Runner.HitResultChanged += onHitResultChanged;
+        Runner.NoteHit += spawnHitIcon;
     }
 
     public void Process(double delta, Attempt attempt)
@@ -83,24 +84,13 @@ public partial class Grid : MeshInstance3D, IUIComponent
 
     private void onHitResultChanged(int noteIndex, HitResult result)
     {
-        float lateness = Runner.Attempt.IsReplay
-            ? Runner.Attempt.HitsInfo[noteIndex]
-            : (float)(((int)Runner.Attempt.Progress - Runner.Attempt.Map.Notes[noteIndex].Millisecond) / Runner.Speed);
-        float factor = 1 - Math.Max(0, lateness - 25) / 150f;
-        uint hitScore = (uint)(100 * Runner.Attempt.ComboMultiplier * Runner.Attempt.ModsMultiplier * factor * ((Runner.Speed - 1) / 2.5 + 1));
-
-        switch (result)
+        if (result == HitResult.Miss)
         {
-            case HitResult.Hit:
-                spawnHitIcon(noteIndex, hitScore);
-                break;
-            case HitResult.Miss:
-                spawnMissIcon(noteIndex);
-                break;
+            spawnMissIcon(noteIndex);
         }
     }
 
-    private void spawnHitIcon(int objIndex, uint hitScore)
+    private void spawnHitIcon(int objIndex, double points, HitTiming timing)
     {
         if (!Runner.Attempt.Settings.HitPopups || hitPopups >= 64)
             return;
@@ -116,7 +106,8 @@ public partial class Grid : MeshInstance3D, IUIComponent
 
         AddChild(popup);
         popup.GlobalPosition = new Vector3(Runner.Attempt.Map.Notes[objIndex].X, -1.4f, 0);
-        popup.Text = hitScore.ToString(CultureInfo.CurrentCulture);
+        popup.Text = util.String.PadMagnitude(points);
+        popup.Modulate = new(Scoring.TimingColor(timing), popup.Modulate.A);
         Tween tween = popup.CreateTween();
         tween.TweenProperty(popup, "transparency", 1, 0.25f);
         tween

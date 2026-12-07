@@ -3,18 +3,20 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Godot;
 using HttpClient = System.Net.Http.HttpClient;
 
 /// <summary>
-/// Browses and downloads maps and skin assets from rhythia.com.
-/// Maps are listed on the left with smooth, endless scrolling; the selected map's details, song preview and download
-/// are on the right.
+/// Browses and downloads maps and skin assets from rhythia.com, and maps from the Community server.
+/// Maps are cards in a grid on the left with smooth, endless scrolling; the selected map's details, song preview and
+/// download are on the right.
 /// </summary>
 public partial class BrowseMenu : Panel
 {
@@ -29,6 +31,7 @@ public partial class BrowseMenu : Panel
 
     // Star ranges of the difficulty filter, the same as on rhythia.com
     private static readonly (double Min, double Max)[] star_ranges = [(0, 100), (0, 3), (3, 5), (5, 7), (7, 100)];
+    private static readonly Regex id_in_name = new(@"(^|__)(?<id>[0-9]+)(-[0-9]+)?$", RegexOptions.CultureInvariant);
     private static readonly string[] skin_sorts = ["newest", "downloads"];
 
     // Scrolling feels like the Play menu's map list: the wheel adds momentum that eases out
@@ -36,8 +39,19 @@ public partial class BrowseMenu : Panel
     private const float scroll_friction = 20;
     private const float scroll_smoothing = 12;
 
+    // Maps are shown in as many columns as fit
+    private const float min_card_width = 400;
+    private const int card_separation = 10;
+
+    // Covers load for the visible cards and this far around them: the Community server limits how much can be requested
+    private const float load_covers_distance = 400;
+
     // The next page loads when the list is scrolled to within this distance of its end
     private const float load_more_distance = 800;
+
+    // A page that failed to load is tried again after this long, doubling with every failure in a row
+    private const int retry_seconds = 5;
+    private const int max_retry_seconds = 60;
 
     private const int api_timeout_seconds = 60;
     private const int connect_timeout_seconds = 30;
@@ -46,6 +60,10 @@ public partial class BrowseMenu : Panel
 
     // Map files fetched for previews, kept so Download doesn't fetch them again
     private const int map_cache_size = 6;
+
+    // Map formats round or measure the length slightly differently
+    private const double same_length_ms = 1000;
+
     private const double preview_start = 0.4;
     private const double preview_seconds = 30;
 
@@ -59,43 +77,8 @@ public partial class BrowseMenu : Panel
         Skins,
     }
 
-    /// <summary>
-    /// A map listed on rhythia.com
-    /// </summary>
-    private sealed class OnlineMap
-    {
-        public string Id = "";
-        public string Title = "";
-        public string Owner = "";
-        public string File = "";
-        public string Status = "";
-        public string Cover = "";
-        public string LargeCover = "";
-
-        /// <summary>
-        /// Full cover image on rhythia.com, remembered for Discord rich presence
-        /// </summary>
-        public string Image = "";
-        public DateTime? Created;
-        public bool Explicit;
-        public double Stars;
-        public double Length;
-        public int Difficulty;
-        public int Plays;
-
-        /// <summary>
-        /// The installed copy, once the map is in the library
-        /// </summary>
-        public Map LibraryMap;
-
-        public PanelContainer Row;
-        public StyleBoxFlat RowStyle;
-        public TextureRect CoverRect;
-        public Label State;
-        public bool Hovered;
-    }
-
     private BrowseTab tab = BrowseTab.Maps;
+    private MapSource source = MapSource.Rhythia;
     private int page = 1;
     private int totalPages = 1;
     private int totalResults = -1;
@@ -104,10 +87,13 @@ public partial class BrowseMenu : Panel
     private bool loadedOnce = false;
     private bool loadingPage = false;
     private bool loadFailed = false;
+    private int failedLoads = 0;
+    private ulong retryAt = 0;
     private readonly HashSet<string> installedSkinAssets = [];
     private readonly Dictionary<string, string> downloadStatus = [];
     private readonly Dictionary<string, byte[]> mapFileCache = [];
     private readonly List<string> mapFileCacheOrder = [];
+    private readonly Dictionary<string, Task<byte[]>> mapFileDownloads = [];
     private readonly List<OnlineMap> listedMaps = [];
     private int searchVersion = 0;
 
@@ -124,8 +110,12 @@ public partial class BrowseMenu : Panel
 
     private Button mapsTab;
     private Button skinsTab;
+    private Button rhythiaSource;
+    private Button communitySource;
     private LineEdit search;
     private HBoxContainer mapOptions;
+    private HBoxContainer rhythiaOptions;
+    private HBoxContainer communityOptions;
     private HBoxContainer skinOptions;
     private OptionButton mapStatus;
     private OptionButton mapSort;
@@ -135,7 +125,7 @@ public partial class BrowseMenu : Panel
     private OptionButton skinSort;
     private CheckBox usePackSettings;
     private Button order;
-    private VBoxContainer results;
+    private GridContainer results;
     private ScrollContainer scroll;
     private Label info;
 
@@ -180,11 +170,16 @@ public partial class BrowseMenu : Panel
         body.AddChild(buildList());
         body.AddChild(buildDetails());
 
+        applySource();
         selectTab(BrowseTab.Maps, false);
+
+        // Also covers switching to a settings profile with the other source
+        SettingsManager.Instance.Settings.BrowseSource.Updated += _ => applySource();
 
         // Scenes are cached: the menu leaves the tree for every song and comes back, but _Ready runs only once
         SoundManager.PreviewStopped += onPreviewStopped;
         TreeEntered += () => SoundManager.PreviewStopped += onPreviewStopped;
+        MapManager.MapDeleted += onMapDeleted;
         TreeExiting += () =>
         {
             SoundManager.PreviewStopped -= onPreviewStopped;
@@ -218,7 +213,9 @@ public partial class BrowseMenu : Panel
         }
 
         updateScroll(delta);
+        updateColumns();
         loadMoreIfNeeded();
+        loadVisibleCovers();
         updatePreviewProgress();
     }
 
@@ -251,25 +248,46 @@ public partial class BrowseMenu : Panel
 
     private Control buildHeader()
     {
-        var header = new HBoxContainer();
+        var header = new VBoxContainer();
         header.AddThemeConstantOverride("separation", 6);
+
+        var searchRow = optionRow();
+        header.AddChild(searchRow);
 
         mapsTab = button("Maps", () => selectTab(BrowseTab.Maps));
         mapsTab.ToggleMode = true;
         skinsTab = button("Skins", () => selectTab(BrowseTab.Skins));
         skinsTab.ToggleMode = true;
-        header.AddChild(mapsTab);
-        header.AddChild(skinsTab);
+        searchRow.AddChild(mapsTab);
+        searchRow.AddChild(skinsTab);
 
-        search = new LineEdit { PlaceholderText = "Search rhythia.com", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        search = new LineEdit { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         search.TextSubmitted += _ => refresh();
         search.TextChanged += _ => searchAfterTyping();
         search.ClearButtonEnabled = true;
-        header.AddChild(search);
+        searchRow.AddChild(search);
 
-        mapOptions = new HBoxContainer();
-        mapOptions.AddThemeConstantOverride("separation", 6);
+        order = button("Descending", toggleOrder);
+        searchRow.AddChild(order);
+        searchRow.AddChild(button("Search", refresh));
+
+        mapOptions = optionRow();
         header.AddChild(mapOptions);
+
+        rhythiaSource = button("rhythia.com", () => chooseSource(MapSource.Rhythia));
+        rhythiaSource.Name = "RhythiaSource";
+        rhythiaSource.ToggleMode = true;
+        rhythiaSource.TooltipText = "Maps uploaded to rhythia.com, with star ratings and play counts";
+        communitySource = button("Community", () => chooseSource(MapSource.Community));
+        communitySource.Name = "CommunitySource";
+        communitySource.ToggleMode = true;
+        communitySource.TooltipText = $"Maps from the Rhythia community's own server ({community_host})";
+        mapOptions.AddChild(rhythiaSource);
+        mapOptions.AddChild(communitySource);
+        mapOptions.AddChild(new VSeparator());
+
+        rhythiaOptions = optionRow();
+        mapOptions.AddChild(rhythiaOptions);
 
         mapStatus = optionButton(["All statuses", "Ranked", "Approved", "Qualified", "Unranked"]);
         mapStars = optionButton(["Any difficulty", "Beginner ★0–3", "Intermediate ★3–5", "Hard ★5–7", "Expert ★7+"]);
@@ -283,13 +301,15 @@ public partial class BrowseMenu : Panel
             TooltipText = "Show maps marked as explicit",
         };
         showExplicit.Toggled += _ => refresh();
-        mapOptions.AddChild(mapStatus);
-        mapOptions.AddChild(mapStars);
-        mapOptions.AddChild(mapSort);
-        mapOptions.AddChild(showExplicit);
+        rhythiaOptions.AddChild(mapStatus);
+        rhythiaOptions.AddChild(mapStars);
+        rhythiaOptions.AddChild(mapSort);
+        rhythiaOptions.AddChild(showExplicit);
 
-        skinOptions = new HBoxContainer { Visible = false };
-        skinOptions.AddThemeConstantOverride("separation", 6);
+        communityOptions = buildCommunityOptions();
+        mapOptions.AddChild(communityOptions);
+
+        skinOptions = optionRow();
         header.AddChild(skinOptions);
 
         skinType = optionButton(["Skins (.rhs)", "Cursors", "Notes", "Borders", "Colorsets"]);
@@ -310,10 +330,6 @@ public partial class BrowseMenu : Panel
         };
         skinOptions.AddChild(usePackSettings);
 
-        order = button("Descending", toggleOrder);
-        header.AddChild(order);
-        header.AddChild(button("Search", refresh));
-
         mapStatus.ItemSelected += _ => refresh();
         mapSort.ItemSelected += _ => refresh();
         mapStars.ItemSelected += _ => refresh();
@@ -329,7 +345,7 @@ public partial class BrowseMenu : Panel
 
     private Control buildList()
     {
-        var container = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.6f };
+        var container = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = 2.2f };
         container.AddThemeStyleboxOverride("panel", panelStyle(0.75f, 12));
 
         var column = new VBoxContainer();
@@ -339,8 +355,9 @@ public partial class BrowseMenu : Panel
         scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         column.AddChild(scroll);
 
-        results = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        results.AddThemeConstantOverride("separation", 6);
+        results = new GridContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        results.AddThemeConstantOverride("h_separation", card_separation);
+        results.AddThemeConstantOverride("v_separation", card_separation);
         scroll.AddChild(results);
 
         info = new Label
@@ -449,10 +466,54 @@ public partial class BrowseMenu : Panel
         mapOptions.Visible = tab == BrowseTab.Maps;
         skinOptions.Visible = tab == BrowseTab.Skins;
         details.Visible = tab == BrowseTab.Maps;
+        updateSearchHint();
 
         if (load)
         {
             refresh();
+        }
+    }
+
+    /// <summary>
+    /// Saves the chosen source in the settings, which lists its maps
+    /// </summary>
+    private static void chooseSource(MapSource newSource) => SettingsManager.Instance.Settings.BrowseSource.Value = newSource.ToString();
+
+    private void applySource()
+    {
+        MapSource previous = source;
+        source = Enum.TryParse(SettingsManager.Instance.Settings.BrowseSource.Value, out MapSource saved) ? saved : MapSource.Rhythia;
+
+        rhythiaSource.SetPressedNoSignal(source == MapSource.Rhythia);
+        communitySource.SetPressedNoSignal(source == MapSource.Community);
+        rhythiaSource.Modulate = new(1, 1, 1, source == MapSource.Rhythia ? 1 : 0.5f);
+        communitySource.Modulate = new(1, 1, 1, source == MapSource.Community ? 1 : 0.5f);
+        rhythiaOptions.Visible = source == MapSource.Rhythia;
+        communityOptions.Visible = source == MapSource.Community;
+        updateSearchHint();
+
+        if (source != previous && loadedOnce && tab == BrowseTab.Maps)
+        {
+            refresh();
+        }
+    }
+
+    private void updateSearchHint()
+    {
+        bool community = tab == BrowseTab.Maps && source == MapSource.Community;
+        search.PlaceholderText = community ? "Search Community maps by title, artist or mapper" : "Search rhythia.com";
+    }
+
+    /// <summary>
+    /// Fits as many columns of cards as the list is wide enough for; skins stay a list
+    /// </summary>
+    private void updateColumns()
+    {
+        int columns = tab == BrowseTab.Maps ? Math.Max(1, (int)((scroll.Size.X + card_separation) / (min_card_width + card_separation))) : 1;
+
+        if (results.Columns != columns)
+        {
+            results.Columns = columns;
         }
     }
 
@@ -491,15 +552,18 @@ public partial class BrowseMenu : Panel
         page = 1;
         totalPages = 1;
         totalResults = -1;
-        loadFailed = false;
+        failedLoads = 0;
 
         clearResults();
         loadPage(requestVersion);
     }
 
+    /// <summary>
+    /// Loads the next page near the end of the list, or the current page again if it failed to load
+    /// </summary>
     private void loadMoreIfNeeded()
     {
-        if (loadingPage || loadFailed || page >= totalPages)
+        if (loadingPage || (loadFailed ? Time.GetTicksMsec() < retryAt : page >= totalPages))
         {
             return;
         }
@@ -508,7 +572,11 @@ public partial class BrowseMenu : Panel
 
         if (bar.MaxValue - bar.Page - scrollPosition < load_more_distance)
         {
-            page++;
+            if (!loadFailed)
+            {
+                page++;
+            }
+
             loadPage(requestVersion);
         }
     }
@@ -516,17 +584,27 @@ public partial class BrowseMenu : Panel
     private async void loadPage(int version)
     {
         loadingPage = true;
+        loadFailed = false;
         updateInfo();
 
         try
         {
-            if (tab == BrowseTab.Maps)
+            if (tab == BrowseTab.Skins)
             {
-                await loadMaps(version);
+                await loadSkins(version);
+            }
+            else if (source == MapSource.Community)
+            {
+                await loadCommunityMaps(version);
             }
             else
             {
-                await loadSkins(version);
+                await loadMaps(version);
+            }
+
+            if (version == requestVersion)
+            {
+                failedLoads = 0;
             }
         }
         catch (Exception exception)
@@ -535,6 +613,13 @@ public partial class BrowseMenu : Panel
             {
                 Logger.Log($"Browse request failed: {exception.Message}", true);
                 loadFailed = true;
+
+                // A server that says there were too many requests needs more than a few seconds
+                int delay = exception is HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests }
+                    ? max_retry_seconds
+                    : Math.Min(max_retry_seconds, retry_seconds << Math.Min(failedLoads, 4));
+                failedLoads++;
+                retryAt = Time.GetTicksMsec() + (ulong)delay * 1000;
             }
         }
         finally
@@ -551,9 +636,10 @@ public partial class BrowseMenu : Panel
     {
         int shown = tab == BrowseTab.Maps ? listedMaps.Count : results.GetChildren().OfType<PanelContainer>().Count();
         string what = tab == BrowseTab.Maps ? "maps" : "assets";
+        string server = tab == BrowseTab.Maps && source == MapSource.Community ? "the Community server" : "rhythia.com";
 
         info.Text =
-            loadFailed ? "Could not reach rhythia.com"
+            loadFailed ? $"Could not reach {server}, trying again soon"
             : loadingPage ? "Loading..."
             : shown == 0 ? $"No {what} found"
             : totalResults >= 0 ? string.Format(CultureInfo.InvariantCulture, "{0} of {1} {2}", shown, totalResults, what)
@@ -645,9 +731,67 @@ public partial class BrowseMenu : Panel
         foreach (JsonElement beatmap in beatmaps.EnumerateArray())
         {
             OnlineMap map = parseMap(beatmap);
+            map.LibraryMap = findLibraryMap(map);
+            addMap(map);
+        }
+    }
 
-            listedMaps.Add(map);
-            results.AddChild(mapRow(map));
+    private void addMap(OnlineMap map)
+    {
+        // Maps uploaded while scrolling push earlier ones onto the next page
+        if (listedMaps.Any(other => other.Id == map.Id))
+        {
+            return;
+        }
+
+        if (map.LibraryMap != null)
+        {
+            OnlineCovers.Remember(map.LibraryMap.Name, map.Image);
+        }
+
+        map.Card = MapCard.Create(map);
+        map.Card.Selected += () => selectMap(map);
+        map.Card.Activated += () => downloadOrOpen(map);
+        map.Card.ActionPressed += () => pressCardAction(map);
+
+        listedMaps.Add(map);
+        results.AddChild(map.Card);
+        updateCardState(map);
+    }
+
+    /// <summary>
+    /// Loads the covers of the cards on screen and close to it
+    /// </summary>
+    private void loadVisibleCovers()
+    {
+        if (tab != BrowseTab.Maps || listedMaps.Count == 0)
+        {
+            return;
+        }
+
+        int rowHeight = MapCard.HEIGHT + card_separation;
+        int first = Math.Max(0, (int)((scroll.ScrollVertical - load_covers_distance) / rowHeight)) * results.Columns;
+        int last = ((int)((scroll.ScrollVertical + scroll.Size.Y + load_covers_distance) / rowHeight) + 1) * results.Columns;
+
+        for (int i = first; i < Math.Min(last, listedMaps.Count); i++)
+        {
+            MapCard card = listedMaps[i].Card;
+
+            if (!card.CoverRequested)
+            {
+                card.CoverRequested = true;
+                loadCover(card, listedMaps[i].Cover);
+            }
+        }
+    }
+
+    private static async void loadCover(MapCard card, string url)
+    {
+        Texture2D texture = await fetchImage(url);
+
+        if (texture != null && IsInstanceValid(card))
+        {
+            card.SetCover(texture);
         }
     }
 
@@ -657,6 +801,7 @@ public partial class BrowseMenu : Panel
 
         var map = new OnlineMap
         {
+            Source = MapSource.Rhythia,
             Id = getString(beatmap, "id"),
             Title = clean(getString(beatmap, "title")),
             Owner = clean(getString(beatmap, "ownerUsername")),
@@ -670,6 +815,9 @@ public partial class BrowseMenu : Panel
             Cover = getString(beatmap, "image"),
         };
 
+        map.LibraryName = sanitizeFileName(map.Id);
+        map.FirstMapper = map.Owner;
+        map.DifficultyName = Constants.DIFFICULTIES[map.Difficulty];
         map.LargeCover = map.Cover;
         map.Image = map.Cover;
 
@@ -694,137 +842,25 @@ public partial class BrowseMenu : Panel
             map.Created = created;
         }
 
-        map.LibraryMap = findLibraryMap(map.Title, map.Owner);
-
-        if (map.LibraryMap != null)
-        {
-            OnlineCovers.Remember(map.LibraryMap.Name, map.Image);
-        }
-
         return map;
     }
 
-    private Control mapRow(OnlineMap map)
+    private void updateCardState(OnlineMap map)
     {
-        var row = rowContainer(out HBoxContainer content);
-        row.MouseFilter = MouseFilterEnum.Stop;
-        row.MouseDefaultCursorShape = CursorShape.PointingHand;
-
-        map.Row = row;
-        map.RowStyle = (StyleBoxFlat)row.GetThemeStylebox("panel");
-
-        map.CoverRect = coverRect();
-        content.AddChild(map.CoverRect);
-        loadImage(map.CoverRect, map.Cover);
-
-        var text = new VBoxContainer
+        if (map.Card != null && IsInstanceValid(map.Card))
         {
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            Alignment = BoxContainer.AlignmentMode.Center,
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        var titleLabel = label(map.Title, 17);
-        titleLabel.AddThemeColorOverride("font_color", Constants.DIFFICULTY_COLORS[map.Difficulty]);
-        text.AddChild(titleLabel);
-        text.AddChild(label(rowDetails(map), 13, 0.7f));
-        content.AddChild(text);
-
-        map.State = label("", 13);
-        map.State.AddThemeColorOverride("font_color", new(0.55f, 1, 0.6f));
-        content.AddChild(map.State);
-
-        row.GuiInput += @event =>
-        {
-            if (@event is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } mouse)
-            {
-                return;
-            }
-
-            row.AcceptEvent();
-
-            if (mouse.DoubleClick)
-            {
-                downloadOrOpen(map);
-            }
-            else
-            {
-                selectMap(map);
-            }
-        };
-        row.MouseEntered += () =>
-        {
-            map.Hovered = true;
-            updateRowStyle(map);
-        };
-        row.MouseExited += () =>
-        {
-            map.Hovered = false;
-            updateRowStyle(map);
-        };
-
-        updateRowState(map);
-        updateRowStyle(map);
-
-        return row;
-    }
-
-    private static string rowDetails(OnlineMap map)
-    {
-        var details = new StringBuilder();
-        details.Append("by ").Append(map.Owner);
-        details.Append("  •  ").Append(map.Stars.ToString("0.00", CultureInfo.InvariantCulture)).Append('*');
-        details.Append("  •  ").Append(util.String.FormatTime(map.Length / 1000));
-        details.Append("  •  ").Append(map.Status);
-
-        if (map.Explicit)
-        {
-            details.Append("  •  EXPLICIT");
+            map.Card.SetState(downloadStatus.GetValueOrDefault(map.Id), map.LibraryMap != null);
+            map.Card.SetSelected(map == selected);
         }
-
-        return details.ToString();
-    }
-
-    private void updateRowStyle(OnlineMap map)
-    {
-        if (map.RowStyle == null)
-        {
-            return;
-        }
-
-        bool isSelected = map == selected;
-
-        map.RowStyle.BgColor = new(
-            1,
-            1,
-            1,
-            isSelected ? 0.16f
-                : map.Hovered ? 0.1f
-                : 0.04f
-        );
-        map.RowStyle.BorderColor = new(1, 1, 1, 0.85f);
-        map.RowStyle.SetBorderWidthAll(isSelected ? 2 : 0);
-    }
-
-    private void updateRowState(OnlineMap map)
-    {
-        if (map.State == null || !IsInstanceValid(map.State))
-        {
-            return;
-        }
-
-        map.State.Text =
-            downloadStatus.TryGetValue(map.Id, out string status) ? status
-            : map.LibraryMap != null ? "In library"
-            : "";
     }
 
     /// <summary>
-    /// Updates a map's row and every row listed for the same id: refreshing the list during a download
-    /// rebuilds the rows as new objects, which the download doesn't hold
+    /// Updates a map's card and the card listed for the same id: refreshing the list during a download
+    /// rebuilds the cards as new objects, which the download doesn't hold
     /// </summary>
-    private void updateRowStates(OnlineMap map)
+    private void updateCardStates(OnlineMap map)
     {
-        updateRowState(map);
+        updateCardState(map);
 
         foreach (OnlineMap other in listedMaps)
         {
@@ -834,8 +870,70 @@ public partial class BrowseMenu : Panel
             }
 
             other.LibraryMap = map.LibraryMap ?? other.LibraryMap;
-            updateRowState(other);
+            updateCardState(other);
         }
+    }
+
+    private void pressCardAction(OnlineMap map)
+    {
+        if (map.LibraryMap != null)
+        {
+            confirmDelete(map.LibraryMap);
+        }
+        else
+        {
+            downloadMap(map);
+        }
+    }
+
+    private static void confirmDelete(Map map)
+    {
+        var popup = new OptionPopup(
+            util.I18n.Tr("Delete map?"),
+            util.I18n.Tr("{0} will be removed from your library. Your scores on it are kept.", map.PrettyTitle),
+            true
+        );
+
+        // The library is reloaded after imports, so look the map up again
+        popup.AddOption(
+            util.I18n.Tr("Delete"),
+            Callable.From(() =>
+            {
+                MapManager.Delete(MapManager.Maps.FirstOrDefault(other => other.Name == map.Name) ?? map);
+                closePopup(popup);
+            })
+        );
+        popup.AddOption(util.I18n.Tr("Cancel"), Callable.From(() => closePopup(popup)));
+        popup.Canceled += () => closePopup(popup);
+        popup.Show();
+    }
+
+    /// <summary>
+    /// Frees a popup once it has faded out
+    /// </summary>
+    private static void closePopup(OptionPopup popup)
+    {
+        SceneTreeTimer timer = popup.GetTree().CreateTimer(0.5);
+        timer.Timeout += () =>
+        {
+            if (IsInstanceValid(popup))
+            {
+                popup.QueueFree();
+            }
+        };
+    }
+
+    private void onMapDeleted(Map deleted)
+    {
+        IEnumerable<OnlineMap> shown = selected == null ? listedMaps : listedMaps.Append(selected);
+
+        foreach (OnlineMap map in shown.Where(map => map.LibraryMap?.Name == deleted.Name))
+        {
+            map.LibraryMap = null;
+            updateCardState(map);
+        }
+
+        updateDownloadUi();
     }
 
     private void selectMap(OnlineMap map)
@@ -850,13 +948,13 @@ public partial class BrowseMenu : Panel
 
         if (previous != null)
         {
-            updateRowStyle(previous);
+            updateCardState(previous);
         }
 
-        updateRowStyle(map);
+        updateCardState(map);
         showDetails(map);
 
-        if (autoPreview.ButtonPressed && !string.IsNullOrEmpty(map.File))
+        if (autoPreview.ButtonPressed && hasPreview(map))
         {
             startPreview(map);
         }
@@ -873,7 +971,7 @@ public partial class BrowseMenu : Panel
         detailsEmpty.Visible = false;
         detailsContent.Visible = true;
 
-        detailsCover.Texture = map.CoverRect?.Texture ?? Map.DefaultCover;
+        detailsCover.Texture = map.Card?.Cover ?? Map.DefaultCover;
         loadImage(detailsCover, map.LargeCover, () => version == detailsVersion);
 
         detailsTitle.Text = map.Title;
@@ -886,10 +984,29 @@ public partial class BrowseMenu : Panel
         }
 
         addStat("Difficulty", Constants.DIFFICULTIES[map.Difficulty]);
-        addStat("Stars", map.Stars.ToString("0.00", CultureInfo.InvariantCulture));
+
+        if (map.Stars is double stars)
+        {
+            addStat("Stars", stars.ToString("0.00", CultureInfo.InvariantCulture));
+        }
+
         addStat("Length", util.String.FormatTime(map.Length / 1000));
-        addStat("Status", map.Explicit ? $"{map.Status} • EXPLICIT" : map.Status);
-        addStat("Plays", map.Plays.ToString("N0", CultureInfo.InvariantCulture));
+
+        if (map.Source == MapSource.Rhythia)
+        {
+            addStat("Status", map.Explicit ? $"{map.Status} • EXPLICIT" : map.Status);
+        }
+
+        if (map.Plays is int plays)
+        {
+            addStat("Plays", plays.ToString("N0", CultureInfo.InvariantCulture));
+        }
+
+        if (map.Notes is int notes)
+        {
+            addStat("Notes", notes.ToString("N0", CultureInfo.InvariantCulture));
+        }
+
         addStat("Uploaded", map.Created is DateTime created ? timeAgo(created) : "-");
 
         updatePreviewUi();
@@ -964,7 +1081,7 @@ public partial class BrowseMenu : Panel
             return;
         }
 
-        updateRowStates(map);
+        updateCardStates(map);
         updateDownloadUi();
 
         string path = null;
@@ -972,20 +1089,21 @@ public partial class BrowseMenu : Panel
         try
         {
             Uri uri = checkedUri(map.File);
-            string extension = mapExtension(uri);
+            string extension = map.Source == MapSource.Community ? ".phxm" : mapExtension(uri);
 
             byte[] data = await getMapFile(map.Id, uri);
-            path = await writeTempMapFile(map.Id, extension, data);
 
             downloadStatus[map.Id] = "Importing...";
-            updateRowStates(map);
+            updateCardStates(map);
             updateDownloadUi();
 
             await import_lock.WaitAsync();
 
             try
             {
-                string importPath = path;
+                // The map is named after this file. Community names come from the song, so another map can have the same one
+                string name = map.Source == MapSource.Community ? freeMapName(map.LibraryName) : map.LibraryName;
+                string importPath = path = await writeTempMapFile(name, extension, data);
                 Map decoded =
                     await Task.Run(() => decodeDownloadedMap(importPath, map.Explicit))
                     ?? throw new InvalidOperationException("Map file could not be read");
@@ -994,7 +1112,7 @@ public partial class BrowseMenu : Panel
                 MapList.Instance?.UpdateMaps();
                 SoundManager.UpdateJukeboxQueue();
 
-                map.LibraryMap = MapManager.Maps.FirstOrDefault(other => other.Name == decoded.Name) ?? findLibraryMap(map.Title, map.Owner);
+                map.LibraryMap = MapManager.Maps.FirstOrDefault(other => other.Name == decoded.Name) ?? findLibraryMap(map);
                 OnlineCovers.Remember(map.LibraryMap?.Name ?? decoded.Name, map.Image);
             }
             finally
@@ -1022,7 +1140,7 @@ public partial class BrowseMenu : Panel
         {
             downloadStatus.Remove(map.Id);
             deleteFile(path);
-            updateRowStates(map);
+            updateCardStates(map);
             updateDownloadUi();
         }
     }
@@ -1073,27 +1191,36 @@ public partial class BrowseMenu : Panel
 
         try
         {
-            Uri uri = checkedUri(map.File);
-            string extension = mapExtension(uri);
+            byte[] audio;
 
-            byte[] data = await getMapFile(map.Id, uri);
-
-            // The menu leaves the tree when a game starts; the version is bumped then too
-            if (version != previewVersion || !IsInsideTree())
+            if (map.Audio != "")
             {
-                return;
+                audio = await getMapFile($"{map.Id} audio", checkedUri(map.Audio));
             }
-
-            // Unique per call: restarting a preview must not let the older call's cleanup delete this file
-            path = await writeTempMapFile($"preview-{map.Id}-{++previewFileCounter}", extension, data);
-
-            if (version != previewVersion || !IsInsideTree())
+            else
             {
-                return;
-            }
+                Uri uri = checkedUri(map.File);
+                string extension = mapExtension(uri);
 
-            string decodePath = path;
-            byte[] audio = await Task.Run(() => MapParser.Decode(decodePath)?.AudioBuffer);
+                byte[] data = await getMapFile(map.Id, uri);
+
+                // The menu leaves the tree when a game starts; the version is bumped then too
+                if (version != previewVersion || !IsInsideTree())
+                {
+                    return;
+                }
+
+                // Unique per call: restarting a preview must not let the older call's cleanup delete this file
+                path = await writeTempMapFile($"preview-{map.Id}-{++previewFileCounter}", extension, data);
+
+                if (version != previewVersion || !IsInsideTree())
+                {
+                    return;
+                }
+
+                string decodePath = path;
+                audio = await Task.Run(() => MapParser.Decode(decodePath)?.AudioBuffer);
+            }
 
             if (version != previewVersion || !IsInsideTree())
             {
@@ -1132,6 +1259,11 @@ public partial class BrowseMenu : Panel
         }
     }
 
+    /// <summary>
+    /// Previews never decode Community map files: decoding a .phxm adds it to the library
+    /// </summary>
+    private static bool hasPreview(OnlineMap map) => !string.IsNullOrEmpty(map.Source == MapSource.Community ? map.Audio : map.File);
+
     private void stopPreview()
     {
         if (previewMap != null)
@@ -1161,7 +1293,7 @@ public partial class BrowseMenu : Panel
         bool playing = active && SoundManager.PreviewPlaying;
 
         previewButton.Text = active ? stop_label : preview_label;
-        previewButton.Disabled = string.IsNullOrEmpty(selected.File);
+        previewButton.Disabled = !hasPreview(selected);
         previewStatus.Text =
             playing ? "Playing preview"
             : active ? "Loading preview..."
@@ -1200,7 +1332,8 @@ public partial class BrowseMenu : Panel
     }
 
     /// <summary>
-    /// Downloads a map file, or returns it from the preview cache
+    /// Downloads a map file, or returns it from the preview cache. A preview and a download of the same map share one
+    /// request: double-clicking a map starts both.
     /// </summary>
     private async Task<byte[]> getMapFile(string id, Uri uri)
     {
@@ -1209,7 +1342,24 @@ public partial class BrowseMenu : Panel
             return cached;
         }
 
-        byte[] data = await getBytes(uri);
+        if (mapFileDownloads.TryGetValue(id, out Task<byte[]> running))
+        {
+            return await running;
+        }
+
+        Task<byte[]> download = getBytes(uri);
+        mapFileDownloads[id] = download;
+
+        byte[] data;
+
+        try
+        {
+            data = await download;
+        }
+        finally
+        {
+            mapFileDownloads.Remove(id);
+        }
 
         mapFileCache[id] = data;
         mapFileCacheOrder.Remove(id);
@@ -1250,26 +1400,63 @@ public partial class BrowseMenu : Panel
         catch (UnauthorizedAccessException) { }
     }
 
+    private static Map findLibraryMap(OnlineMap map) =>
+        FindLibraryMap(MapManager.Maps, map.LibraryName, map.Title, map.FirstMapper, map.Difficulty, map.Length);
+
     /// <summary>
-    /// An installed map with the same title, mapped by the same person
+    /// The installed copy of an online map. Maps downloaded in Browse are found by name or by their rhythia.com id; maps
+    /// from elsewhere match by title, mapper, difficulty and length, as mappers upload several maps with the same title.
     /// </summary>
-    private static Map findLibraryMap(string title, string owner)
+    internal static Map FindLibraryMap(IReadOnlyCollection<Map> library, string name, string title, string owner, int difficulty, double length)
     {
         // Mappers is not stored in the database, so maps loaded from the cache only carry CachedMappers
         static string[] libraryMappers(Map map) => map.Mappers is { Length: > 0 } mappers ? mappers : (map.CachedMappers ?? string.Empty).Split("_");
 
-        if (string.IsNullOrWhiteSpace(title) || MapManager.Maps == null)
+        bool sameLength(Map map) => Math.Abs(map.Length - length) < same_length_ms;
+
+        if (library == null)
         {
             return null;
         }
 
-        return MapManager.Maps.FirstOrDefault(map =>
-            string.Equals(map.PrettyTitle?.Trim(), title.Trim(), StringComparison.OrdinalIgnoreCase)
+        string id = rhythiaId(name);
+        Map downloaded =
+            (string.IsNullOrEmpty(name) ? null : library.FirstOrDefault(map => map.Name == name))
+            ?? (id == null ? null : library.FirstOrDefault(map => rhythiaId(map.Name) == id && sameLength(map)));
+
+        if (downloaded != null || string.IsNullOrWhiteSpace(title))
+        {
+            return downloaded;
+        }
+
+        // Two different ids are two different maps, even when everything else is the same
+        return library.FirstOrDefault(map =>
+            (id == null || rhythiaId(map.Name) == null)
+            && map.Difficulty == difficulty
+            && sameLength(map)
+            && string.Equals(map.PrettyTitle?.Trim(), title.Trim(), StringComparison.OrdinalIgnoreCase)
             && (
                 string.IsNullOrEmpty(owner)
                 || libraryMappers(map).Any(mapper => string.Equals(mapper?.Trim(), owner.Trim(), StringComparison.OrdinalIgnoreCase))
             )
         );
+    }
+
+    /// <summary>
+    /// The rhythia.com id in a map's name, or null. Maps downloaded from rhythia.com are named after it, and the Community
+    /// server puts it at the end of the names of maps it has from there (mapper_-_song__1234).
+    /// </summary>
+    private static string rhythiaId(string name)
+    {
+        // Checked for every installed map, so skip most names quickly
+        if (string.IsNullOrEmpty(name) || !char.IsAsciiDigit(name[^1]))
+        {
+            return null;
+        }
+
+        Match match = id_in_name.Match(name);
+
+        return match.Success ? match.Groups["id"].Value : null;
     }
 
     private static Map decodeDownloadedMap(string path, bool isExplicit)
@@ -1560,7 +1747,7 @@ public partial class BrowseMenu : Panel
             if (videoBackground)
             {
                 _ = ToastNotification.Notify(
-                    util.I18n.Tr("This pack's background is a video, which Rhythia Plus can only play on Windows"),
+                    util.I18n.Tr("This pack's background is a video, which cannot play because the video decoder is missing"),
                     1,
                     true,
                     false
@@ -1688,13 +1875,14 @@ public partial class BrowseMenu : Panel
     private static Uri checkedUri(string url) => checkedUri(new Uri(url));
 
     /// <summary>
-    /// Only allows https downloads from rhythia.com or its subdomains (exact host match, no lookalike domains)
+    /// Only allows https downloads from rhythia.com, its subdomains and the Community server (exact host match, no lookalike domains)
     /// </summary>
     private static Uri checkedUri(Uri uri)
     {
         string host = uri.IdnHost.TrimEnd('.').ToLowerInvariant();
+        bool allowed = host == community_host || host == "rhythia.com" || host.EndsWith(".rhythia.com", StringComparison.Ordinal);
 
-        if (uri.Scheme != Uri.UriSchemeHttps || !(host == "rhythia.com" || host.EndsWith(".rhythia.com", StringComparison.Ordinal)))
+        if (uri.Scheme != Uri.UriSchemeHttps || !allowed)
         {
             throw new InvalidOperationException("Unexpected download host");
         }
@@ -1758,30 +1946,33 @@ public partial class BrowseMenu : Panel
     /// <param name="stillWanted">Checked once the image arrives; the image is dropped if this returns false</param>
     private static async void loadImage(TextureRect target, string url, Func<bool> stillWanted = null)
     {
+        Texture2D texture = await fetchImage(url);
+
+        if (texture != null && IsInstanceValid(target) && (stillWanted == null || stillWanted()))
+        {
+            target.Texture = texture;
+        }
+    }
+
+    /// <summary>
+    /// Downloads an image, or returns null when that fails: covers are optional
+    /// </summary>
+    private static async Task<Texture2D> fetchImage(string url)
+    {
         if (string.IsNullOrEmpty(url))
         {
-            return;
+            return null;
         }
 
         try
         {
-            byte[] data = await getBytes(checkedUri(url));
+            Image image = util.Misc.LoadImageFromBuffer(await getBytes(checkedUri(url)));
 
-            if (!IsInstanceValid(target) || (stillWanted != null && !stillWanted()))
-            {
-                return;
-            }
-
-            Image image = util.Misc.LoadImageFromBuffer(data);
-
-            if (image != null)
-            {
-                target.Texture = ImageTexture.CreateFromImage(image);
-            }
+            return image == null ? null : ImageTexture.CreateFromImage(image);
         }
         catch (Exception)
         {
-            // Covers are optional
+            return null;
         }
     }
 
@@ -1834,9 +2025,17 @@ public partial class BrowseMenu : Panel
             ContentMarginBottom = margin,
         };
 
+    private static HBoxContainer optionRow()
+    {
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 6);
+
+        return row;
+    }
+
     private static PanelContainer rowContainer(out HBoxContainer content)
     {
-        var row = new PanelContainer();
+        var row = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         row.AddThemeStyleboxOverride("panel", panelStyle(0.35f, 6));
 
         content = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };

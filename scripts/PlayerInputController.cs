@@ -52,7 +52,10 @@ public partial class PlayerInputController : Node
     private void handleMouseInput(InputEvent @event)
     {
         if (@event is InputEventMouseMotion motion)
-            OnMouseMove?.Invoke(motion.Relative, motion.Position);
+        {
+            // In real pixels, so the UI scale does not change the sensitivity
+            OnMouseMove?.Invoke(motion.ScreenRelative, motion.Position * UiScale.Factor);
+        }
 
         if (@event is InputEventMouseButton mouseButton)
         {

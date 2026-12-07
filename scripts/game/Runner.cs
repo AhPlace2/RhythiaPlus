@@ -16,6 +16,11 @@ public partial class Runner : Node3D
     [Signal]
     public delegate void HitResultChangedEventHandler(int noteIndex, HitResult hitResult);
 
+    /// <summary>
+    /// A note was hit: its index, the points it gave and its timing
+    /// </summary>
+    public event Action<int, double, HitTiming> NoteHit;
+
     [Export]
     public HudManager HudManager;
 
@@ -56,8 +61,14 @@ public partial class Runner : Node3D
     [Export]
     public Camera3D Camera;
 
-    // Far enough to sit behind every gameplay object, well inside the camera's far plane
+    // The skin's video, which repeats, or the map's own, which follows the song
     private VideoBackground backgroundVideo;
+    private VideoBackground mapVideo;
+
+    /// <summary>
+    /// Seconds the map's video takes to fade in before the song starts, and out when it ends before the song
+    /// </summary>
+    private const double map_video_fade = 0.5;
 
     // The skin's look on the HUD
     private HudSkin hudSkin;
@@ -85,8 +96,6 @@ public partial class Runner : Node3D
     [Export]
     public MeshInstance3D Cursor;
 
-    // [Export] public VideoStreamPlayer VideoStreamPlayer;
-
     public override void _Ready()
     {
         base._Ready();
@@ -111,26 +120,11 @@ public partial class Runner : Node3D
         PanelLeft ??= HudManager.GetNode<MeshInstance3D>("PanelLeft");
         PanelRight ??= HudManager.GetNode<MeshInstance3D>("PanelRight");
         Cursor ??= GetNode<MeshInstance3D>("Cursor");
-        // VideoStreamPlayer ??= GetNode<VideoStreamPlayer>("Video/VideoViewport/VideoStreamPlayer");
 
         hudSkin = new HudSkin(this, HudManager, Camera, PanelLeft, PanelRight);
         gridMesh = (QuadMesh)Grid.Mesh;
         gridGuidesMesh = (QuadMesh)GridGuides.Mesh;
     }
-
-    /// <summary>
-    /// Grade for an accuracy in percent
-    /// </summary>
-    public static string Grade(double accuracy) =>
-        accuracy switch
-        {
-            >= 100 => "SS",
-            >= 95 => "S",
-            >= 90 => "A",
-            >= 80 => "B",
-            >= 70 => "C",
-            _ => "D",
-        };
 
     /// <summary>
     /// Starts the skin's hit effect for this game
@@ -155,7 +149,8 @@ public partial class Runner : Node3D
     }
 
     /// <summary>
-    /// Shows the skin's background picture or video far behind the playfield, with its moving shapes
+    /// Shows the map's own video far behind the playfield, or else the skin's background picture or video with its
+    /// moving shapes
     /// </summary>
     private void applyBackgroundImage()
     {
@@ -163,12 +158,18 @@ public partial class Runner : Node3D
 
         SkinProfile skin = SkinManager.Instance.Skin;
 
-        if (skin.BackgroundVideo != null && skin.BackgroundLayers.Exists(layer => layer.Layer.File == BackgroundLayer.VIDEO))
+        // The player's own settings, also in replays
+        if (!NotesOnly && SettingsManager.Instance.Settings.MapVideos && Attempt.LibraryMap?.VideoOff != true)
+        {
+            mapVideo = VideoBackground.Open(MapUtil.VideoPath(Attempt.Map), false);
+        }
+
+        if (mapVideo == null && skin.BackgroundVideo != null && skin.BackgroundLayers.Exists(layer => layer.Layer.File == BackgroundLayer.VIDEO))
         {
             backgroundVideo = VideoBackground.Open(skin.BackgroundVideo);
         }
 
-        if (!BackgroundEffects.Wanted(skin))
+        if (mapVideo == null && !BackgroundEffects.Wanted(skin))
         {
             // Removed right away, not only queued, so the previous game's background never shows with the new one
             backgroundEffects?.GetParent()?.RemoveChild(backgroundEffects);
@@ -183,13 +184,34 @@ public partial class Runner : Node3D
             Camera.AddChild(backgroundEffects);
         }
 
-        backgroundEffects.Setup(this, Camera.Fov, GetViewport().GetVisibleRect().Size, backgroundVideo?.Texture, Renderers[0]);
+        backgroundEffects.Setup(this, Camera.Fov, GetWindow().Size, backgroundVideo, Renderers[0], mapVideo: mapVideo);
+        updateBackgroundVideo();
+    }
+
+    private void updateBackgroundVideo()
+    {
+        backgroundVideo?.Update();
+
+        if (mapVideo == null || Attempt == null)
+        {
+            return;
+        }
+
+        // Where the song is, which the offsets move against the notes
+        double time = (Attempt.Progress - Attempt.AudioOffset) / 1000;
+        double fade = map_video_fade * Speed;
+        double opacity = Math.Min(1 + time / fade, 1 - (time - mapVideo.Length) / fade);
+
+        mapVideo.Update(time);
+        backgroundEffects.ShowMapVideo(1 - (float)SettingsManager.Instance.Settings.VideoDim.Value / 100, (float)Math.Clamp(opacity, 0, 1));
     }
 
     private void stopBackgroundVideo()
     {
         backgroundVideo?.Dispose();
         backgroundVideo = null;
+        mapVideo?.Dispose();
+        mapVideo = null;
     }
 
     public override void _ExitTree()
@@ -199,10 +221,11 @@ public partial class Runner : Node3D
 
     public override void _Process(double delta)
     {
-        backgroundVideo?.Update();
+        updateBackgroundVideo();
+
         if (Attempt != null)
         {
-            hudSkin.UpdatePanelExtras(Grade(Attempt.Hits + Attempt.Misses == 0 ? 100 : Attempt.Accuracy), (int)Attempt.Pauses);
+            hudSkin.UpdatePanelExtras(Attempt.Counter.Grade(), (int)Attempt.Pauses);
         }
 
         hudSkin.Update();
@@ -701,13 +724,6 @@ public partial class Runner : Node3D
 
             if (Attempt.StartFrom == 0 && !autoplayEnabled)
             {
-                if (!File.Exists($"{Constants.USER_FOLDER}/pbs/{Attempt.Map.Name}"))
-                {
-                    List<byte> bytes = [0, 0, 0, 0];
-                    bytes.AddRange(SHA256.HashData([0, 0, 0, 0]));
-                    File.WriteAllBytes($"{Constants.USER_FOLDER}/pbs/{Attempt.Map.Name}", [.. bytes]);
-                }
-
                 Dictionary<string, bool> mods = [];
 
                 foreach (var mod in Attempt.Modifiers)
@@ -715,9 +731,9 @@ public partial class Runner : Node3D
                     mods[mod.Name] = true;
                 }
 
-                Leaderboard leaderboard = new(Attempt.Map.Name, $"{Constants.USER_FOLDER}/pbs/{Attempt.Map.Name}");
-
-                leaderboard.Add(
+                Leaderboard.AddScore(
+                    Attempt.Map.Name,
+                    [.. Attempt.Map.Notes.Select(note => note.Millisecond)],
                     new(
                         Attempt.ID,
                         "You",
@@ -728,25 +744,21 @@ public partial class Runner : Node3D
                         Attempt.Progress,
                         Attempt.Map.Length,
                         Speed,
-                        mods
+                        mods,
+                        Attempt.FinalGrade
                     )
                 );
-                leaderboard.Save();
 
                 if (Attempt.Qualifies)
                 {
                     Stats.Instance.Passes++;
-                    Stats.Instance.TotalScore += Attempt.Score;
 
                     if (Attempt.Accuracy == 100)
                     {
                         Stats.Instance.FullCombos++;
                     }
 
-                    if (Attempt.Score > Stats.Instance.HighestScore)
-                    {
-                        Stats.Instance.HighestScore = Attempt.Score;
-                    }
+                    Stats.Instance.AddScore(Attempt.Score);
 
                     // running mean over passes (Passes already counts this one)
                     Stats.Instance.AverageAccuracy += (Attempt.Accuracy - Stats.Instance.AverageAccuracy) / Stats.Instance.Passes;
@@ -768,19 +780,14 @@ public partial class Runner : Node3D
         float lateness = Attempt.IsReplay
             ? Attempt.HitsInfo[noteIndex]
             : (float)(((int)judgmentProgress - Attempt.Map.Notes[noteIndex].Millisecond) / Speed);
-        float factor = 1 - Math.Max(0, lateness - 25) / 150f;
-        uint hitScore = (uint)(100 * Attempt.ComboMultiplier * Attempt.ModsMultiplier * factor * ((Speed - 1) / 2.5 + 1));
 
         switch (hitResult)
         {
             case HitResult.Hit:
-                Attempt.Hits++;
-                Attempt.Sum++;
-                Attempt.Accuracy = Math.Floor((float)Attempt.Hits / Attempt.Sum * 10000) / 100;
-                Attempt.Combo++;
-                Attempt.ComboMultiplierProgress++;
+                HitTiming timing = Scoring.Judge(lateness);
+                double points = Attempt.Counter.Hit(timing);
                 Attempt.LastHitColour = SkinManager.Instance.Skin.NoteColors[noteIndex % SkinManager.Instance.Skin.NoteColors.Length];
-                Attempt.Score += hitScore;
+                NoteHit?.Invoke(noteIndex, points, timing);
 
                 if (!Attempt.IsReplay)
                 {
@@ -794,23 +801,9 @@ public partial class Runner : Node3D
                     Attempt.HitsInfo[noteIndex] = lateness;
                 }
 
-                if (Attempt.ComboMultiplierProgress == Attempt.ComboMultiplierIncrement)
-                {
-                    if (Attempt.ComboMultiplier < 8)
-                    {
-                        Attempt.ComboMultiplierProgress = Attempt.ComboMultiplier == 7 ? Attempt.ComboMultiplierIncrement : 0;
-                        Attempt.ComboMultiplier++;
-                    }
-                }
-
                 break;
             case HitResult.Miss:
-                Attempt.Misses++;
-                Attempt.Sum++;
-                Attempt.Accuracy = Mathf.Floor((float)Attempt.Hits / Attempt.Sum * 10000) / 100;
-                Attempt.Combo = 0;
-                Attempt.ComboMultiplierProgress = 0;
-                Attempt.ComboMultiplier = Math.Max(1, Attempt.ComboMultiplier - 1);
+                Attempt.Counter.Miss();
 
                 if (!Attempt.IsReplay)
                 {
@@ -956,7 +949,6 @@ public partial class Runner : Node3D
             }
 
             SoundManager.Song.Seek((float)offsetProgress / 1000);
-            // VideoStreamPlayer.StreamPosition = (float)Attempt.Progress / 1000;
         }
     }
 

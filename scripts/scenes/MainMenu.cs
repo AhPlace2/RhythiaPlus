@@ -74,7 +74,7 @@ public partial class MainMenu : BaseScene
 
         foreach (Button button in topBarMenuButtons())
         {
-            button.TooltipText = $"Ctrl+{shortcut++}";
+            button.TooltipText = button.Name == "Browse" ? $"Ctrl+{shortcut++} or Ctrl+B" : $"Ctrl+{shortcut++}";
         }
 
         RhythiaImport.OfferOnce();
@@ -92,7 +92,7 @@ public partial class MainMenu : BaseScene
         ];
 
     /// <summary>
-    /// Ctrl+1..9 opens the matching top bar menu, Ctrl+Tab / Ctrl+Shift+Tab cycle through them
+    /// Ctrl+1..9 opens the matching top bar menu, Ctrl+B opens Browse, Ctrl+Tab / Ctrl+Shift+Tab cycle through them
     /// </summary>
     private bool handleMenuShortcut(InputEventKey key)
     {
@@ -107,6 +107,10 @@ public partial class MainMenu : BaseScene
         if (key.Keycode is >= Key.Key1 and <= Key.Key9)
         {
             index = (int)(key.Keycode - Key.Key1);
+        }
+        else if (key.Keycode == Key.B)
+        {
+            index = buttons.FindIndex(button => button.Name == "Browse");
         }
         else if (key.Keycode == Key.Tab)
         {

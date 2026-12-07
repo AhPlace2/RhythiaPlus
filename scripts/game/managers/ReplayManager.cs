@@ -145,7 +145,7 @@ public partial class ReplayManager : Node
         {
             bool judged = attempt.Map.Notes[low + i].LastResult != HitResult.None;
 
-            file.Store8((byte)(!judged || hitsInfo[i] == -1 ? 255 : Math.Min(254, hitsInfo[i] * (254f / 55f))));
+            file.Store8((byte)(!judged || hitsInfo[i] == -1 ? 255 : Scoring.ReplayTiming(hitsInfo[i])));
         }
 
         file.Store64((ulong)attempt.ReplaySkips.Count);
@@ -273,14 +273,7 @@ public partial class ReplayManager : Node
 
         var att = Runner.Attempt;
 
-        att.Hits = 0;
-        att.Misses = 0;
-        att.Sum = 0;
-        att.Accuracy = 100;
-        att.Score = 0;
-        att.Combo = 0;
-        att.ComboMultiplier = 1;
-        att.ComboMultiplierProgress = 0;
+        att.Counter.Reset();
         att.Health = 100;
         att.HealthStep = 15;
         att.Alive = true;

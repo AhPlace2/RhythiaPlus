@@ -245,7 +245,7 @@ public partial class MapParser : Node
                 addAsset($"audio.{decodedMap.AudioExt}", decodedMap.AudioBuffer);
             if (decodedMap.CoverBuffer != null)
                 addAsset($"cover.png", decodedMap.CoverBuffer);
-            if (decodedMap.VideoBuffer != null)
+            if (decodedMap.HasVideo)
                 addAsset($"video.mp4", decodedMap.VideoBuffer);
         }
 
@@ -272,7 +272,7 @@ public partial class MapParser : Node
 
             bool staleAudio = assetName.StartsWith("audio.", StringComparison.OrdinalIgnoreCase) && assetName != $"audio.{map.AudioExt}";
             bool staleCover = assetName == "cover.png" && map.CoverBuffer == null;
-            bool staleVideo = assetName == "video.mp4" && map.VideoBuffer == null;
+            bool staleVideo = assetName == "video.mp4" && !map.HasVideo;
 
             if (staleAudio || staleCover || staleVideo)
             {
@@ -337,7 +337,8 @@ public partial class MapParser : Node
             addAsset($"audio.{map.AudioExt}", map.AudioBuffer);
         if (map.CoverBuffer != null)
             addAsset($"cover.png", map.CoverBuffer);
-        if (map.VideoBuffer != null)
+        // A map encoded into the folder it came from has its video there already
+        if (map.HasVideo && (map.VideoFile == null || Path.GetFullPath(map.VideoFile) != Path.GetFullPath(Path.Combine(mapFolderPath, "video.mp4"))))
             addAsset($"video.mp4", map.VideoBuffer);
 
         File.WriteAllText(Path.Combine(mapFolderPath, "metadata.json"), map.EncodeMeta());
@@ -809,7 +810,6 @@ public partial class MapParser : Node
 
             byte[] audioBuffer = null;
             byte[] coverBuffer = null;
-            byte[] videoBuffer = null;
 
             if ((bool)metadata["HasAudio"])
             {
@@ -819,11 +819,6 @@ public partial class MapParser : Node
             if ((bool)metadata["HasCover"])
             {
                 coverBuffer = File.ReadAllBytes($"{path}/cover.png");
-            }
-
-            if ((bool)metadata["HasVideo"])
-            {
-                videoBuffer = File.ReadAllBytes($"{path}/video.mp4");
             }
 
             var notes = DecodePHXMO(objectsBuffer);
@@ -853,12 +848,14 @@ public partial class MapParser : Node
                 (int)metadata["Length"],
                 audioBuffer,
                 coverBuffer,
-                videoBuffer,
+                null,
                 false,
                 (string)artistLink ?? "",
                 (string)artistPlatform ?? ""
             )
             {
+                // Also one the player put there, which the metadata does not know about
+                VideoFile = File.Exists($"{path}/video.mp4") ? $"{path}/video.mp4" : null,
                 MetadataObjectHash = Convert.ToHexStringLower(hash),
                 PrettyDifficultyName = prettyDifficultyName.VariantType == Variant.Type.String ? (string)prettyDifficultyName : "",
                 EpilepsyWarning = epilepsyWarning.VariantType == Variant.Type.Bool && (bool)epilepsyWarning,

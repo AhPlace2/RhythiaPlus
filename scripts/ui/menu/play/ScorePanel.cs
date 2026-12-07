@@ -15,6 +15,7 @@ public partial class ScorePanel : Panel
     private Label accuracyLabel;
     private Label speedLabel;
     private Label timeLabel;
+    private Label gradeLabel;
     private HBoxContainer modifiers;
     private TextureRect modifierTemplate;
 
@@ -27,6 +28,7 @@ public partial class ScorePanel : Panel
         accuracyLabel = GetNode<Label>("Accuracy");
         speedLabel = GetNode<Label>("Speed");
         timeLabel = GetNode<Label>("Time");
+        gradeLabel = GetNode<Label>("Grade");
         modifiers = GetNode<HBoxContainer>("Modifiers");
         modifierTemplate = modifiers.GetNode<TextureRect>("ModifierTemplate");
 
@@ -58,6 +60,23 @@ public partial class ScorePanel : Panel
         accuracyLabel.Text = $"{score.Accuracy:F2}%";
         speedLabel.Text = $"{score.Speed:F2}x";
         timeLabel.Text = util.String.FormatUnixTimePretty(Time.GetUnixTimeFromSystem(), score.Time);
+
+        gradeLabel.Text = score.Grade;
+        gradeLabel.Modulate = score.Qualifies ? Colors.White : new(1, 1, 1, 0.4f);
+
+        if (score.OldValue > 0)
+        {
+            string old = util.String.PadMagnitude(score.OldValue);
+
+            timeLabel.Text += $" · {I18n.Tr("converted")}";
+            Button.TooltipText = score.Estimated
+                ? I18n.Tr("Was {0} before the scoring changed. Estimated from the old score and accuracy, as there is no replay.", old)
+                : I18n.Tr("Was {0} before the scoring changed. Counted again from the replay.", old);
+        }
+        else if (score.ScoringVersion < Scoring.VERSION)
+        {
+            timeLabel.Text += $" · {I18n.Tr("old scoring")}";
+        }
 
         if (score.Qualifies)
         {

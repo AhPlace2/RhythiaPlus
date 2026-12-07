@@ -314,8 +314,8 @@ public partial class SettingsMenu : ColorRect
     {
         if (WasSkinPreviewToggled)
         {
-            int offsetPreview = GetWindow().Size[0] / 14;
-            int offsetHolder = GetWindow().Size[0] / -7;
+            int offsetPreview = (int)GetViewportRect().Size.X / 14;
+            int offsetHolder = (int)GetViewportRect().Size.X / -7;
 
             holder.OffsetLeft = offsetHolder;
             holder.OffsetRight = offsetHolder;
@@ -575,8 +575,8 @@ public partial class SettingsMenu : ColorRect
 
     public void ToggleSkinPreview()
     {
-        int offsetPreview = GetWindow().Size[0] / 14;
-        int offsetHolder = GetWindow().Size[0] / -7;
+        int offsetPreview = (int)GetViewportRect().Size.X / 14;
+        int offsetHolder = (int)GetViewportRect().Size.X / -7;
 
         if (!WasSkinPreviewToggled)
         {

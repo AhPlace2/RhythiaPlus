@@ -86,6 +86,11 @@ public partial class Map : RefCounted
     /// </summary>
     public int LocalOffset { get; set; } = 0;
 
+    /// <summary>
+    /// The player turned this map's own video off
+    /// </summary>
+    public bool VideoOff { get; set; } = false;
+
     public int Difficulty { get; set; } = 0;
 
     public int Length { get; set; } = 0;
@@ -112,8 +117,29 @@ public partial class Map : RefCounted
     [Ignore]
     public byte[] CoverBuffer { get; set; } = [];
 
+    private byte[] videoBuffer = [];
+
+    /// <summary>
+    /// The map's video file, for a map decoded from its folder. Read only when it is needed: the game plays it from the
+    /// file, and videos are large.
+    /// </summary>
     [Ignore]
-    public byte[] VideoBuffer { get; set; } = [];
+    public string VideoFile { get; set; } = null;
+
+    [Ignore]
+    public byte[] VideoBuffer
+    {
+        get => VideoFile != null ? File.ReadAllBytes(VideoFile) : videoBuffer;
+        set
+        {
+            videoBuffer = value;
+            VideoFile = null;
+        }
+    }
+
+    [Ignore]
+    public bool HasVideo => VideoFile != null || videoBuffer != null;
+
     private Note[] notes;
 
     [Ignore]
@@ -287,7 +313,7 @@ public partial class Map : RefCounted
                 ["Length"] = Length,
                 ["HasAudio"] = AudioBuffer != null && File.Exists($"{path}/audio.{AudioExt}"),
                 ["HasCover"] = CoverBuffer != null && File.Exists($"{path}/cover.png"),
-                ["HasVideo"] = VideoBuffer != null && File.Exists($"{path}/video.mp4"),
+                ["HasVideo"] = HasVideo && File.Exists($"{path}/video.mp4"),
                 ["AudioExt"] = AudioExt,
             },
             "\t"

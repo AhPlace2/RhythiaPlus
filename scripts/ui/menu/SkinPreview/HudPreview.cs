@@ -11,6 +11,9 @@ public partial class HudPreview : Node
 {
     private const uint multiplier_increment = 4;
 
+    // The preview has no end: its notes are worth as much as on a map of this length
+    private const int preview_notes = 1000;
+
     private static readonly PackedScene hit_feedback = GD.Load<PackedScene>("res://prefabs/hit_popup.tscn");
     private static readonly PackedScene miss_feedback = GD.Load<PackedScene>("res://prefabs/miss_icon.tscn");
 
@@ -37,12 +40,10 @@ public partial class HudPreview : Node
     private float hitOpacity = 0.62f;
     private float missOpacity = 0.62f;
 
-    public uint Hits { get; private set; }
-    public uint Misses { get; private set; }
-    public uint Combo { get; private set; }
-    public uint ComboMultiplier { get; private set; } = 1;
-    public uint ComboMultiplierProgress { get; private set; }
-    public uint Score { get; private set; }
+    private readonly ScoreCounter counter = new(preview_notes, multiplier_increment);
+
+    public uint Hits => counter.Hits;
+    public uint Misses => counter.Misses;
     public double Health { get; private set; } = 100;
     public double HealthStep { get; private set; } = 15;
 
@@ -123,8 +124,11 @@ public partial class HudPreview : Node
         healthWidth = Mathf.Lerp(healthWidth, target, Math.Min(1, (float)delta * easing));
         health.Size = new(healthWidth, health.Size.Y);
 
-        currentProgress = Mathf.Lerp(currentProgress, (float)ComboMultiplierProgress / multiplier_increment, Math.Min(1, (float)delta * 16));
-        currentColor = currentColor.Lerp(ComboMultiplier == 8 ? Color.Color8(255, 140, 0) : Colors.White, Math.Min(1, (float)delta * 2));
+        currentProgress = Mathf.Lerp(currentProgress, (float)counter.MultiplierProgress / multiplier_increment, Math.Min(1, (float)delta * 16));
+        currentColor = currentColor.Lerp(
+            counter.Multiplier == Scoring.MAX_MULTIPLIER ? Color.Color8(255, 140, 0) : Colors.White,
+            Math.Min(1, (float)delta * 2)
+        );
         multiplierProgress?.SetShaderParameter("progress", currentProgress);
         multiplierProgress?.SetShaderParameter("colour", currentColor);
 
@@ -133,8 +137,7 @@ public partial class HudPreview : Node
         hits.Modulate = new(1, 1, 1, hitOpacity);
         misses.Modulate = new(1, 1, 1, missOpacity);
 
-        uint total = Hits + Misses;
-        hudSkin.UpdatePanelExtras(Runner.Grade(total == 0 ? 100 : (double)Hits / total * 100), 0);
+        hudSkin.UpdatePanelExtras(counter.Grade(), 0);
         hudSkin.Update();
     }
 
@@ -159,12 +162,7 @@ public partial class HudPreview : Node
 
     private void reset()
     {
-        Hits = 0;
-        Misses = 0;
-        Combo = 0;
-        ComboMultiplier = 1;
-        ComboMultiplierProgress = 0;
-        Score = 0;
+        counter.Reset();
         Health = 100;
         HealthStep = 15;
         healthWidth = 32 + 100 * 10.24f;
@@ -179,19 +177,8 @@ public partial class HudPreview : Node
 
         if (hit)
         {
-            uint hitScore = 100 * ComboMultiplier;
-
-            Hits++;
-            Combo++;
-            ComboMultiplierProgress++;
-            Score += hitScore;
+            double points = counter.Hit(HitTiming.Perfect);
             hitOpacity = 1;
-
-            if (ComboMultiplierProgress == multiplier_increment && ComboMultiplier < 8)
-            {
-                ComboMultiplierProgress = ComboMultiplier == 7 ? multiplier_increment : 0;
-                ComboMultiplier++;
-            }
 
             HealthStep = Math.Max(HealthStep / 1.45, 15);
             Health = Math.Min(100, Health + HealthStep / 1.75);
@@ -199,16 +186,13 @@ public partial class HudPreview : Node
             if (settings.HitPopups)
             {
                 Label3D popup = hit_feedback.Instantiate<Label3D>();
-                popup.Text = hitScore.ToString(CultureInfo.CurrentCulture);
+                popup.Text = util.String.PadMagnitude(points);
                 spawnPopup(popup, position);
             }
         }
         else
         {
-            Misses++;
-            Combo = 0;
-            ComboMultiplierProgress = 0;
-            ComboMultiplier = Math.Max(1, ComboMultiplier - 1);
+            counter.Miss();
             missOpacity = 1;
 
             Health = Math.Max(0, Health - HealthStep);
@@ -250,17 +234,14 @@ public partial class HudPreview : Node
 
     private void updateLabels()
     {
-        uint total = Hits + Misses;
-        double accuracyValue = total == 0 ? 100 : Math.Floor((double)Hits / total * 10000) / 100;
-
-        score.Text = util.String.PadMagnitude(Score);
-        multiplier.Text = $"{ComboMultiplier}x";
-        altCombo.Text = $"{Combo}";
-        combo.Text = Combo.ToString(CultureInfo.CurrentCulture);
-        accuracy.Text = $"{accuracyValue:F2}%";
+        score.Text = util.String.PadMagnitude(counter.Score);
+        multiplier.Text = $"{counter.Multiplier}x";
+        altCombo.Text = $"{counter.Combo}";
+        combo.Text = counter.Combo.ToString(CultureInfo.CurrentCulture);
+        accuracy.Text = $"{counter.Accuracy:F2}%";
         hits.Text = $"{Hits}";
         misses.Text = $"{Misses}";
         simpleMisses.Text = $"{Misses}";
-        sum.Text = util.String.PadMagnitude(total);
+        sum.Text = util.String.PadMagnitude(counter.Judged);
     }
 }

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Data.Common;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -8,61 +7,118 @@ using Godot;
 
 public struct Leaderboard
 {
+    private static readonly System.Threading.Lock file_lock = new();
+
     public string MapID;
     public bool Valid = false;
     public string Path;
-    public FileParser FileBuffer;
     public uint ScoreCount;
-    public List<Score> Scores;
+    public List<Score> Scores = [];
 
-    public Leaderboard(string mapID, byte[] buffer)
+    public Leaderboard() { }
+
+    /// <summary>
+    /// The folder with one leaderboard file per map, named like the map
+    /// </summary>
+    public static string Folder => $"{Constants.USER_FOLDER}/pbs";
+
+    /// <summary>
+    /// Reads a leaderboard file. If it can't be read it is kept as "name.corrupted" and <see cref="Valid"/> stays false.
+    /// </summary>
+    public Leaderboard(string mapID, string path)
     {
         MapID = mapID;
-
-        Path ??= $"{Constants.USER_FOLDER}/pbs/{MapID}";
-
-        byte[] bytes = [];
+        Path = path;
 
         try
         {
-            FileBuffer = new(buffer);
-
-            bytes = FileBuffer.Get((int)FileBuffer.Length - 32);
-            FileBuffer.Seek(0);
-            uint scoreCount = ScoreCount = FileBuffer.GetUInt32();
-
-            Scores = [];
-
-            for (int i = 0; i < scoreCount; i++)
-            {
-                Add(new(FileBuffer.Get((int)FileBuffer.GetUInt32())));
-            }
-
+            read(File.ReadAllBytes(path));
             Valid = true;
         }
         catch (Exception exception)
         {
-            Logger.Error(exception);
-            Reset();
-        }
-
-        if (Valid && FileBuffer.Get(32).Stringify() != SHA256.HashData(bytes).Stringify())
-        {
-            Logger.Log("Leaderboard file corrupted; invalid leaderboard hash");
-            Reset();
+            Logger.Error($"Leaderboard {path} could not be read: {exception.Message}");
+            Scores = [];
+            ScoreCount = 0;
+            setAside(path);
         }
     }
 
-    public Leaderboard(string mapID, string path)
+    /// <summary>
+    /// The map's saved scores, converted to the current scoring if they are older. Not <see cref="Valid"/> if there are none.
+    /// </summary>
+    /// <param name="noteTimes">When each note of the map comes, in milliseconds; null if the map isn't installed</param>
+    public static Leaderboard Load(string mapID, int[] noteTimes)
     {
-        if (!File.Exists(path))
+        string path = $"{Folder}/{mapID}";
+
+        lock (file_lock)
         {
-            throw Logger.Error($"No leaderboard file found at path {path}");
+            if (!File.Exists(path))
+            {
+                return new() { MapID = mapID, Path = path };
+            }
+
+            Leaderboard leaderboard = new(mapID, path);
+
+            if (leaderboard.Valid)
+            {
+                try
+                {
+                    ScoreConverter.Convert(leaderboard, noteTimes);
+                }
+                catch (Exception exception)
+                {
+                    Logger.Error(exception);
+                }
+            }
+
+            return leaderboard;
+        }
+    }
+
+    /// <summary>
+    /// Adds a score to the map's saved ones
+    /// </summary>
+    public static void AddScore(string mapID, int[] noteTimes, Score score)
+    {
+        lock (file_lock)
+        {
+            Leaderboard leaderboard = Load(mapID, noteTimes);
+            leaderboard.Add(score);
+            leaderboard.Save();
+        }
+    }
+
+    private void read(byte[] bytes)
+    {
+        if (bytes.Length < 36 || !SHA256.HashData(bytes.AsSpan(0, bytes.Length - 32)).AsSpan().SequenceEqual(bytes.AsSpan(bytes.Length - 32)))
+        {
+            throw new InvalidDataException("invalid leaderboard hash");
         }
 
-        Path = path;
+        FileParser file = new(bytes);
+        uint count = file.GetUInt32();
 
-        this = new(mapID, File.ReadAllBytes(path));
+        for (uint i = 0; i < count; i++)
+        {
+            Scores.Add(new(file.Get((int)file.GetUInt32())));
+        }
+
+        Scores.Sort(new ScoreComparer());
+        ScoreCount = count;
+    }
+
+    private static void setAside(string path)
+    {
+        try
+        {
+            File.Move(path, $"{path}.corrupted", true);
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception);
+        }
     }
 
     public void Add(Score score)
@@ -78,64 +134,33 @@ public struct Leaderboard
         ScoreCount = (uint)Scores.Count;
     }
 
+    /// <summary>
+    /// Writes the file. It is replaced in one step, so a crash can't leave half of it.
+    /// </summary>
     public readonly void Save()
     {
-        Godot.FileAccess file = Godot.FileAccess.Open(Path, Godot.FileAccess.ModeFlags.Write);
-
-        file.Store32(ScoreCount);
-
-        foreach (Score score in Scores)
+        lock (file_lock)
         {
-            ulong offset = file.GetPosition();
-            byte[] attemptIdBytes = Encoding.UTF8.GetBytes(score.AttemptID ?? string.Empty);
-            byte[] playerBytes = Encoding.UTF8.GetBytes(score.Player ?? string.Empty);
+            using MemoryStream stream = new();
+            using BinaryWriter writer = new(stream);
 
-            file.Store32(0); // reserved for length
-            file.Store32((uint)attemptIdBytes.Length);
-            file.StoreBuffer(attemptIdBytes);
-            file.Store32((uint)playerBytes.Length);
-            file.StoreBuffer(playerBytes);
-            file.Store8((byte)(score.Qualifies ? 1 : 0));
-            file.Store64(score.Value);
-            file.StoreDouble(score.Accuracy);
-            file.StoreDouble(score.Time);
-            file.StoreDouble(score.Progress);
-            file.StoreDouble(score.MapLength);
-            file.StoreDouble(score.Speed);
+            writer.Write((uint)Scores.Count);
 
-            Godot.Collections.Dictionary<string, bool> modifiers = [];
-
-            foreach (KeyValuePair<string, bool> entry in score.Modifiers)
+            foreach (Score score in Scores)
             {
-                modifiers[entry.Key] = entry.Value;
+                byte[] entry = score.ToBytes();
+                writer.Write((uint)entry.Length);
+                writer.Write(entry);
             }
 
-            string json = Json.Stringify(modifiers);
-            byte[] modifiersBytes = Encoding.UTF8.GetBytes(json);
+            writer.Flush();
+            writer.Write(SHA256.HashData(stream.ToArray()));
+            writer.Flush();
 
-            file.Store32((uint)modifiersBytes.Length);
-            file.StoreBuffer(modifiersBytes);
-
-            ulong end = file.GetPosition();
-
-            file.Seek(offset);
-            file.Store32((uint)(end - offset - 4));
-            file.Seek(end);
+            Directory.CreateDirectory(Folder);
+            File.WriteAllBytes($"{Path}.tmp", stream.ToArray());
+            File.Move($"{Path}.tmp", Path, true);
         }
-
-        file.Close();
-
-        List<byte> hashed = [.. File.ReadAllBytes(Path)];
-        hashed.AddRange(SHA256.HashData([.. hashed]));
-        File.WriteAllBytes(Path, [.. hashed]);
-    }
-
-    public void Reset()
-    {
-        Valid = false;
-        ScoreCount = 0;
-        Scores = [];
-        Save();
     }
 
     public struct Score
@@ -150,6 +175,22 @@ public struct Leaderboard
         public double MapLength;
         public double Speed;
         public Dictionary<string, bool> Modifiers;
+
+        /// <summary>
+        /// The <see cref="Scoring.VERSION"/> the score was counted with
+        /// </summary>
+        public int ScoringVersion = 1;
+        public string Grade = "";
+
+        /// <summary>
+        /// The score before it was converted from older scoring, 0 if it never was
+        /// </summary>
+        public ulong OldValue;
+
+        /// <summary>
+        /// Converted without a replay, from the old score and accuracy
+        /// </summary>
+        public bool Estimated;
 
         public Score(byte[] buffer)
         {
@@ -182,6 +223,15 @@ public struct Leaderboard
             {
                 Modifiers[entry.Key] = entry.Value;
             }
+
+            // Not in files from before the scoring had versions. Those versions of the game skip it.
+            if (FileBuffer.Remaining > 0)
+            {
+                ScoringVersion = FileBuffer.GetUInt8();
+                Grade = FileBuffer.GetString((int)FileBuffer.GetUInt32());
+                OldValue = FileBuffer.GetUInt64();
+                Estimated = FileBuffer.GetBool();
+            }
         }
 
         public Score(
@@ -194,7 +244,8 @@ public struct Leaderboard
             double progress,
             double mapLength,
             double speed,
-            Dictionary<string, bool> modifiers
+            Dictionary<string, bool> modifiers,
+            string grade
         )
         {
             AttemptID = id;
@@ -207,6 +258,52 @@ public struct Leaderboard
             MapLength = mapLength;
             Speed = speed;
             Modifiers = modifiers;
+            Grade = grade;
+            ScoringVersion = Scoring.VERSION;
+        }
+
+        public readonly byte[] ToBytes()
+        {
+            using MemoryStream stream = new();
+            using BinaryWriter writer = new(stream);
+
+            void writeString(string text)
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes(text ?? "");
+                writer.Write((uint)bytes.Length);
+                writer.Write(bytes);
+            }
+
+            writeString(AttemptID);
+            writeString(Player);
+            writer.Write(Qualifies);
+            writer.Write(Value);
+            writer.Write(Accuracy);
+            writer.Write(Time);
+            writer.Write(Progress);
+            writer.Write(MapLength);
+            writer.Write(Speed);
+
+            Godot.Collections.Dictionary<string, bool> modifiers = [];
+
+            foreach (KeyValuePair<string, bool> entry in Modifiers)
+            {
+                modifiers[entry.Key] = entry.Value;
+            }
+
+            writeString(Json.Stringify(modifiers));
+
+            if (ScoringVersion > 1)
+            {
+                writer.Write((byte)ScoringVersion);
+                writeString(Grade);
+                writer.Write(OldValue);
+                writer.Write(Estimated);
+            }
+
+            writer.Flush();
+
+            return stream.ToArray();
         }
 
         public override readonly string ToString() => $"{Accuracy}, {Value} by {Player}";

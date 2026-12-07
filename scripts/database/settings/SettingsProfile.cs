@@ -175,6 +175,18 @@ public partial class SettingsProfile
     [Order]
     public SettingsItem<bool> VisibilityAssist { get; private set; }
 
+    /// <summary>
+    /// Plays a map's own video behind the notes
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> MapVideos { get; private set; }
+
+    /// <summary>
+    /// How much darker a map's own video is shown
+    /// </summary>
+    [Order]
+    public SettingsItem<double> VideoDim { get; private set; }
+
     #endregion
 
     #region Notes
@@ -275,18 +287,6 @@ public partial class SettingsProfile
     /// </summary>
     [Order]
     public SettingsItem<double> HPLerpValue { get; private set; }
-
-    /// <summary>
-    /// Adjusts the video background dim
-    /// </summary>
-    //[Order]
-    //public SettingsItem<double> VideoDim { get; private set; }
-
-    /// <summary>
-    /// Adjusts the scale of the video background
-    /// </summary>
-    //[Order]
-    //public SettingsItem<double> VideoRenderScale { get; private set; }
 
     /// <summary>
     /// Toggles Grid Guides
@@ -509,6 +509,11 @@ public partial class SettingsProfile
     public SettingsItem<string> MapSort { get; private set; }
 
     public SettingsItem<bool> MapSortAscending { get; private set; }
+
+    /// <summary>
+    /// Last chosen map source in the Browse menu (a <see cref="MapSource"/> name), kept between launches
+    /// </summary>
+    public SettingsItem<string> BrowseSource { get; private set; }
 
     [Order]
     /// <summary>
@@ -927,6 +932,28 @@ public partial class SettingsProfile
             Section = SettingsSection.Spaces,
         };
 
+        MapVideos = new(true)
+        {
+            Id = "MapVideos",
+            Title = "Map Videos",
+            Description = "Plays a map's own video behind the notes, instead of the skin's background",
+            Section = SettingsSection.Spaces,
+        };
+
+        VideoDim = new(80)
+        {
+            Id = "VideoDim",
+            Title = "Map Video Dim",
+            Description = "Makes map videos darker, so notes are easier to see",
+            Section = SettingsSection.Spaces,
+            Slider = new()
+            {
+                Step = 1,
+                MinValue = 0,
+                MaxValue = 100,
+            },
+        };
+
         #endregion
 
         #region Notes
@@ -1147,37 +1174,9 @@ public partial class SettingsProfile
             },
         };
 
-        //VideoDim = new(80)
-        //{
-        //Id = "VideoDim",
-        //Title = "Video BG Dim",
-        //Description = "Adjusts the video background dim",
-        //Section = SettingsSection.Visual,
-        //Slider = new()
-        //{
-        //Step = 1,
-        //MinValue = 0,
-        //MaxValue = 100
-        //}
-        //};
-
         #endregion
 
         #region Video
-
-        //VideoRenderScale = new(100)
-        //{
-        //Id = "VideoRenderScale",
-        //Title = "Video BG Render Scale",
-        //Description = "Adjusts the scale of the video background",
-        //Section = SettingsSection.Visual,
-        //Slider = new()
-        //{
-        //Step = 1,
-        //MinValue = 0,
-        //MaxValue = 100
-        //}
-        //};
 
         SimpleHUD = new(false)
         {
@@ -1582,6 +1581,15 @@ public partial class SettingsProfile
             Id = "MapSortAscending",
             Title = "Map Sort Ascending",
             Description = "Direction of the Play menu sort order",
+            Section = SettingsSection.Other,
+            Visible = false,
+        };
+
+        BrowseSource = new(nameof(MapSource.Rhythia))
+        {
+            Id = "BrowseSource",
+            Title = "Browse Source",
+            Description = "Where the Browse menu lists maps from",
             Section = SettingsSection.Other,
             Visible = false,
         };

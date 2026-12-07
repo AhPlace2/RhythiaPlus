@@ -63,9 +63,6 @@ public partial class MapInfoContainer : Panel, ISkinnable
     private Button videoButton;
 
     [Export]
-    private FileDialog videoDialog;
-
-    [Export]
     private Button copyButton;
 
     [Export]
@@ -126,6 +123,18 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
     private ShaderMaterial outlineMaterial;
 
+    /// <summary>
+    /// Shows the button that turns the map's own video on and off, for maps that have one
+    /// </summary>
+    private void updateVideoButton(Map map)
+    {
+        SkinProfile skin = SkinManager.Instance.Skin;
+
+        videoButton.Visible = File.Exists(MapUtil.VideoPath(map));
+        videoButton.TooltipText = map.VideoOff ? "Turn video on" : "Turn video off";
+        videoButton.Icon = map.VideoOff ? skin.RemoveVideoButtonImage : skin.AddVideoButtonImage;
+    }
+
     public override void _Ready()
     {
         mainLabelLines.Add(mainLabelParent.GetNode<Label>("Ln1"));
@@ -166,15 +175,12 @@ public partial class MapInfoContainer : Panel, ISkinnable
             favoriteButton.Icon = Map.Favorite ? skin.UnfavoriteButtonImage : skin.FavoriteButtonImage;
         };
 
-        //videoButton.Pressed += () =>
-        //{
-        //    videoDialog.Popup();
-        //};
-
-        //videoDialog.FileSelected += (file) =>
-        //{
-        //    MapManager.InsertVideo(Map, file);
-        //};
+        videoButton.Pressed += () =>
+        {
+            Map.VideoOff = !Map.VideoOff;
+            MapManager.Update(Map);
+            updateVideoButton(Map);
+        };
 
         // copyButton.Pressed += () =>
         // {
@@ -470,6 +476,7 @@ public partial class MapInfoContainer : Panel, ISkinnable
         cover.Texture = map.Cover;
         favoriteButton.TooltipText = map.Favorite ? "Unfavorite" : "Favorite";
         favoriteButton.Icon = map.Favorite ? SkinManager.Instance.Skin.UnfavoriteButtonImage : SkinManager.Instance.Skin.FavoriteButtonImage;
+        updateVideoButton(map);
 
         artistLink.Visible = map.ArtistLink != "";
         artistLink.Text = string.Format(CultureInfo.CurrentCulture, artistLinkFormat, map.ArtistPlatform);
@@ -501,12 +508,7 @@ public partial class MapInfoContainer : Panel, ISkinnable
     {
         // Leaderboard
 
-        Leaderboard = new();
-
-        if (File.Exists($"{Constants.USER_FOLDER}/pbs/{map.Name}"))
-        {
-            Leaderboard = new(map.Name, $"{Constants.USER_FOLDER}/pbs/{map.Name}");
-        }
+        Leaderboard = Leaderboard.Load(map.Name, ScoreConverter.NoteTimes(map));
 
         leaderboard.Visible = Leaderboard.Valid && Leaderboard.ScoreCount > 0;
 

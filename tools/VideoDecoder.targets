@@ -1,0 +1,89 @@
+<Project>
+  <!--
+    Downloads the video decoder (GDE GoZen with FFmpeg, see NOTICE.md) into addons/gde_gozen/bin when it is missing. It
+    is too large for the repository. The files are checked against the hashes below.
+
+    A build gets the decoder for the system it runs on, or for the one it is exported to. Pass VideoDecoderFor=all to get
+    all of them. Without a connection the build still works and the game runs, only without videos; pass
+    RequireVideoDecoder=true to fail instead.
+
+    The game loads the decoder by itself (VideoBackground.cs), so nothing has to be restarted after the download.
+  -->
+  <PropertyGroup>
+    <VideoDecoderVersion>v0.1.0</VideoDecoderVersion>
+    <VideoDecoderUrl>https://github.com/Rhythia/gde_gozen/releases/download/$(VideoDecoderVersion)</VideoDecoderUrl>
+    <VideoDecoderFolder>$(MSBuildThisFileDirectory)../addons/gde_gozen/bin/</VideoDecoderFolder>
+    <VideoDecoderSystem Condition="$([MSBuild]::IsOSPlatform('Windows'))">windows</VideoDecoderSystem>
+    <VideoDecoderSystem Condition="$([MSBuild]::IsOSPlatform('Linux'))">linuxbsd</VideoDecoderSystem>
+    <VideoDecoderSystem Condition="$([MSBuild]::IsOSPlatform('OSX'))">macos</VideoDecoderSystem>
+    <VideoDecoderSystem Condition="'$(GodotTargetPlatform)' != ''">$(GodotTargetPlatform)</VideoDecoderSystem>
+    <VideoDecoderFor Condition="'$(VideoDecoderFor)' == ''">$(VideoDecoderSystem)</VideoDecoderFor>
+  </PropertyGroup>
+  <ItemGroup>
+    <VideoDecoder Include="windows_x86_64" System="windows">
+      <Sha256>bf3d47dc50cc286eb53d0a728eced481a7b5e0763c212f642a6a02919651ab35</Sha256>
+    </VideoDecoder>
+    <VideoDecoder Include="linux_x86_64" System="linuxbsd">
+      <Sha256>6e4782fa408038e6635397830e0f8467422a41ebe92533d7cd96e7955a1639cf</Sha256>
+    </VideoDecoder>
+    <VideoDecoder Include="linux_arm64" System="linuxbsd">
+      <Sha256>f4c6d0066df40244e114a6c0b17f4c06055a4d6ab21b46f3f717d5fc5075647d</Sha256>
+    </VideoDecoder>
+    <VideoDecoder Include="macos_arm64" System="macos">
+      <Sha256>13f9cfa7b9a417e01bb9fc885119395cbf2dc4e8d5ffafcc48d70784238f24a7</Sha256>
+    </VideoDecoder>
+    <VideoDecoder Include="macos_x86_64" System="macos">
+      <Sha256>362a5b0009fa695493f0541aa5115dffc2802a38269d43321011199d44186d67</Sha256>
+    </VideoDecoder>
+  </ItemGroup>
+  <Target
+    Name="GetVideoDecoder"
+    BeforeTargets="BeforeBuild"
+    Condition="'$(DesignTimeBuild)' != 'true'"
+    Inputs="@(VideoDecoder)"
+    Outputs="%(VideoDecoder.Identity)"
+  >
+    <PropertyGroup>
+      <VideoDecoderName>%(VideoDecoder.Identity)</VideoDecoderName>
+      <VideoDecoderZip>$(IntermediateOutputPath)gozen_$(VideoDecoderName).zip</VideoDecoderZip>
+      <VideoDecoderStamp>$(VideoDecoderFolder)$(VideoDecoderName)-$(VideoDecoderVersion).txt</VideoDecoderStamp>
+      <VideoDecoderNeeded>false</VideoDecoderNeeded>
+      <VideoDecoderNeeded
+        Condition="!Exists('$(VideoDecoderStamp)') And ('$(VideoDecoderFor)' == 'all' Or '$(VideoDecoderFor)' == '%(VideoDecoder.System)')"
+        >true</VideoDecoderNeeded>
+      <VideoDecoderOnError>WarnAndContinue</VideoDecoderOnError>
+      <VideoDecoderOnError Condition="'$(RequireVideoDecoder)' == 'true'">ErrorAndStop</VideoDecoderOnError>
+      <VideoDecoderReady>false</VideoDecoderReady>
+    </PropertyGroup>
+    <Message
+      Condition="$(VideoDecoderNeeded)"
+      Importance="high"
+      Text="Downloading the video decoder for $(VideoDecoderName) (about 25 MB, only once)"
+    />
+    <DownloadFile
+      Condition="$(VideoDecoderNeeded)"
+      SourceUrl="$(VideoDecoderUrl)/bin_$(VideoDecoderName)_csharp.zip"
+      DestinationFolder="$(IntermediateOutputPath)"
+      DestinationFileName="gozen_$(VideoDecoderName).zip"
+      Retries="2"
+      ContinueOnError="$(VideoDecoderOnError)"
+    />
+    <VerifyFileHash
+      Condition="$(VideoDecoderNeeded) And Exists('$(VideoDecoderZip)')"
+      File="$(VideoDecoderZip)"
+      Algorithm="SHA256"
+      Hash="%(VideoDecoder.Sha256)"
+      ContinueOnError="$(VideoDecoderOnError)"
+    />
+    <PropertyGroup Condition="$(VideoDecoderNeeded) And Exists('$(VideoDecoderZip)') And '$(MSBuildLastTaskResult)' == 'true'">
+      <VideoDecoderReady>true</VideoDecoderReady>
+    </PropertyGroup>
+    <Unzip Condition="$(VideoDecoderReady)" SourceFiles="$(VideoDecoderZip)" DestinationFolder="$(VideoDecoderFolder)" />
+    <WriteLinesToFile Condition="$(VideoDecoderReady)" File="$(VideoDecoderStamp)" Lines="$(VideoDecoderVersion)" Overwrite="true" />
+    <Delete Condition="$(VideoDecoderNeeded)" Files="$(VideoDecoderZip)" />
+    <Warning
+      Condition="$(VideoDecoderNeeded) And !$(VideoDecoderReady)"
+      Text="The video decoder for $(VideoDecoderName) could not be downloaded. The game works, but does not play videos; build again to retry."
+    />
+  </Target>
+</Project>

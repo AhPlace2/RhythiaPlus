@@ -39,20 +39,29 @@ public partial class Attempt : RefCounted
     public double StartFrom;
     public double Length;
 
-    public double Accuracy = 100;
     public double Health = 100;
     public double HealthStep = 15;
     public bool HasHealthModifier = false;
 
-    public uint Hits = 0;
-    public uint Misses = 0;
-    public uint Sum = 0;
-    public uint Score = 0;
-    public uint Combo = 0;
-    public uint ComboMultiplier = 1;
-    public uint ComboMultiplierProgress = 0;
-    public uint ComboMultiplierIncrement = 0;
+    /// <summary>
+    /// Counts the hits, misses, combo and score of this attempt
+    /// </summary>
+    public ScoreCounter Counter { get; private set; }
+    public double Accuracy => Counter.Accuracy;
+    public uint Hits => Counter.Hits;
+    public uint Misses => Counter.Misses;
+    public uint Sum => Counter.Judged;
+    public ulong Score => Counter.Score;
+    public uint Combo => Counter.Combo;
+    public uint ComboMultiplier => Counter.Multiplier;
+    public uint ComboMultiplierProgress => Counter.MultiplierProgress;
+    public uint ComboMultiplierIncrement => Counter.MultiplierIncrement;
     public double ModsMultiplier = 1;
+
+    /// <summary>
+    /// The grade to show once the attempt is over: failed runs are always an F
+    /// </summary>
+    public string FinalGrade => Alive && (!IsReplay || Replays[0].Status != "FAILED") ? Counter.Grade() : "F";
     public float[] HitsInfo = [];
     public Color LastHitColour = new();
 
@@ -101,7 +110,6 @@ public partial class Attempt : RefCounted
         Length = Map.Length + 1000;
         Players = players ?? [];
         Progress = Speed * -1000 - Settings.ApproachTime * 1000 + StartFrom;
-        ComboMultiplierIncrement = Math.Max(2, (uint)Map.Notes.Length / 200);
         CameraMode = cameraMode;
         Modifiers = mods;
         ModsMultiplier = Modifiers.Aggregate(1.0, (multiplier, mod) => multiplier * mod.ScoreMultiplier);
@@ -134,6 +142,9 @@ public partial class Attempt : RefCounted
                 }
             }
         }
+
+        // Practice runs count from their first note, so a perfect one gets the full score too
+        Counter = new(Map.Notes.Length - (int)FirstNote, Scoring.MultiplierIncrement(Map.Notes.Length), ModsMultiplier * Scoring.SpeedBonus(Speed));
 
         var skin = SkinManager.Instance.Skin;
         int index = (int)(FirstNote - 1) % skin.NoteColors.Length;

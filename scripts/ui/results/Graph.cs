@@ -4,7 +4,6 @@ public partial class Graph : ColorRect
 {
     public override void _Draw()
     {
-        Color hitColor = new(0x00ff00ff);
         Color missColor = new(0xff000044);
         Color deathColor = new(0xffff00ff);
 
@@ -30,7 +29,7 @@ public partial class Graph : ColorRect
             }
             else
             {
-                DrawRect(new(Size.X * noteProgress, Size.Y * (offset / 55), Vector2.One), hitColor);
+                DrawRect(new(Size.X * noteProgress, Size.Y * (offset / 55), Vector2.One * 2), Scoring.TimingColor(Scoring.Judge(offset)));
             }
         }
 

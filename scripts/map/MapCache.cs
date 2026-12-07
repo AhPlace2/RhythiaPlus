@@ -334,6 +334,7 @@ public static class MapCache
     {
         to.Favorite = from.Favorite;
         to.LocalOffset = from.LocalOffset;
+        to.VideoOff = from.VideoOff;
 
         if (string.IsNullOrEmpty(to.Collection))
         {

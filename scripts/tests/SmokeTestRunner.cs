@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
@@ -69,8 +70,11 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Every installed map points at its own folder", mapLibraryIntact));
         tests.Add(("Every top bar button opens its menu", topBarButtonsOpenMenus));
         tests.Add(("Every menu fills the screen", menusFillScreen));
+        tests.Add(("The UI grows with windows above 1080p", uiScale));
         tests.Add(("Browse lists maps from rhythia.com", browseListsMaps));
         tests.Add(("Browse downloads a map and its toast opens it in Play", browseDownloadOpensInPlay));
+        tests.Add(("Browse tells maps with the same title and mapper apart", browseMatchesLibrary));
+        tests.Add(("Browse lists, downloads and deletes Community maps", browseCommunityMaps));
         tests.Add(("Browse lists skin assets", browseListsSkins));
         tests.Add(("Browse filters maps by difficulty", browseDifficultyFilter));
         tests.Add(("Installing a skin pack from Browse selects it in settings", browseInstallsSkinPack));
@@ -78,7 +82,9 @@ public partial class SmokeTestRunner : Node
         // After a map was played, so the cached game scene has to pick up the new skin
         tests.Add(("Steam skin packs (.rhs) install as a skin with a note image", rhsSkinInstall));
         tests.Add(("Steam skin packs with a 3D note model, a hit sound and a grid use them, also in the settings preview", rhsNoteModel));
-        tests.Add(("A skin's background video plays in game (set RHYTHIA_TEST_VIDEO to a video file)", backgroundVideoPlays));
+        tests.Add(("Files without a playable video are turned away, and a video is stopped before its folder is replaced", videoFiles));
+        tests.Add(("A skin's background video plays in game (set RHYTHIA_TEST_VIDEO to try another file)", backgroundVideoPlays));
+        tests.Add(("A map's own video follows the song: start, pause, seeking, speed and the off switches", mapVideo));
         tests.Add(("An installed skin plays and is captured (set RHYTHIA_TEST_SKIN to its name)", installedSkinScreenshot));
         tests.Add(("Skin packs install, play and are captured (set RHYTHIA_TEST_PACKS to .rhs files split by ;)", skinPackScreenshots));
         tests.Add(
@@ -109,6 +115,9 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Every modifier has an icon, a replay name and a unique name", modifiersRegistered));
         tests.Add(("Sudden Death and No Fail exclude each other", suddenDeathExcludesNoFail));
         tests.Add(("Autoplay run: hits, pitch lock, offsets, playfield offset", autoplayRun));
+        tests.Add(("A perfect run is worth 1,000,000 and late hits, misses and grades follow the score rules", scoreRules));
+        tests.Add(("Scores from before the new scoring are converted once and none is lost", scoreConversion));
+        tests.Add(("A perfect run ends with the full score and an S+ on the results", perfectResults));
         tests.Add(("Rebound pause key pauses the game", reboundPauseKey));
         tests.Add(("Sudden Death fails on the first miss", suddenDeathFails));
         tests.Add(("Replay analysis overlay shows during replays", replayOverlay));
@@ -214,12 +223,17 @@ public partial class SmokeTestRunner : Node
 
                 if (button.Name == "Browse")
                 {
-                    VBoxContainer results = (VBoxContainer)descendants<ScrollContainer>(panel).First().GetChild(0);
+                    Container results = (Container)descendants<ScrollContainer>(panel).First().GetChild(0);
                     await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Any(), 30, "no browse rows");
                     await shot("browse-maps");
                     await click(results.GetChildren().OfType<PanelContainer>().First());
                     await waitUntil(() => SoundManager.PreviewPlaying, 60, "preview did not play");
                     await shot("browse-map-details");
+                    await click(descendants<Button>(panel).First(source => source.Name == "CommunitySource"));
+                    await waitUntil(() => results.GetChildren().OfType<MapCard>().Any(card => !card.IsQueuedForDeletion()), 30, "no Community maps");
+                    await seconds(2);
+                    await shot("browse-community");
+                    await click(descendants<Button>(panel).First(source => source.Name == "RhythiaSource"));
                     await click(findButton(panel, "Skins"));
                     await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Any(), 30, "no skin rows");
                     await shot("browse-skins");
@@ -378,6 +392,20 @@ public partial class SmokeTestRunner : Node
         await openMenu("Home");
     }
 
+    private async Task uiScale()
+    {
+        check(Mathf.IsEqualApprox(UiScale.For(new(1280, 720)), 1), "small windows shrink the UI");
+        check(Mathf.IsEqualApprox(UiScale.For(new(1920, 1080)), 1), "1080p is scaled");
+        check(Mathf.IsEqualApprox(UiScale.For(new(3840, 2160)), 2), "4K does not double the UI");
+        check(Mathf.IsEqualApprox(UiScale.For(new(3456, 2234)), 1.8f), "tall screens do not scale by their width");
+        check(Mathf.IsEqualApprox(UiScale.For(new(3440, 1440)), 4f / 3), "ultrawide screens do not scale by their height");
+
+        Window window = GetTree().Root;
+        check(Mathf.IsEqualApprox(window.ContentScaleFactor, UiScale.For(window.Size)), $"a {window.Size} window uses {window.ContentScaleFactor}");
+
+        await frame();
+    }
+
     private async Task browseListsMaps()
     {
         requireOnline();
@@ -388,7 +416,7 @@ public partial class SmokeTestRunner : Node
         ScrollContainer scroll = descendants<ScrollContainer>(browse).First();
         check(scroll.Size.Y > 200, $"results area is only {scroll.Size.Y}px tall");
 
-        VBoxContainer results = (VBoxContainer)scroll.GetChild(0);
+        Container results = (Container)scroll.GetChild(0);
         await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Count() > 1, 30, "no map rows appeared");
 
         Label status = descendants<Label>(browse).First(label => label.Name == "Status");
@@ -486,7 +514,7 @@ public partial class SmokeTestRunner : Node
         Panel browse = await openMenu("Browse");
         await click(findButton(browse, "Maps"));
 
-        VBoxContainer results = (VBoxContainer)descendants<ScrollContainer>(browse).First().GetChild(0);
+        Container results = (Container)descendants<ScrollContainer>(browse).First().GetChild(0);
         await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Count() > 1, 30, "no map rows appeared");
 
         PanelContainer row =
@@ -554,6 +582,140 @@ public partial class SmokeTestRunner : Node
         }
     }
 
+    private async Task browseMatchesLibrary()
+    {
+        static Map installed(string name, int difficulty = 4, int length = 43853) =>
+            new()
+            {
+                Name = name,
+                PrettyTitle = "Artist - Song",
+                CachedMappers = "mapper_other",
+                Difficulty = difficulty,
+                Length = length,
+            };
+
+        static Map find(Map map, string id) => BrowseMenu.FindLibraryMap([map], id, "artist - song", "Mapper", 4, 43853);
+
+        check(find(installed("12187"), "12187") != null, "a map downloaded in Browse is not found by its id");
+        check(find(installed("somebody_-_song__12187"), "12187") != null, "a Community copy of a rhythia.com map is not found");
+        check(find(installed("12187"), "somebody_-_song__12187") != null, "a rhythia.com copy of a Community map is not found");
+        check(find(installed("somebody_-_song__12187"), "18129") == null, "a Community copy of another upload counts as installed");
+        check(find(installed("12187"), "18129") == null, "another upload with the same title counts as installed");
+        check(find(installed("mapper - song"), "18129") != null, "a map imported from a file is not found by its details");
+        check(find(installed("mapper - song", difficulty: 2), "18129") == null, "another difficulty counts as installed");
+        check(find(installed("mapper - song", length: 90000), "18129") == null, "a map with another length counts as installed");
+
+        await frame();
+    }
+
+    private async Task browseCommunityMaps()
+    {
+        requireOnline();
+
+        SettingsItem<string> source = SettingsManager.Instance.Settings.BrowseSource;
+        HashSet<string> installed = [.. MapManager.Maps.Select(map => map.Name)];
+        Panel browse = await openMenu("Browse");
+        await click(findButton(browse, "Maps"));
+
+        Container results = (Container)descendants<ScrollContainer>(browse).First().GetChild(0);
+        Label status = descendants<Label>(browse).First(label => label.Name == "Status");
+        static Label stateOf(MapCard card) => descendants<Label>(card).Last();
+
+        try
+        {
+            await click(descendants<Button>(browse).First(button => button.Name == "CommunitySource"));
+            check(source.Value == nameof(MapSource.Community), $"the chosen source is saved as {source.Value}");
+            check(
+                !descendants<OptionButton>(browse).First(option => option.Name == "Difficulty").IsVisibleInTree(),
+                "the star filter is still shown"
+            );
+
+            await waitUntil(() => status.Text.Contains(" of ", StringComparison.Ordinal), 30, $"status shows '{status.Text}'");
+            int total = int.Parse(status.Text.Split(' ')[2], System.Globalization.CultureInfo.InvariantCulture);
+
+            // Two difficulties at once list more than none and fewer than all
+            MenuButton difficulty = descendants<MenuButton>(browse).First(button => button.Name == "CommunityDifficulty");
+            difficulty.GetPopup().EmitSignal(PopupMenu.SignalName.IndexPressed, 1);
+            difficulty.GetPopup().EmitSignal(PopupMenu.SignalName.IndexPressed, 2);
+            check(difficulty.Text == "Easy, Medium", $"the difficulty filter shows '{difficulty.Text}'");
+            await seconds(1);
+            await waitUntil(() => status.Text.Contains(" of ", StringComparison.Ordinal), 30, $"filtered status shows '{status.Text}'");
+            int filtered = int.Parse(status.Text.Split(' ')[2], System.Globalization.CultureInfo.InvariantCulture);
+            check(filtered > 0 && filtered < total, $"{filtered} of {total} maps are easy or medium");
+
+            MapCard card =
+                results.GetChildren().OfType<MapCard>().FirstOrDefault(card => stateOf(card).Text == "")
+                ?? throw new SkipException("every listed map is already installed");
+
+            // A preview must not leave the map in the library
+            await click(card);
+            await waitUntil(() => SoundManager.PreviewPlaying, 60, "the Community preview never played");
+            string[] folders = Directory.GetDirectories(MapUtil.MapsFolder);
+            check(folders.All(folder => installed.Contains(Path.GetFileName(folder))), "listening to a preview added a map folder");
+
+            await moveMouse(card.GetGlobalRect().GetCenter());
+            await seconds(0.4);
+            Button action = descendants<Button>(card).First(button => button.Name == "Action");
+            check(action.Size.X > 30, $"the card's button is {action.Size.X}px wide while hovered");
+            await click(action);
+            await waitUntil(() => stateOf(card).Text == "In library", 120, $"the download did not finish (card shows '{stateOf(card).Text}')");
+
+            Map downloaded = MapManager.Maps.First(map => !installed.Contains(map.Name));
+            check(downloaded.Notes.Length > 0, "the downloaded map has no notes");
+
+            // Found again after a refresh
+            await click(findButton(browse, "Search"));
+            await waitUntil(
+                () => results.GetChildren().OfType<MapCard>().Any(other => !other.IsQueuedForDeletion() && stateOf(other).Text == "In library"),
+                30,
+                "the installed map is not marked after a refresh"
+            );
+            card = results.GetChildren().OfType<MapCard>().First(other => !other.IsQueuedForDeletion() && stateOf(other).Text == "In library");
+            action = descendants<Button>(card).First(button => button.Name == "Action");
+
+            // Deleting asks first
+            await moveMouse(card.GetGlobalRect().GetCenter());
+            await seconds(0.4);
+            await click(action);
+            await seconds(0.3);
+            OptionPopup popup = descendants<OptionPopup>(GetTree().Root).First(popup => popup.Shown);
+            check(Directory.Exists(downloaded.FolderPath), "the map was deleted before confirming");
+            await click(popup.Options["Cancel"]);
+            await seconds(0.8);
+            check(Directory.Exists(downloaded.FolderPath), "Cancel deleted the map");
+
+            await moveMouse(card.GetGlobalRect().GetCenter());
+            await seconds(0.4);
+            await click(action);
+            await seconds(0.3);
+            popup = descendants<OptionPopup>(GetTree().Root).First(popup => popup.Shown);
+            await click(popup.Options["Delete"]);
+            await waitUntil(() => stateOf(card).Text == "", 5, $"the card shows '{stateOf(card).Text}' after deleting");
+            check(!Directory.Exists(downloaded.FolderPath), "the map folder is still there after deleting");
+            await waitUntil(() => !IsInstanceValid(popup), 5, "the popup was not removed");
+        }
+        finally
+        {
+            foreach (Map map in MapManager.Maps.Where(map => !installed.Contains(map.Name)).ToList())
+            {
+                MapManager.Delete(map);
+            }
+
+            PopupMenu menu = descendants<MenuButton>(browse).First(button => button.Name == "CommunityDifficulty").GetPopup();
+
+            for (int i = 0; i < menu.ItemCount; i++)
+            {
+                if (menu.IsItemChecked(i))
+                {
+                    menu.EmitSignal(PopupMenu.SignalName.IndexPressed, i);
+                }
+            }
+
+            source.Value = nameof(MapSource.Rhythia);
+            await openMenu("Home");
+        }
+    }
+
     private async Task browseListsSkins()
     {
         requireOnline();
@@ -561,9 +723,12 @@ public partial class SmokeTestRunner : Node
         Panel browse = await openMenu("Browse");
         await click(findButton(browse, "Skins"));
 
-        VBoxContainer results = (VBoxContainer)descendants<ScrollContainer>(browse).First().GetChild(0);
+        Container results = (Container)descendants<ScrollContainer>(browse).First().GetChild(0);
         await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Any(), 30, "no colorset rows appeared");
         check(descendants<Button>(results).Any(button => button.Text is "Install" or "Installed"), "skin rows have no Install button");
+        await seconds(0.2);
+        PanelContainer firstRow = results.GetChildren().OfType<PanelContainer>().First(row => !row.IsQueuedForDeletion());
+        check(firstRow.Size.X > results.Size.X * 0.95f, $"skin rows are {firstRow.Size.X}px of {results.Size.X}px wide");
 
         OptionButton type = descendants<OptionButton>(browse).First(option => option.IsVisibleInTree() && option.Name == "AssetType");
         check(type.ItemCount == 5, $"{type.ItemCount} asset types instead of 5");
@@ -588,7 +753,7 @@ public partial class SmokeTestRunner : Node
         Panel browse = await openMenu("Browse");
         await click(findButton(browse, "Maps"));
 
-        VBoxContainer results = (VBoxContainer)descendants<ScrollContainer>(browse).First().GetChild(0);
+        Container results = (Container)descendants<ScrollContainer>(browse).First().GetChild(0);
         OptionButton difficulty = descendants<OptionButton>(browse).First(option => option.Name == "Difficulty");
         OptionButton sort = descendants<OptionButton>(browse).First(option => option.Name == "Sort");
         check(sort.GetItemText(3) == "Difficulty" && sort.GetItemText(4) == "Length", "sort options are missing Difficulty or Length");
@@ -1051,7 +1216,7 @@ public partial class SmokeTestRunner : Node
             check(accuracy.LabelSettings.FontSize > 50, $"the panel numbers are {accuracy.LabelSettings.FontSize} large, not scaled up");
 
             Label grade = runner.HudManager.GetNodeOrNull<Label>("PanelLeft/PanelLeftViewport/Grade");
-            check(grade != null && (grade.Visible || settings.SimpleHUD) && grade.Text == "SS", $"the grade shows '{grade?.Text}'");
+            check(grade != null && (grade.Visible || settings.SimpleHUD) && grade.Text == "S+", $"the grade shows '{grade?.Text}'");
             check(runner.Camera.FindChild("BackgroundEffects", false, false) is BackgroundEffects, "the chevrons and rays are not drawn");
             check(
                 runner.FindChild("FailVignette", false, false) is FailVignette { Visible: true } && contents.Style.FailVignetteColor == "0000ff",
@@ -1148,16 +1313,8 @@ public partial class SmokeTestRunner : Node
     private async Task backgroundVideoPlays()
     {
         string video = System.Environment.GetEnvironmentVariable("RHYTHIA_TEST_VIDEO");
-
-        if (string.IsNullOrEmpty(video) || !File.Exists(video))
-        {
-            throw new SkipException("RHYTHIA_TEST_VIDEO is not set");
-        }
-
-        if (!VideoBackground.Supported)
-        {
-            throw new SkipException("background videos only play on Windows");
-        }
+        video = string.IsNullOrEmpty(video) ? testVideo : video;
+        requireVideoDecoder();
 
         var settings = SettingsManager.Instance.Settings;
         string skinBefore = settings.Skin.Value;
@@ -1181,20 +1338,15 @@ public partial class SmokeTestRunner : Node
             var background = runner.Camera.FindChild("BackgroundEffects", false, false) as BackgroundEffects;
             check(background != null, "the video is not shown in game");
 
-            var texture = background.Video as ImageTexture;
-            check(texture != null && texture.GetWidth() > 0, "the video has no picture");
+            VideoBackground playing = background.Video;
+            check(playing?.Texture?.GetWidth() > 0, "the video has no picture");
 
-            byte[] first = texture.GetImage().GetData();
-            bool changed = false;
-
-            for (int i = 0; i < 30 && !changed; i++)
-            {
-                await seconds(0.1);
-                changed = !texture.GetImage().GetData().AsSpan().SequenceEqual(first);
-            }
-
-            check(changed, "the video does not move");
-            GetViewport().GetTexture().GetImage().SavePng($"{OS.GetUserDataDir()}/smoke/video-game.png");
+            int shown = playing.ShownFrames;
+            double time = playing.ShownTime;
+            await seconds(1);
+            check(playing.ShownFrames > shown, "the video does not move");
+            check(Math.Abs(playing.ShownTime - time - 1) < 0.25, $"the video moved {playing.ShownTime - time:0.00}s in a second");
+            GetViewport().GetTexture().GetImage()?.SavePng($"{OS.GetUserDataDir()}/smoke/video-game.png");
             await leaveGame();
         }
         finally
@@ -1206,6 +1358,211 @@ public partial class SmokeTestRunner : Node
             {
                 Directory.Delete(folder, true);
             }
+        }
+    }
+
+    /// <summary>
+    /// A minute at 30 frames a second. The top half shows the frame's number, as 16 columns that are white for a 1, the
+    /// lowest bit first; the bottom half is red, green and blue.
+    /// </summary>
+    private static string testVideo => ProjectSettings.GlobalizePath("res://tools/test-data/video.mp4");
+
+    private static void requireVideoDecoder()
+    {
+        if (!VideoBackground.Supported)
+        {
+            throw new SkipException("the video decoder was not downloaded");
+        }
+    }
+
+    /// <summary>
+    /// The number drawn in the frame on screen, or -1 without a window, where textures have no picture
+    /// </summary>
+    private static int frameNumber(VideoBackground video)
+    {
+        if (DisplayServer.GetName() == "headless")
+        {
+            return -1;
+        }
+
+        using Image image = video.Texture.GetImage();
+        int number = 0;
+
+        for (int bit = 0; bit < 16; bit++)
+        {
+            number |= image.GetPixel((int)((bit + 0.5) * image.GetWidth() / 16), image.GetHeight() / 4).R > 0.5f ? 1 << bit : 0;
+        }
+
+        return number;
+    }
+
+    private async Task videoFiles()
+    {
+        requireVideoDecoder();
+        string folder = $"{Constants.USER_FOLDER}/smoke-videos";
+        Directory.CreateDirectory(folder);
+
+        try
+        {
+            double[] times = VideoFile.Check(testVideo);
+            check(times?.Length == 1800 && Math.Abs(times[^1] - 1799 / 30.0) < 0.001, $"wrong frame times ({times?.Length}, {times?[^1]})");
+
+            byte[] good = File.ReadAllBytes(testVideo);
+
+            // A song renamed to .mp4 looks like this: no track is a video
+            byte[] noVideo = [.. good];
+
+            for (int at = noVideo.AsSpan().IndexOf("vide"u8); at >= 0; at = noVideo.AsSpan().IndexOf("vide"u8))
+            {
+                "soun"u8.CopyTo(noVideo.AsSpan(at));
+            }
+
+            foreach (
+                (string name, byte[] data) in new[] { ("text", "not a video"u8.ToArray()), ("empty", []), ("cut", good[..20000]), ("song", noVideo) }
+            )
+            {
+                string path = $"{folder}/{name}.mp4";
+                File.WriteAllBytes(path, data);
+                bool turnedAway = false;
+
+                try
+                {
+                    VideoFile.Check(path);
+                }
+                catch (Exception)
+                {
+                    turnedAway = true;
+                }
+
+                check(turnedAway, $"{name}.mp4 was not turned away");
+            }
+
+            File.Copy(testVideo, $"{folder}/good.mp4", true);
+            using var video = VideoBackground.Open($"{folder}/good.mp4", false);
+            check(video != null, "the test video does not open");
+            check(video.Size == new Vector2(320, 180) && Math.Abs(video.Length - 60) < 0.05, $"wrong format: {video.Size}, {video.Length}s");
+
+            // Back and forth, to the last frame and past it
+            foreach (double time in new[] { 10.01, 3.01, 59.99, 0.0, 30.01, 30.5, 29.9, 100.0 })
+            {
+                int expected = Math.Min((int)(time * 30 + 0.001), 1799);
+
+                for (int i = 0; i < 100 && Math.Abs(video.ShownTime * 30 - expected) > 0.5; i++)
+                {
+                    video.Update(time);
+                    await seconds(0.02);
+                }
+
+                check(Math.Abs(video.ShownTime * 30 - expected) < 0.5, $"at {time}s the frame of {video.ShownTime}s shows");
+                check(
+                    frameNumber(video) is int number && (number == -1 || number == expected),
+                    $"at {time}s frame {frameNumber(video)} shows, not {expected}"
+                );
+            }
+
+            VideoBackground.CloseFolder(folder);
+            check(video.Closed, "the video still plays from a folder that is being replaced");
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    private async Task mapVideo()
+    {
+        requireVideoDecoder();
+        var settings = SettingsManager.Instance.Settings;
+        Map map = pickMap();
+        string path = MapUtil.VideoPath(map);
+        double dim = settings.VideoDim.Value;
+        bool on = settings.MapVideos.Value;
+
+        if (File.Exists(path))
+        {
+            throw new SkipException("the test map already has a video");
+        }
+
+        BackgroundEffects background() => Game.Instance.Runner.Camera.FindChild("BackgroundEffects", false, false) as BackgroundEffects;
+
+        // At most two frames of the video, or of a slow game, beside the song
+        async Task inTime(string when, double speed = 1)
+        {
+            await seconds(0.3);
+            VideoBackground video = background().MapVideo;
+            double late = (Game.Attempt.Progress - Game.Attempt.AudioOffset) / 1000 - video.ShownTime;
+            check(late > -0.05 && late < 0.07 + 0.05 * speed, $"{when} the video is {late:0.000}s behind the song");
+            int number = frameNumber(video);
+            check(number == -1 || number == (int)Math.Round(video.ShownTime * 30), $"{when} frame {number} shows at {video.ShownTime:0.000}s");
+        }
+
+        try
+        {
+            File.Copy(testVideo, path);
+            settings.VideoDim.Value = 30;
+            settings.MapVideos.Value = true;
+            await play(map, 1, [new AutoplayModifier()]);
+            Runner runner = Game.Instance.Runner;
+            await waitUntil(() => runner.Playing && Game.Attempt.Hits > 0, 30, "the map did not start");
+            check(background()?.MapVideo != null, "the map's video is not shown");
+            await inTime("while playing");
+            GetViewport().GetTexture().GetImage()?.SavePng($"{OS.GetUserDataDir()}/smoke/map-video.png");
+
+            // It takes whether to play
+            runner.Pause(false);
+            await inTime("when paused");
+            int shown = background().MapVideo.ShownFrames;
+            await seconds(0.5);
+            check(background().MapVideo.ShownFrames == shown, "the video plays on when the game is paused");
+            runner.Pause(true);
+            await inTime("after a pause");
+
+            double before = Game.Attempt.Progress;
+            runner.Seek(before + 8000);
+            await inTime("after a jump ahead");
+            runner.Seek(before);
+            await inTime("after a jump back");
+            await leaveGame();
+
+            await play(map, 1.5, [new AutoplayModifier()]);
+            await waitUntil(() => Game.Instance.Runner.Playing && Game.Attempt.Hits > 0, 30, "the map did not start");
+            await inTime("at 1.5x speed", 1.5);
+            await leaveGame();
+
+            string exported = $"{Constants.USER_FOLDER}/export/{map.Name}.phxm";
+            bool exportedBefore = File.Exists(exported);
+            MapParser.ExportEncode(map);
+
+            using (ZipArchive archive = ZipFile.OpenRead(exported))
+            {
+                check(archive.GetEntry("video.mp4")?.Length == new FileInfo(testVideo).Length, "the exported map has no video");
+            }
+
+            if (!exportedBefore)
+            {
+                File.Delete(exported);
+            }
+
+            map.VideoOff = true;
+            await play(map, 1, [new AutoplayModifier()]);
+            await waitUntil(() => Game.Instance.Runner.Playing, 30, "the map did not start");
+            check(background()?.MapVideo == null, "the video shows though it is off for this map");
+            await leaveGame();
+            map.VideoOff = false;
+
+            settings.MapVideos.Value = false;
+            await play(map, 1, [new AutoplayModifier()]);
+            await waitUntil(() => Game.Instance.Runner.Playing, 30, "the map did not start");
+            check(background()?.MapVideo == null, "the video shows though map videos are off");
+            await leaveGame();
+        }
+        finally
+        {
+            map.VideoOff = false;
+            settings.MapVideos.Value = on;
+            settings.VideoDim.Value = dim;
+            await leaveGame();
+            File.Delete(path);
         }
     }
 
@@ -1393,7 +1750,7 @@ public partial class SmokeTestRunner : Node
         Panel browse = await openMenu("Browse");
         await click(findButton(browse, "Skins"));
 
-        VBoxContainer results = (VBoxContainer)descendants<ScrollContainer>(browse).First().GetChild(0);
+        Container results = (Container)descendants<ScrollContainer>(browse).First().GetChild(0);
         OptionButton type = descendants<OptionButton>(browse).First(option => option.Name == "AssetType");
 
         try
@@ -2115,6 +2472,10 @@ public partial class SmokeTestRunner : Node
         await pressKey(Key.Key1, ctrl: true);
         await seconds(0.3);
         check(menu.CurrentMenu.Name == "Home", $"Ctrl+1 opened {menu.CurrentMenu.Name}");
+
+        await pressKey(Key.B, ctrl: true);
+        check(menu.CurrentMenu.Name == "Browse", $"Ctrl+B opened {menu.CurrentMenu.Name}");
+        await openMenu("Home");
     }
 
     private async Task statsPanel()
@@ -2408,6 +2769,344 @@ public partial class SmokeTestRunner : Node
         }
     }
 
+    private Task scoreRules()
+    {
+        foreach (int notes in new[] { 1, 7, 399, 1000, 5321 })
+        {
+            ScoreCounter perfect = new(notes, Scoring.MultiplierIncrement(notes), 1.1);
+            check(perfect.Grade() == "S+", $"the grade starts at {perfect.Grade()}");
+
+            for (int i = 0; i < notes; i++)
+            {
+                perfect.Hit(HitTiming.Perfect);
+                check(perfect.Grade() == "S+", $"a perfect run of {notes} notes is at {perfect.Grade()} after {i + 1}");
+            }
+
+            check(perfect.Score == 1_100_000, $"a perfect run of {notes} notes with a bonus of 1.1 gives {perfect.Score}");
+            check(perfect.Accuracy == 100, $"a perfect run has {perfect.Accuracy}% accuracy");
+        }
+
+        check(new ScoreCounter(0, 2).Score == 0, "a map without notes breaks the score");
+
+        // Hits are judged by the value a replay stores, so reading it back must give the same one
+        for (int stored = 0; stored <= 254; stored++)
+        {
+            float lateness = stored / Scoring.REPLAY_TIMING_SCALE;
+            check(Scoring.ReplayTiming(lateness) == stored, $"replay timing {stored} is read as {Scoring.ReplayTiming(lateness)}");
+        }
+
+        for (float lateness = -3; lateness < 60; lateness += 0.07f)
+        {
+            HitTiming live = Scoring.Judge(lateness);
+            HitTiming replayed = Scoring.Judge(Scoring.ReplayTiming(lateness) / Scoring.REPLAY_TIMING_SCALE);
+            check(live == replayed, $"a hit {lateness} ms late is {live}, but {replayed} in its replay");
+        }
+
+        check(Scoring.Judge(32) == HitTiming.Perfect && Scoring.Judge(33) == HitTiming.Great, "perfect hits do not end at 32 ms");
+        check(Scoring.Judge(42) == HitTiming.Great && Scoring.Judge(43) == HitTiming.Okay, "great hits do not end at 42 ms");
+        check(Scoring.Judge(53) == HitTiming.Okay && Scoring.Judge(54) == HitTiming.Bad, "okay hits do not end at 53 ms");
+
+        ScoreCounter counter = new(1000, 5);
+
+        for (int i = 0; i < 60; i++)
+        {
+            counter.Hit(HitTiming.Great);
+        }
+
+        check(counter.Multiplier == Scoring.MAX_MULTIPLIER && counter.Count(HitTiming.Great) == 60, "60 hits do not reach the highest multiplier");
+        counter.Miss();
+        check(counter.Multiplier == 3 && counter.Combo == 0, $"a miss leaves the multiplier at {counter.Multiplier}");
+        counter.Miss();
+        counter.Miss();
+        counter.Miss();
+        check(counter.Multiplier == 1 && counter.Misses == 4, $"four misses leave the multiplier at {counter.Multiplier}");
+        counter.Reset();
+        check(counter.Judged == 0 && counter.Score == 0 && counter.Multiplier == 1 && counter.Count(HitTiming.Great) == 0, "reset keeps something");
+
+        foreach ((double share, string grade) in new[] { (0.95, "S"), (0.9, "A"), (0.8, "B"), (0.7, "C"), (0.6, "D"), (0.55, "F"), (0.3, "F") })
+        {
+            check(Scoring.Grade(1, share, true) == grade, $"{share:P0} of the score is graded {Scoring.Grade(1, share, true)}, not {grade}");
+        }
+
+        check(Scoring.Grade(0.97, 2, true) == "S" && Scoring.Grade(1, 0.9, false) == "A+", "the bonus or the plus is not graded right");
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// A made-up play: how late each note was hit, -1 for a miss. Misses tend to come in groups, like real ones.
+    /// </summary>
+    private static float[] madeUpPlay(Random random, int notes, double missChance, double averageLateness)
+    {
+        float[] timings = new float[notes];
+        bool missing = false;
+
+        for (int i = 0; i < notes; i++)
+        {
+            missing = random.NextDouble() < (missing ? 0.45 : missChance);
+            timings[i] = missing ? -1 : (int)Math.Clamp(averageLateness + (random.NextDouble() + random.NextDouble() - 1) * 30, 0, 55);
+        }
+
+        return timings;
+    }
+
+    /// <summary>
+    /// The score a play got before the scoring changed
+    /// </summary>
+    private static ulong firstScoring(float[] timings, int notes, double bonus)
+    {
+        uint increment = Math.Max(2, (uint)notes / 200);
+        uint multiplier = 1;
+        uint progress = 0;
+        uint score = 0;
+
+        foreach (float timing in timings)
+        {
+            if (timing < 0)
+            {
+                multiplier = Math.Max(1, multiplier - 1);
+                progress = 0;
+                continue;
+            }
+
+            float factor = 1 - Math.Max(0, timing - 25) / 150f;
+            score += (uint)(100 * multiplier * bonus * factor);
+
+            if (++progress == increment && multiplier < 8)
+            {
+                progress = multiplier == 7 ? increment : 0;
+                multiplier++;
+            }
+        }
+
+        return score;
+    }
+
+    private static ScoreCounter currentScoring(float[] timings, int notes, double bonus)
+    {
+        ScoreCounter counter = new(notes, Scoring.MultiplierIncrement(notes), bonus);
+
+        foreach (float timing in timings)
+        {
+            if (timing < 0)
+            {
+                counter.Miss();
+            }
+            else
+            {
+                counter.Hit(Scoring.Judge(timing));
+            }
+        }
+
+        return counter;
+    }
+
+    private static Leaderboard.Score oldScore(string id, float[] timings, int notes, bool passed, double speed, params string[] modifiers)
+    {
+        double bonus = Rhythia.Modifiers.Where(mod => modifiers.Contains(mod.Name)).Aggregate(1.0, (all, mod) => all * mod.ScoreMultiplier);
+        int hits = timings.Count(timing => timing >= 0);
+
+        return new(
+            id,
+            "You",
+            passed,
+            firstScoring(timings, notes, bonus * Scoring.SpeedBonus(speed)),
+            Math.Floor((float)hits / timings.Length * 10000) / 100,
+            1000,
+            timings.Length * 100,
+            notes * 100,
+            speed,
+            modifiers.ToDictionary(name => name, _ => true),
+            ""
+        )
+        {
+            ScoringVersion = 1,
+        };
+    }
+
+    /// <summary>
+    /// Writes a replay with only what its score needs
+    /// </summary>
+    private static void writeReplay(string path, float[] timings, int notes)
+    {
+        using MemoryStream stream = new();
+        using BinaryWriter writer = new(stream);
+
+        writer.Write("phxr"u8);
+        writer.Write((byte)2);
+        writer.Write(new byte[5 * 8 + 2 + 4 * 8 + 1]);
+
+        foreach (string text in new[] { "", "smoke" })
+        {
+            writer.Write((uint)text.Length);
+            writer.Write(System.Text.Encoding.UTF8.GetBytes(text));
+        }
+
+        writer.Write((ulong)notes);
+        writer.Write(3u);
+        writer.Write("You"u8);
+        writer.Write(2UL);
+        writer.Write(new byte[2 * 12]);
+        writer.Write(0UL);
+        writer.Write((ulong)timings.Length);
+        writer.Write([.. timings.Select(timing => timing < 0 ? (byte)255 : Scoring.ReplayTiming(timing))]);
+        writer.Write(0UL);
+        writer.Flush();
+        writer.Write(System.Security.Cryptography.SHA256.HashData(stream.ToArray()));
+        writer.Flush();
+        File.WriteAllBytes(path, stream.ToArray());
+    }
+
+    private Task scoreConversion()
+    {
+        const string name = "smoke_test_scores";
+        const int notes = 1200;
+        string path = $"{Leaderboard.Folder}/{name}";
+        string backup = $"{ScoreConverter.BackupFolder}/{name}";
+        string replay = $"{Constants.USER_FOLDER}/replays/{name}_replay.phxr";
+        int[] times = [.. Enumerable.Range(0, notes).Select(i => i * 100)];
+        Random random = new(7);
+
+        void cleanUp()
+        {
+            foreach (string file in new[] { path, $"{path}.tmp", $"{path}.corrupted", backup, replay }.Where(File.Exists))
+            {
+                File.Delete(file);
+            }
+        }
+
+        cleanUp();
+
+        try
+        {
+            float[] recorded = madeUpPlay(random, notes, 0.02, 24);
+            float[] failed = madeUpPlay(random, notes / 3, 0.05, 20);
+
+            Leaderboard old = new() { MapID = name, Path = path };
+            old.Add(oldScore($"{name}_perfect", new float[notes], notes, true, 1));
+            old.Add(oldScore($"{name}_fast", new float[notes], notes, true, 1.5, "Ghost", "Hardrock"));
+            old.Add(oldScore($"{name}_replay", recorded, notes, true, 1.25, "Ghost"));
+            old.Add(oldScore($"{name}_failed", failed, notes, false, 1));
+            old.Save();
+            writeReplay(replay, recorded, notes);
+            byte[] original = File.ReadAllBytes(path);
+
+            Leaderboard unknown = Leaderboard.Load(name, null);
+            check(unknown.Scores.Count == 4, "scores got lost without the map");
+            // The replay knows how many notes the map has, so that was enough. Start over without the replay.
+            check(unknown.Scores.All(score => score.ScoringVersion == Scoring.VERSION), "the replay's note count was not used");
+            File.WriteAllBytes(path, original);
+            File.Delete(backup);
+            File.Delete(replay);
+            check(Leaderboard.Load(name, null).Scores.All(score => score.ScoringVersion == 1), "scores were converted without the map");
+            check(File.ReadAllBytes(path).SequenceEqual(original), "the file changed without the map");
+            writeReplay(replay, recorded, notes);
+
+            Leaderboard converted = Leaderboard.Load(name, times);
+            Leaderboard.Score get(string id) => converted.Scores.First(score => score.AttemptID == $"{name}_{id}");
+            check(converted.Valid && converted.Scores.Count == 4, $"{converted.Scores.Count} of 4 scores are left");
+            check(get("perfect").Value == 1_000_000 && get("perfect").Grade == "S+", $"the perfect score became {get("perfect").Value}");
+            check(
+                get("perfect").Estimated && get("perfect").OldValue == old.Scores.First(s => s.AttemptID == $"{name}_perfect").Value,
+                "no old value"
+            );
+
+            double fastBonus = 1.03 * 1.08 * 1.2;
+            check(Math.Abs(get("fast").Value - fastBonus * 1_000_000) < 1, $"the fast score became {get("fast").Value}");
+
+            ScoreCounter exact = currentScoring(recorded, notes, 1.03 * Scoring.SpeedBonus(1.25));
+            check(!get("replay").Estimated && get("replay").Value == exact.Score, $"the replay gives {get("replay").Value}, not {exact.Score}");
+            check(get("replay").Grade == exact.Grade(), $"the replay is graded {get("replay").Grade}, not {exact.Grade()}");
+            check(get("failed").Grade == "F" && get("failed").Value is > 0 and < 400_000, $"the failed score became {get("failed").Value}");
+            check(converted.Scores.Zip(converted.Scores.Skip(1)).All(pair => pair.First.Value >= pair.Second.Value), "the scores are not sorted");
+            check(File.ReadAllBytes(backup).SequenceEqual(original), "the original file was not kept");
+
+            byte[] once = File.ReadAllBytes(path);
+            Leaderboard again = Leaderboard.Load(name, times);
+            check(File.ReadAllBytes(path).SequenceEqual(once), "scores were converted twice");
+            check(
+                again.Scores[0].OldValue == converted.Scores[0].OldValue && again.Scores[0].Grade == converted.Scores[0].Grade,
+                "marks were not saved"
+            );
+
+            // An older version of the game saves the converted scores without their marks
+            for (int i = 0; i < again.Scores.Count; i++)
+            {
+                again.Scores[i] = again.Scores[i] with { ScoringVersion = 1 };
+            }
+
+            again.Save();
+            Leaderboard.Load(name, times);
+            check(File.ReadAllBytes(path).SequenceEqual(once), "scores saved by an older version were converted from the wrong value");
+
+            Leaderboard.AddScore(name, times, get("perfect") with { AttemptID = $"{name}_new", Value = 5, OldValue = 0 });
+            check(Leaderboard.Load(name, times).Scores[^1].AttemptID == $"{name}_new", "a new score was not added");
+
+            File.WriteAllBytes(path, once[..^5]);
+            check(
+                !Leaderboard.Load(name, times).Valid && File.ReadAllBytes($"{path}.corrupted").SequenceEqual(once[..^5]),
+                "a broken file was not kept"
+            );
+
+            // Estimates against what each play is really worth
+            List<double> errors = [];
+
+            for (int i = 0; i < 300; i++)
+            {
+                int count = random.Next(150, 4000);
+                float[] play = madeUpPlay(random, count, random.NextDouble() * random.NextDouble() * 0.08, random.Next(5, 35));
+                Leaderboard.Score score = oldScore("", play, count, true, 1);
+                score.OldValue = score.Value;
+                errors.Add(((double)ScoreConverter.Estimate(score, count, null).value - currentScoring(play, count, 1).Score) / 10000);
+            }
+
+            double average = errors.Average(Math.Abs);
+            log(
+                $"estimated scores are off by {average:F2}% of the full score on average ({errors.Average():+0.00;-0.00}%), {errors.Max(Math.Abs):F2}% at most"
+            );
+            check(average < 5 && Math.Abs(errors.Average()) < 4, $"estimated scores are off by {average:F2}% on average");
+        }
+        finally
+        {
+            cleanUp();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task perfectResults()
+    {
+        Map map = pickMap();
+        Note[] notes = map.Notes;
+        int first = notes.Length - 12;
+
+        originalPlayCounts.TryAdd(map, map.PlayCount);
+
+        try
+        {
+            Game.StartQueued = false;
+            Game.Play(map, 1, notes[first].Millisecond - 1, new CameraLock(), [new AutoplayModifier()]);
+            await waitUntil(() => SceneManager.Scene is Game game && game.IsInsideTree() && game.Runner.Playing, 30, "game did not start");
+            await waitUntil(() => Game.Attempt.Sum >= notes.Length - (int)Game.Attempt.FirstNote, 60, "the last notes were not judged");
+            Game.Instance.Runner.Stop();
+            await waitUntil(() => SceneManager.Scene is Results results && results.IsInsideTree(), 30, "no results");
+
+            static string text(string node) => SceneManager.Scene.GetNode<Label>($"Holder/{node}").Text;
+            check(Game.Attempt.Score == 1_000_000, $"the run gave {Game.Attempt.Score}");
+            check(text("Score") == util.String.PadMagnitude(1_000_000), $"the results show a score of {text("Score")}");
+            check(text("Grade") == "S+", $"the results show the grade {text("Grade")}");
+            check(
+                text("Timings/Perfect").EndsWith($" {Game.Attempt.Hits}", StringComparison.Ordinal),
+                $"the results show '{text("Timings/Perfect")}'"
+            );
+            check(text("Timings/Missed").EndsWith(" 0", StringComparison.Ordinal), $"the results show '{text("Timings/Missed")}'");
+        }
+        finally
+        {
+            await leaveGame();
+        }
+    }
+
     private async Task reboundPauseKey()
     {
         var settings = SettingsManager.Instance.Settings;
@@ -2669,7 +3368,7 @@ public partial class SmokeTestRunner : Node
             await openTab("Browse");
             Panel browse = mainMenu().CurrentMenu;
             await click(findButton(browse, "Maps"));
-            VBoxContainer results = (VBoxContainer)descendants<ScrollContainer>(browse).First().GetChild(0);
+            Container results = (Container)descendants<ScrollContainer>(browse).First().GetChild(0);
             await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Count() > 3, 30, "no map rows appeared");
             await seconds(1);
             begin("browse");
@@ -3008,6 +3707,7 @@ public partial class SmokeTestRunner : Node
                 PhysicalKeycode = key,
                 Pressed = pressed,
                 CtrlPressed = ctrl,
+                MetaPressed = ctrl && OS.GetName() == "macOS", // shortcuts use Command there
                 ShiftPressed = shift,
             };
 

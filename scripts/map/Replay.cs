@@ -238,7 +238,7 @@ public struct Replay
             }
 
             // version 1 files were written with the integer factor 254 / 55 == 4
-            float hitTimeScale = version == 1 ? 4f : 254f / 55f;
+            float hitTimeScale = version == 1 ? 4f : Scoring.REPLAY_TIMING_SCALE;
 
             for (ulong i = FirstNote; i < FirstNote + ReplayNoteCount; i++)
             {

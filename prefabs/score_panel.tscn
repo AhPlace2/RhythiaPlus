@@ -16,6 +16,10 @@ font_size = 24
 font = ExtResource("3_314mk")
 font_size = 24
 
+[sub_resource type="LabelSettings" id="LabelSettings_grade"]
+font = ExtResource("2_ngxw4")
+font_size = 40
+
 [sub_resource type="LabelSettings" id="LabelSettings_exmec"]
 font = ExtResource("3_314mk")
 font_size = 18
@@ -98,6 +102,19 @@ offset_right = -16.0
 text = "10,000,000"
 label_settings = SubResource("LabelSettings_i1p2f")
 horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="Grade" type="Label" parent="." unique_id=730184421]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -40.0
+offset_right = 40.0
+text = "S+"
+label_settings = SubResource("LabelSettings_grade")
+horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Accuracy" type="Label" parent="." unique_id=696162467]

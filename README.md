@@ -42,6 +42,9 @@
 ## What's new in Plus
 
 - 🎵 **Song previews in Browse:** hear a map before you download it
+- 🌍 **Two map sources:** switch Browse between rhythia.com and the Community library
+- 🏆 **New scoring:** a perfect run is 1,000,000 on every map, with grades and hit timings. Your old scores are converted
+- 🎬 **Map videos:** a map's own video plays behind the notes, in time with the song. Dim it or turn it off in **Settings → Spaces**, or per map in Play
 - 🎮 **Live settings preview:** notes, cursor, camera and HUD move as you change settings
 - 💬 **Import from Discord:** copy map links, press **Import**, done. `.zip` map packs work too
 - 🔊 **Easier custom sounds:** pick a file or drag it onto the setting
@@ -118,7 +121,12 @@ All versions are on the [releases page](https://github.com/AhPlace2/RhythiaPlus/
 
 ### macOS
 
-The macOS build is not signed. After extracting, right-click the app and choose **Open** the first time.
+The macOS build is not signed, so macOS blocks it the first time:
+
+1. Extract `macos.zip` and open the app. macOS says it cannot check it; close the message.
+2. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to the app's name.
+
+On macOS 14 and older you can also right-click the app and choose **Open**.
 
 ---
 
@@ -141,15 +149,18 @@ Your maps, replays, skins, and settings are stored separately from the game inst
 | **Windows** | `%appdata%\RhythiaPlus` |
 | **Linux** | `~/.local/share/RhythiaPlus` |
 
+Scores are in `pbs`. If they were made before the new scoring, the originals are kept in `pbs_old_scoring`.
+
 You can also open it from the **User Folder** button in the game, or move it in **Settings → Other → Set User Folder Path**.
 
 ---
 
 ## Getting Maps
 
-- Open **Browse** in the top bar, search for a map, click it to hear a preview and press **Download**.
+- Open **Browse** in the top bar (`Ctrl+B`), pick **rhythia.com** or **Community**, search for a map, click it to hear a preview and press **Download**.
   The download notification takes you straight to the map in Play.
 - Or drag and drop `.sspm`, `.phxm`, `.rhm` or `.zip` map pack files onto the game window, or use the **Import** button in Play.
+- To give a map a video, put it in the map's folder (`maps` in the [user folder](#user-folder)) as `video.mp4`.
 - Found maps on Discord? Copy the attachment links, then press **Import** in Play: links on the clipboard are filled in for you (or press **Paste**). Press **Import** in the popup and the maps download and install.
 
 ---
@@ -173,7 +184,15 @@ git lfs pull
 dotnet tool restore
 ```
 
-Then open `project.godot` in **Godot 4.7 (.NET)**.
+Then build once, before opening `project.godot` in **Godot 4.7 (.NET)**:
+
+```bash
+dotnet build
+```
+
+The first build downloads the video decoder for your system (25-50 MB, see `tools/VideoDecoder.targets`). Without a
+connection the game still builds and runs, only without videos. To export for other systems, get all of them with
+`dotnet build -p:VideoDecoderFor=all`.
 
 ### Checks
 
@@ -194,6 +213,7 @@ dotnet csharpier format .
 ### Project Structure
 
 ```
+├── addons/          # Video decoder
 ├── docs/            # Website (GitHub Pages) and README media
 ├── fonts/           # Font assets
 ├── installer/       # Inno Setup installer script
@@ -210,7 +230,7 @@ dotnet csharpier format .
 ├── sounds/          # Audio assets
 ├── textures/        # Texture and image assets
 ├── themes/          # Godot UI themes
-├── tools/           # QA script
+├── tools/           # QA script, test data and the video decoder download
 └── user/            # Default user data scaffold
 ```
 
@@ -222,7 +242,9 @@ Contributions are welcome. Open an issue first for large changes, keep pull requ
 
 Rhythia Plus is built on [Rhythia](https://github.com/Rhythia/Client) (formerly *Sound Space Plus*) by the Rhythia Org and
 its contributors. All credit for the original game goes to them. Maps in the Browse menu come from
-[rhythia.com](https://rhythia.com) and belong to their mappers.
+[rhythia.com](https://rhythia.com) and the community library at `rhythia-api.nyarw.moe`, and belong to their mappers.
+
+Videos are decoded by [GDE GoZen](https://github.com/Rhythia/gde_gozen) and [FFmpeg](https://ffmpeg.org).
 
 ---
 

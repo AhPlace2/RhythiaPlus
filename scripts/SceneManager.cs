@@ -35,6 +35,10 @@ public partial class SceneManager : Node
         backgroundContainer = GetNode<SubViewportContainer>("Background");
         backgroundViewport = backgroundContainer.GetNode<SubViewport>("SubViewport");
 
+        UiScale.Follow(Root);
+        Root.SizeChanged += fitBackground;
+        fitBackground();
+
         if (!Rhythia.TempMode)
         {
             Load("res://scenes/loading.tscn");
@@ -50,6 +54,18 @@ public partial class SceneManager : Node
             util.Misc.FreeDetached([.. Scenes.Values, Space, skin?.GameSpace, skin?.MenuSpace]);
             Scenes.Clear();
         }
+    }
+
+    /// <summary>
+    /// Keeps the background drawn at the window's real resolution: a viewport container's picture is only as sharp as
+    /// its own size, which the UI scale makes smaller than the window
+    /// </summary>
+    private static void fitBackground()
+    {
+        backgroundContainer.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
+        backgroundContainer.Position = Vector2.Zero;
+        backgroundContainer.Size = Root.Size;
+        backgroundContainer.Scale = Vector2.One / UiScale.Factor;
     }
 
     public static void ReloadCurrentScene()

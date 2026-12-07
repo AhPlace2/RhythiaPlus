@@ -99,6 +99,9 @@ public partial class Rhythia : Node
             Stats.Instance.GamesOpened++;
 
             // Map import
+            // A new player has no maps folder yet
+            Directory.CreateDirectory($"{Constants.USER_FOLDER}/maps");
+
             var nonConvertedMaps = Directory
                 .EnumerateFiles($"{Constants.USER_FOLDER}/maps", $"*.*", SearchOption.AllDirectories)
                 .Where(f =>
@@ -122,6 +125,7 @@ public partial class Rhythia : Node
 
         RegisterCameraModes();
         RegisterModifiers();
+        ScoreConverter.Start();
 
         if (SmokeTestRunner.Requested())
         {

@@ -38,6 +38,8 @@ public partial class Results : BaseScene
         holder.GetNode<Label>("Accuracy").Text = $"{attempt.Accuracy:F2}%";
         holder.GetNode<Label>("Score").Text = $"{util.String.PadMagnitude(attempt.Score)}";
         holder.GetNode<Label>("Hits").Text = $"{util.String.PadMagnitude(attempt.Hits)} / {util.String.PadMagnitude(attempt.Sum)}";
+        holder.GetNode<Label>("Grade").Text = attempt.FinalGrade;
+        showTimings(attempt);
         holder.GetNode<Label>("Status").Text =
             attempt.IsReplay ? attempt.Replays[0].Status
             : attempt.Alive ? (attempt.Qualifies ? "PASSED" : "DISQUALIFIED")
@@ -126,6 +128,31 @@ public partial class Results : BaseScene
                 );
             }
         };
+    }
+
+    /// <summary>
+    /// Counts of each hit timing and the misses, under the score
+    /// </summary>
+    private static void showTimings(Attempt attempt)
+    {
+        HBoxContainer row = holder.GetNode<HBoxContainer>("Timings");
+        Label template = row.GetNode<Label>("Template");
+
+        void add(string name, string text, long count, Color color)
+        {
+            Label label = (Label)template.Duplicate();
+            label.Name = name;
+            label.Text = $"{text} {util.String.PadMagnitude(count)}";
+            label.Modulate = color;
+            label.Visible = true;
+            row.AddChild(label);
+        }
+
+        add("Perfect", I18n.Tr("Perfect"), attempt.Counter.Count(HitTiming.Perfect), Scoring.TimingColor(HitTiming.Perfect));
+        add("Great", I18n.Tr("Great"), attempt.Counter.Count(HitTiming.Great), Scoring.TimingColor(HitTiming.Great));
+        add("Okay", I18n.Tr("Okay"), attempt.Counter.Count(HitTiming.Okay), Scoring.TimingColor(HitTiming.Okay));
+        add("Bad", I18n.Tr("Bad"), attempt.Counter.Count(HitTiming.Bad), Scoring.TimingColor(HitTiming.Bad));
+        add("Missed", I18n.Tr("Missed"), attempt.Misses, new(0xff5a5aff));
     }
 
     public override void _Process(double delta)

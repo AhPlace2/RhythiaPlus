@@ -64,7 +64,7 @@ public partial class PanelLeft : MeshUIComponent3D
 
         targetMultiplierProgress = (float)attempt.ComboMultiplierProgress / attempt.ComboMultiplierIncrement;
 
-        if (attempt.ComboMultiplier == 8)
+        if (attempt.ComboMultiplier == Scoring.MAX_MULTIPLIER)
         {
             targetMultiplierColour = Color.Color8(255, 140, 0);
         }

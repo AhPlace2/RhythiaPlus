@@ -27,6 +27,9 @@ export_presets.cfg
 data_*/
 mono_crash.*.json
 
+# Video decoder, downloaded by the build (see tools/VideoDecoder.targets)
+addons/gde_gozen/bin/
+
 # Other
 nuget.config
 *.lscache

@@ -206,7 +206,7 @@ public partial class MapList : Panel, ISkinnable
             ScrollLength += buttonMinSize + buttonHoverSize + buttonSelectSize;
         }
 
-        Vector2 mousePos = DisplayServer.MouseGetPosition();
+        Vector2 mousePos = (Vector2)DisplayServer.MouseGetPosition() / UiScale.Factor;
 
         if (DragScroll && IsVisibleInTree())
         {

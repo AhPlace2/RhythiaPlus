@@ -203,7 +203,7 @@ public partial class LivePreview : Node3D
         backgroundView = GetViewport().GetVisibleRect().Size;
         backgroundFov = camera.Fov;
         backgroundAspect = gameAspect();
-        Background.Setup(null, backgroundFov, backgroundView, video?.Texture, this, backgroundAspect);
+        Background.Setup(null, backgroundFov, backgroundView, video, this, backgroundAspect);
         applySpace(skin);
     }
 

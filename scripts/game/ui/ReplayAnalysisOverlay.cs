@@ -135,9 +135,15 @@ public partial class ReplayAnalysisOverlay : Control
         Vector2 barStart = new(size.X / 2 - barWidth / 2, size.Y - (seek.IsVisibleInTree() ? 120 : 48));
 
         DrawRect(new(barStart - new Vector2(0, 6), new(barWidth, 12)), new(0, 0, 0, 0.5f));
-        DrawRect(new(barStart - new Vector2(0, 1), new(barWidth * 0.33f, 2)), new(0.36f, 0.78f, 1f, 0.6f));
-        DrawRect(new(barStart + new Vector2(barWidth * 0.33f, -1), new(barWidth * 0.34f, 2)), new(0.47f, 0.95f, 0.47f, 0.6f));
-        DrawRect(new(barStart + new Vector2(barWidth * 0.67f, -1), new(barWidth * 0.33f, 2)), new(1f, 0.8f, 0.3f, 0.6f));
+
+        float from = 0;
+
+        foreach (HitTiming timing in Enum.GetValues<HitTiming>())
+        {
+            float to = barWidth * Scoring.Limit(timing) / hit_window;
+            DrawRect(new(barStart + new Vector2(from, -1), new(to - from, 2)), new(Scoring.TimingColor(timing), 0.6f));
+            from = to;
+        }
 
         for (int i = first; i < last; i++)
         {
