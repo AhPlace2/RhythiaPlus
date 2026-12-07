@@ -55,8 +55,9 @@ public static class MapCache
 
             OrderAndSetMaps();
         }
-        catch
+        catch (Exception exception)
         {
+            Logger.Error(exception);
             OrderAndSetMaps();
         }
     }
@@ -90,126 +91,21 @@ public static class MapCache
 
         foreach (var map in maps)
         {
-            string mapPath = BackSlashToForwardSlash(map.FolderPath);
-
-            // Entries from another user folder (a Rhythia import, or a moved user folder) keep absolute paths
-            // into the old location. Re-point them at the same map folder here instead of deleting the row,
-            // which would lose the map's favorite, collection, offset and play count
-            if (!mapsHashSet.Contains(mapPath))
+            try
             {
-                // FolderFor also finds entries saved with a trailing dot or space, which Windows leaves off the folder
-                string relocatedPath = BackSlashToForwardSlash(MapUtil.FolderFor(Path.GetFileName(mapPath)) ?? mapPath);
-
-                if (mapsHashSet.Contains(relocatedPath))
+                if (!syncMap(map, mapsHashSet))
                 {
-                    mapPath = relocatedPath;
+                    deletedMapInt++;
                 }
             }
-
-            // Older entries can have mixed separators, store them normalized so path lookups match
-            // Names used to be cut at the first dot of the folder name ("feat. x"), which broke audio/cover paths
-            string folderName = Path.GetFileName(mapPath);
-            bool nameBroken = Directory.Exists(mapPath) && map.Name != folderName;
-
-            if (map.FolderPath != mapPath || nameBroken)
+            catch (Exception exception)
             {
-                map.FolderPath = mapPath;
-
-                if (nameBroken)
-                {
-                    map.Name = folderName;
-                }
-
-                UpdateMap(map);
+                // One map that can't be read right now must not stop the rest; it stays in the library as it was
+                Logger.Error(exception);
+                Logger.Log($"Failed to sync map {map.FolderPath}");
             }
 
-            if (OldCacheFormat && map.Favorite)
-            {
-                // The new cache re-writes it from scratch with a new format, so we will need to store these for later
-                MapsToBeFavorited.Add(map.Name);
-            }
-
-            if (mapsHashSet.Contains(mapPath))
-            {
-                DateTime metadataModifiedDate = File.GetLastWriteTime(Path.Combine(mapPath, "metadata.json"));
-                DateTime objectModifiedDate = File.GetLastWriteTime(Path.Combine(mapPath, "objects.phxmo"));
-
-                // Time must be converted to string because the SQLite library doesn't support DateTime types -fog
-                string metadataResult = metadataModifiedDate.ToString("O", CultureInfo.InvariantCulture);
-                string notesResult = objectModifiedDate.ToString("O", CultureInfo.InvariantCulture);
-
-                bool metadataCheck = map.LastModifiedMetadata == metadataResult;
-                bool objectsCheck = map.LastModifiedNotes == notesResult;
-
-                // Last modified comes before checksum since it is faster -fog
-                if (metadataCheck && objectsCheck)
-                {
-                    FilesSynced.Value++;
-                    continue;
-                }
-
-                string checksum = GetMd5Checksum(mapPath);
-                if (map.MetadataObjectHash == checksum)
-                {
-                    // Content is unchanged but the timestamps moved (timezone/DST change, copied folder),
-                    // store them so the next startup takes the fast path again
-                    map.LastModifiedMetadata = metadataResult;
-                    map.LastModifiedNotes = notesResult;
-                    UpdateMap(map);
-
-                    FilesSynced.Value++;
-                    continue;
-                }
-
-                Map newMap;
-
-                try
-                {
-                    newMap = MapParser.Decode(mapPath, null, false, true);
-                }
-                catch (Exception ex)
-                {
-                    // Never delete the user's files here, a failed parse is not proof the map is broken
-                    Logger.Error(ex);
-                    Logger.Log($"Failed to re-sync cached map {mapPath}, removing it from the cache");
-                    DatabaseService.Connection.Delete(map);
-
-                    FilesSynced.Value++;
-                    continue;
-                }
-
-                newMap.LastModifiedMetadata = metadataResult;
-                newMap.LastModifiedNotes = notesResult;
-
-                newMap.Id = map.Id;
-                newMap.MetadataObjectHash = checksum;
-                copyUserState(map, newMap);
-
-                DatabaseService.Connection.Update(newMap);
-                Logger.Log($"Updated cached map: {newMap.Name}");
-                FilesSynced.Value++;
-                continue;
-            }
-            else
-            {
-                string mapFolder = MapUtil.FolderFor(map.Name);
-
-                // Check if valid map
-                if (
-                    mapFolder != null
-                    && Directory.Exists(mapFolder)
-                    && (!File.Exists($"{mapFolder}/metadata.json") || !File.Exists($"{mapFolder}/objects.phxmo"))
-                )
-                {
-                    Directory.Delete(mapFolder, true);
-                }
-
-                DatabaseService.Connection.Delete(map);
-                deletedMapInt++;
-                // Logger.Log($"Removed {mapPath} from the cache, as it no longer exists.");
-
-                FilesSynced.Value++;
-            }
+            FilesSynced.Value++;
         }
 
         if (deletedMapInt > 0)
@@ -222,6 +118,129 @@ public static class MapCache
         }
     }
 
+    /// <summary>
+    /// Brings a library entry up to date with its folder. Returns false when the folder is gone and the entry with it.
+    /// </summary>
+    private static bool syncMap(Map map, HashSet<string> folders)
+    {
+        string mapPath = BackSlashToForwardSlash(map.FolderPath);
+
+        // Entries from another user folder (a Rhythia import, or a moved user folder) keep absolute paths
+        // into the old location. Re-point them at the same map folder here instead of deleting the row,
+        // which would lose the map's favorite, collection, offset and play count
+        if (!folders.Contains(mapPath))
+        {
+            // FolderFor also finds entries saved with a trailing dot or space, which Windows leaves off the folder
+            string relocatedPath = BackSlashToForwardSlash(MapUtil.FolderFor(Path.GetFileName(mapPath)) ?? mapPath);
+
+            if (folders.Contains(relocatedPath))
+            {
+                mapPath = relocatedPath;
+            }
+        }
+
+        // Older entries can have mixed separators, store them normalized so path lookups match
+        // Names used to be cut at the first dot of the folder name ("feat. x"), which broke audio/cover paths
+        string folderName = Path.GetFileName(mapPath);
+        bool nameBroken = Directory.Exists(mapPath) && map.Name != folderName;
+
+        if (map.FolderPath != mapPath || nameBroken)
+        {
+            map.FolderPath = mapPath;
+
+            if (nameBroken)
+            {
+                map.Name = folderName;
+            }
+
+            UpdateMap(map);
+        }
+
+        if (OldCacheFormat && map.Favorite)
+        {
+            // The new cache re-writes it from scratch with a new format, so we will need to store these for later
+            MapsToBeFavorited.Add(map.Name);
+        }
+
+        if (folders.Contains(mapPath))
+        {
+            if (!isMapFolder(mapPath))
+            {
+                Logger.Log($"{mapPath} has no map files anymore, removing it from the cache");
+                DatabaseService.Connection.Delete(map);
+                return false;
+            }
+
+            DateTime metadataModifiedDate = File.GetLastWriteTime(Path.Combine(mapPath, "metadata.json"));
+            DateTime objectModifiedDate = File.GetLastWriteTime(Path.Combine(mapPath, "objects.phxmo"));
+
+            // Time must be converted to string because the SQLite library doesn't support DateTime types -fog
+            string metadataResult = metadataModifiedDate.ToString("O", CultureInfo.InvariantCulture);
+            string notesResult = objectModifiedDate.ToString("O", CultureInfo.InvariantCulture);
+
+            bool metadataCheck = map.LastModifiedMetadata == metadataResult;
+            bool objectsCheck = map.LastModifiedNotes == notesResult;
+
+            // Last modified comes before checksum since it is faster -fog
+            if (metadataCheck && objectsCheck)
+            {
+                return true;
+            }
+
+            string checksum = GetMd5Checksum(mapPath);
+            if (map.MetadataObjectHash == checksum)
+            {
+                // Content is unchanged but the timestamps moved (timezone/DST change, copied folder),
+                // store them so the next startup takes the fast path again
+                map.LastModifiedMetadata = metadataResult;
+                map.LastModifiedNotes = notesResult;
+                UpdateMap(map);
+                return true;
+            }
+
+            Map newMap;
+
+            try
+            {
+                newMap = MapParser.Decode(mapPath, null, false, true);
+            }
+            catch (Exception ex)
+            {
+                // Never delete the user's files here, a failed parse is not proof the map is broken
+                Logger.Error(ex);
+                Logger.Log($"Failed to re-sync cached map {mapPath}, removing it from the cache");
+                DatabaseService.Connection.Delete(map);
+                return true;
+            }
+
+            newMap.LastModifiedMetadata = metadataResult;
+            newMap.LastModifiedNotes = notesResult;
+
+            newMap.Id = map.Id;
+            newMap.MetadataObjectHash = checksum;
+            copyUserState(map, newMap);
+
+            DatabaseService.Connection.Update(newMap);
+            Logger.Log($"Updated cached map: {newMap.Name}");
+            return true;
+        }
+        else
+        {
+            string mapFolder = MapUtil.FolderFor(map.Name);
+
+            // Check if valid map
+            if (mapFolder != null && Directory.Exists(mapFolder) && !isMapFolder(mapFolder))
+            {
+                Directory.Delete(mapFolder, true);
+            }
+
+            DatabaseService.Connection.Delete(map);
+            return false;
+        }
+    }
+
+    private static bool isMapFolder(string path) => File.Exists($"{path}/metadata.json") && File.Exists($"{path}/objects.phxmo");
+
     private static void addNonCachedFiles(string[] toParseMaps)
     {
         var maps = FetchAll();
@@ -229,26 +248,19 @@ public static class MapCache
         HashSet<string> hashSet = [];
         maps.ForEach(map => hashSet.Add(BackSlashToForwardSlash(map.FolderPath)));
 
-        // Maps that need to be parsed - maps in database cache
-        FilesToSync.Value = toParseMaps.Length - maps.Count;
+        // Folders without map files, such as the empty "default" one from older versions, are not maps
+        string[] newMaps =
+        [
+            .. toParseMaps.Where(path => !hashSet.Contains(BackSlashToForwardSlash(path)) && (File.Exists(path) || isMapFolder(path))),
+        ];
+
+        FilesToSync.Value = newMaps.Length;
         FilesSynced.Value = 0;
 
-        // For Old Cache version
-        if (toParseMaps.Contains($"{Constants.USER_FOLDER}/maps/default"))
+        Logger.Log($"Found {toParseMaps.Length} maps\nFiles To Sync: {FilesToSync.Value}");
+
+        foreach (string toParseMap in newMaps)
         {
-            FilesToSync.Value--;
-        }
-
-        Logger.Log($"Decoding {toParseMaps.Length} maps\nFiles To Sync: {FilesToSync.Value}");
-
-        foreach (string toParseMap in toParseMaps)
-        {
-            // If the map path already exists in the map cache, skip it
-            if (hashSet.Contains(BackSlashToForwardSlash(toParseMap)))
-            {
-                continue;
-            }
-
             try
             {
                 var map = MapParser.Decode(toParseMap);

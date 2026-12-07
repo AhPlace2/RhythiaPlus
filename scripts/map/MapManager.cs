@@ -80,7 +80,16 @@ public partial class MapManager : Node
     public static void Update(Map map)
     {
         MapCache.UpdateMap(map);
-        MapUpdated?.Invoke(map);
+
+        // The listeners rebuild menus, and maps are also loaded on worker threads
+        if (OS.GetThreadCallerId() == OS.GetMainThreadId())
+        {
+            MapUpdated?.Invoke(map);
+        }
+        else
+        {
+            Callable.From(() => MapUpdated?.Invoke(map)).CallDeferred();
+        }
     }
 
     public static void InsertVideo(Map map, string path)
@@ -192,7 +201,12 @@ public partial class MapManager : Node
             map.PrettyMappers = sanitizedMappers;
             map.DifficultyName = sanitizedDiffName;
 
-            Update(map);
+            // A map that was only just read is not in the library yet
+            if (map.Id != 0)
+            {
+                Update(map);
+            }
+
             Logger.Log($"Sanitized map {map.Name}");
         }
     }

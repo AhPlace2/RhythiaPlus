@@ -92,6 +92,9 @@ public sealed class VideoBackground : IDisposable
     private static readonly List<VideoBackground> open_videos = [];
     private static bool? supported;
 
+    // Videos opened ahead of time or kept from the last game, for Open to take. Only used on the main thread
+    private static readonly List<VideoBackground> prepared = [];
+
     private readonly string path;
     private readonly bool repeats;
     private readonly ManualResetEventSlim firstFrame = new();
@@ -224,15 +227,22 @@ public sealed class VideoBackground : IDisposable
             return null;
         }
 
-        var video = new VideoBackground(System.IO.Path.GetFullPath(path), repeats);
-        video.thread = new Thread(video.run) { IsBackground = true, Name = "Background video" };
+        VideoBackground video = findPrepared(path, repeats);
 
-        lock (open_lock)
+        if (video != null)
         {
-            open_videos.Add(video);
+            prepared.Remove(video);
+        }
+        else
+        {
+            video = start(path, repeats);
         }
 
-        video.thread.Start();
+        // Kept from the last game, so it already shows a frame
+        if (video.Texture != null)
+        {
+            return video;
+        }
 
         // The first frame says how large the video is
         if (!video.firstFrame.Wait(TimeSpan.FromSeconds(5)) || video.error != null)
@@ -250,6 +260,67 @@ public sealed class VideoBackground : IDisposable
             video.Dispose();
             return null;
         }
+
+        return video;
+    }
+
+    /// <summary>
+    /// Starts opening a video that <see cref="Open"/> will be called for soon, so that it does not have to wait for it
+    /// </summary>
+    public static void Prepare(string path, bool repeats = true)
+    {
+        if (System.IO.File.Exists(path) && Supported && findPrepared(path, repeats) == null)
+        {
+            prepared.Add(start(path, repeats));
+        }
+    }
+
+    /// <summary>
+    /// Leaves this video open for the next <see cref="Open"/> of the same file
+    /// </summary>
+    public void Keep()
+    {
+        if (Closed || error != null)
+        {
+            Dispose();
+        }
+        else
+        {
+            prepared.Add(this);
+        }
+    }
+
+    /// <summary>
+    /// Closes the videos that were prepared or kept but not opened
+    /// </summary>
+    public static void ClosePrepared()
+    {
+        foreach (VideoBackground video in prepared)
+        {
+            video.Dispose();
+        }
+
+        prepared.Clear();
+    }
+
+    private static VideoBackground findPrepared(string path, bool repeats)
+    {
+        string fullPath = System.IO.Path.GetFullPath(path);
+
+        return prepared.Find(video => video.path == fullPath && video.repeats == repeats && !video.Closed && video.error == null);
+    }
+
+    private static VideoBackground start(string path, bool repeats)
+    {
+        var video = new VideoBackground(System.IO.Path.GetFullPath(path), repeats);
+        video.thread = new Thread(video.run) { IsBackground = true, Name = "Background video" };
+
+        lock (open_lock)
+        {
+            open_videos.Add(video);
+        }
+
+        video.thread.Start();
 
         return video;
     }

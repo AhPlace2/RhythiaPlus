@@ -157,6 +157,5 @@ public partial class Attempt : RefCounted
         {
             LastHitColour = skin.NoteColors[^1];
         }
-        LastHitColour = skin.NoteColors[^1];
     }
 }

@@ -85,6 +85,15 @@ public partial class MapButton : Control, ISkinnable
         SkinManager.Instance.Loaded += UpdateSkin;
     }
 
+    public override void _Notification(int what)
+    {
+        // Not when it leaves the tree: the list keeps unused buttons outside of it, and they have to follow the skin too
+        if (what == NotificationPredelete && SkinManager.Instance != null)
+        {
+            SkinManager.Instance.Loaded -= UpdateSkin;
+        }
+    }
+
     public override void _Process(double delta)
     {
         OutlineFill = (float)Mathf.Lerp(OutlineFill, targetOutlineFill, Math.Min(1, 10 * delta));

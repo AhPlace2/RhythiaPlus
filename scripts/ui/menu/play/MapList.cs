@@ -141,12 +141,22 @@ public partial class MapList : Panel, ISkinnable
         };
         Resized += clear;
         SkinManager.Instance.Loaded += UpdateSkin;
-        MapParser.Instance.MapsImportFinished += maps =>
+        MapParser.Instance.MapsImportFinished += async maps =>
         {
-            if (maps.Length > 0)
+            if (maps.Length == 0)
             {
-                MapCache.Load(false);
-                UpdateMaps();
+                return;
+            }
+
+            // Reloading would show in a song, and selecting a map would replace its music
+            bool wasInMenu = SceneManager.Scene is MainMenu;
+            await SceneManager.MenuShown();
+
+            MapCache.Load(false);
+            UpdateMaps();
+
+            if (wasInMenu)
+            {
                 Select(maps[0], false);
             }
         };
@@ -164,10 +174,17 @@ public partial class MapList : Panel, ISkinnable
             if (selectedMapID == map.Name)
             {
                 selectedMapID = null;
-                if (MapManager.Maps.Count > 0)
-                {
-                    Callable.From(() => Select(MapManager.Maps[0], false)).CallDeferred();
-                }
+
+                Callable
+                    .From(() =>
+                    {
+                        // Maps can also be deleted in Browse, which should stay open
+                        if (MapManager.Maps.Count > 0)
+                        {
+                            Select(MapManager.Maps[0], false, false);
+                        }
+                    })
+                    .CallDeferred();
             }
 
             Callable
@@ -435,7 +452,7 @@ public partial class MapList : Panel, ISkinnable
     /// <returns>
     /// Whether or not the selected map has changed.
     /// </returns>
-    public bool Select(Map map, bool playIfPreSelected = true)
+    public bool Select(Map map, bool playIfPreSelected = true, bool openPlay = true)
     {
         bool changed = selectedMapID == null || selectedMapID != map.Name;
 
@@ -466,17 +483,17 @@ public partial class MapList : Panel, ISkinnable
 
         selectedMapID = map.Name;
 
-        Focus(map);
+        Focus(map, openPlay);
 
         return changed;
     }
 
-    public void Focus(Map map)
+    public void Focus(Map map, bool openPlay = true)
     {
         TargetScroll =
             Maps.FindIndex(otherMap => otherMap.Name == map.Name) / buttonsPerContainer * (buttonMinSize + Spacing) + buttonMinSize / 2 - Size.Y / 2;
 
-        if (SceneManager.Scene is MainMenu mainMenu)
+        if (openPlay && SceneManager.Scene is MainMenu mainMenu)
         {
             mainMenu.Transition(mainMenu.PlayMenu);
         }

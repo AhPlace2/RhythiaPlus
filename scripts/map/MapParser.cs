@@ -376,7 +376,7 @@ public partial class MapParser : Node
         // Extract any .phxm files or encode other formats if needed
         if (File.Exists(path))
         {
-            string ext = path.GetExtension();
+            string ext = path.GetExtension().ToLowerInvariant();
             double start = Time.GetTicksUsec();
 
             if (!IsValidExt(ext))

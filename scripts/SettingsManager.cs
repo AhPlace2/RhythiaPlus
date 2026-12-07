@@ -11,7 +11,13 @@ using util;
 [GlobalClass]
 public partial class SettingsManager : Node
 {
-    public static bool Shown = false;
+    public static bool Shown => SettingsMenu.Instance?.Shown == true;
+
+    /// <summary>
+    /// The user folder that can't be opened right now, e.g. on a drive that is not connected, or null. The default
+    /// folder is used until the next start.
+    /// </summary>
+    public static string MissingUserFolder { get; private set; }
 
     public static bool HideNotifications = false;
 
@@ -98,8 +104,9 @@ public partial class SettingsManager : Node
 
         if (!Directory.Exists($"{Constants.USER_FOLDER}/skins/{Instance.Settings.Skin.Value}"))
         {
+            string missing = Instance.Settings.Skin.Value;
             Instance.Settings.Skin.Value = new("default");
-            ToastNotification.Notify(I18n.Tr("Could not find skin {0}", Instance.Settings.Skin.Value), 1);
+            ToastNotification.Notify(I18n.Tr("Could not find skin {0}", missing), 1);
         }
 
         static void addUserContentToSettingsList(SettingsItem<string> settingsItem, IEnumerable<string> options)
@@ -215,14 +222,38 @@ public partial class SettingsManager : Node
         }
         catch (Exception exception)
         {
-            paths[0] = Constants.DEFAULT_USER_FOLDER;
-            File.WriteAllText(Constants.USER_FOLDER_POINTER, $"CurrentDir:{paths[0]}\nPreviousDir:{paths[1]}");
+            // The pointer stays, so the folder is used again once it is back
+            MissingUserFolder = currentDir;
             Logger.Error(exception);
             return Constants.DEFAULT_USER_FOLDER;
         }
 
         return currentDir;
     }
+
+    /// <summary>
+    /// Says once that the user folder is missing. Clicking the message keeps the default folder for good.
+    /// </summary>
+    public static void ReportMissingUserFolder()
+    {
+        if (MissingUserFolder == null)
+        {
+            return;
+        }
+
+        string missing = MissingUserFolder;
+        MissingUserFolder = null;
+
+        _ = ToastNotification.Notify(
+            I18n.Tr("User folder {0} can't be opened, so the default one is used for now. Click to always use the default one", missing),
+            2,
+            autoTraslate: false,
+            onClick: () => writeUserFolderPointer(Constants.DEFAULT_USER_FOLDER, missing)
+        );
+    }
+
+    private static void writeUserFolderPointer(string current, string previous) =>
+        FileOperations.WriteSafely(Constants.USER_FOLDER_POINTER, $"CurrentDir:{current}\nPreviousDir:{previous}");
 
     public static string GetPreviousUserFolder()
     {
@@ -257,6 +288,7 @@ public partial class SettingsManager : Node
         {
             ToastNotification.Notify("Invalid User Path. Setting has not been changed.", 2);
             Logger.Error(exception);
+            showCurrentUserFolder();
             return;
         }
 
@@ -273,27 +305,45 @@ public partial class SettingsManager : Node
         if (inside || contains)
         {
             ToastNotification.Notify("The new user folder cannot be inside the current one, or contain it", 2);
+            showCurrentUserFolder();
             return;
         }
 
-        File.WriteAllText(Constants.USER_FOLDER_POINTER, $"CurrentDir:{path}\nPreviousDir:{Constants.USER_FOLDER}");
-
         var popup = new OptionPopup("Restart required.", "Would you like to restart the game?");
 
-        popup.AddOption("Restart", Callable.From(RestartGame));
         popup.AddOption(
-            "Restart And Copy",
+            "Restart",
             Callable.From(() =>
             {
-                popup.Hide();
-                showUserFolderConfirmationPopup(path);
+                writeUserFolderPointer(path, Constants.USER_FOLDER);
+                RestartGame();
             })
         );
-        popup.AddOption("Cancel", Callable.From(popup.Hide));
+        popup.AddOption("Restart And Copy", Callable.From(() => showUserFolderConfirmationPopup(path)));
+        popup.AddOption("Cancel", Callable.From(cancelUserFolderChange));
+        popup.Canceled += cancelUserFolderChange;
 
         SettingsMenu.Instance.Hide();
         popup.Show();
     }
+
+    private static void cancelUserFolderChange()
+    {
+        showCurrentUserFolder();
+
+        // It was only hidden for the popup
+        if (Shown)
+        {
+            SettingsMenu.Instance.Show();
+        }
+    }
+
+    /// <summary>
+    /// Puts the folder in use back into the setting after a change that didn't happen
+    /// </summary>
+    private static void showCurrentUserFolder() =>
+        // Once the setting is done changing to the other one
+        Callable.From(() => Instance.Settings.SetUserFolderPath.Value = Constants.USER_FOLDER).CallDeferred();
 
     /// <summary>
     /// Whether folder <paramref name="path"/> is <paramref name="folder"/> or somewhere inside it
@@ -386,16 +436,28 @@ public partial class SettingsManager : Node
             I18n.Tr("Restart And Copy"),
             Callable.From(() =>
             {
-                Rhythia.SaveProgress();
-                FileOperations.CopyDir(Constants.USER_FOLDER, destinationPath, true);
-                if (Path.GetFullPath(destinationPath) != Constants.DEFAULT_USER_FOLDER)
+                try
                 {
+                    Rhythia.SaveProgress();
+                    FileOperations.CopyDir(Constants.USER_FOLDER, destinationPath, true);
                     File.Delete(Path.Combine(destinationPath, "user_folder_path.txt"));
+
+                    // Only once everything is there. This also writes the file again if the new folder is the default one
+                    writeUserFolderPointer(destinationPath, Constants.USER_FOLDER);
                 }
+                catch (Exception exception)
+                {
+                    Logger.Error(exception);
+                    ToastNotification.Notify("Could not copy the user folder. Setting has not been changed.", 2);
+                    cancelUserFolderChange();
+                    return;
+                }
+
                 RestartGame();
             })
         );
-        popup.AddOption(I18n.Tr("Cancel"), Callable.From(popup.Hide));
+        popup.AddOption(I18n.Tr("Cancel"), Callable.From(cancelUserFolderChange));
+        popup.Canceled += cancelUserFolderChange;
 
         popup.Show();
     }

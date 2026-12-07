@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using util;
 
@@ -343,7 +344,9 @@ public partial class SoundManager : Node, ISkinnable
         }
 
         map.LocalOffset = Math.Clamp(map.LocalOffset + step, -500, 500);
-        MapManager.Update(map);
+
+        // Not MapManager.Update: the map list doesn't show offsets, and rebuilding it or waiting for the disk shows in a song
+        Task.Run(() => MapCache.UpdateMap(map));
 
         if (inGame)
         {

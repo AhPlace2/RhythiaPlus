@@ -106,7 +106,7 @@ public partial class Rhythia : Node
                 .EnumerateFiles($"{Constants.USER_FOLDER}/maps", $"*.*", SearchOption.AllDirectories)
                 .Where(f =>
                     !f.GetExtension().Equals(Constants.DEFAULT_MAP_EXT, StringComparison.CurrentCultureIgnoreCase)
-                    && MapParser.IsValidExt(f.GetExtension().ToLower())
+                    && MapParser.IsValidExt(f.GetExtension().ToLowerInvariant())
                 );
 
             await MapParser.BulkImport([.. nonConvertedMaps], notify: true, migrateLegacyMaps: true);
@@ -148,9 +148,9 @@ public partial class Rhythia : Node
 
                         foreach (string file in files)
                         {
-                            string ext = file.GetExtension();
+                            string ext = file.GetExtension().ToLowerInvariant();
 
-                            if (MapParser.IsValidExt(ext) || ext.ToLowerInvariant() == "zip")
+                            if (MapParser.IsValidExt(ext) || ext == "zip")
                             {
                                 maps.Add(file);
                             }

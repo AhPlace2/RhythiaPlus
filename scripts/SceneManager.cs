@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Godot;
 
 public partial class SceneManager : Node
@@ -74,6 +75,17 @@ public partial class SceneManager : Node
         backgroundContainer.Scale = Vector2.One / UiScale.Factor;
     }
 
+    /// <summary>
+    /// Waits until the main menu is on screen. Call on the main thread, where it also continues.
+    /// </summary>
+    public static async Task MenuShown()
+    {
+        while (Scene is not MainMenu)
+        {
+            await Task.Delay(250);
+        }
+    }
+
     public static void ReloadCurrentScene()
     {
         Load(activeScenePath, true);
@@ -137,6 +149,7 @@ public partial class SceneManager : Node
             if (pendingScene is Game)
             {
                 Game.StartQueued = false;
+                VideoBackground.ClosePrepared();
             }
 
             // Not kept in Scenes, so nothing else would free it

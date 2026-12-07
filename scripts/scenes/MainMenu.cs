@@ -171,6 +171,8 @@ public partial class MainMenu : BaseScene
             SettingsManager.Instance.Settings.VSyncMenus ? DisplayServer.VSyncMode.Adaptive : DisplayServer.VSyncMode.Disabled
         );
 
+        SettingsManager.ReportMissingUserFolder();
+
         // Apply any map selection that was deferred while menu was off-tree (e.g. import from another scene)
         MapInfo.ApplyPendingSelection();
 

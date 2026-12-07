@@ -207,7 +207,12 @@ public partial class LivePreview : Node3D
         applySpace(skin);
     }
 
-    private bool shown => IsVisibleInTree() && SettingsMenu.Instance?.WasSkinPreviewToggled != false;
+    /// <summary>
+    /// The preview has a viewport of its own, so it does not notice by itself when the settings are closed
+    /// </summary>
+    private bool shown =>
+        IsVisibleInTree()
+        && (SettingsMenu.Instance == null || (SettingsMenu.Instance.WasSkinPreviewToggled && SettingsMenu.Instance.IsVisibleInTree()));
 
     /// <summary>
     /// The shape of the game window, which the game lays the skin's background out for

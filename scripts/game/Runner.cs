@@ -149,6 +149,47 @@ public partial class Runner : Node3D
     }
 
     /// <summary>
+    /// The map's own video if it should play, with the player's own settings, also in replays. The file may not exist.
+    /// </summary>
+    private static string mapVideoPath(Attempt attempt) =>
+        SettingsManager.Instance.Settings.MapVideos && attempt.LibraryMap?.VideoOff != true ? MapUtil.VideoPath(attempt.Map) : null;
+
+    private static string skinVideoPath()
+    {
+        SkinProfile skin = SkinManager.Instance.Skin;
+
+        return skin.BackgroundLayers.Exists(layer => layer.Layer.File == BackgroundLayer.VIDEO) ? skin.BackgroundVideo : null;
+    }
+
+    /// <summary>
+    /// Opens the video that will play in <paramref name="attempt"/> while the scene still changes
+    /// </summary>
+    public static void PrepareVideo(Attempt attempt)
+    {
+        string mapVideo = mapVideoPath(attempt);
+
+        if (System.IO.File.Exists(mapVideo))
+        {
+            VideoBackground.Prepare(mapVideo, false);
+        }
+        else
+        {
+            VideoBackground.Prepare(skinVideoPath());
+        }
+    }
+
+    /// <summary>
+    /// Leaves the video open for the next attempt at the same map
+    /// </summary>
+    public void KeepVideo()
+    {
+        backgroundVideo?.Keep();
+        backgroundVideo = null;
+        mapVideo?.Keep();
+        mapVideo = null;
+    }
+
+    /// <summary>
     /// Shows the map's own video far behind the playfield, or else the skin's background picture or video with its
     /// moving shapes
     /// </summary>
@@ -158,15 +199,19 @@ public partial class Runner : Node3D
 
         SkinProfile skin = SkinManager.Instance.Skin;
 
-        // The player's own settings, also in replays
-        if (!NotesOnly && SettingsManager.Instance.Settings.MapVideos && Attempt.LibraryMap?.VideoOff != true)
+        if (!NotesOnly)
         {
-            mapVideo = VideoBackground.Open(MapUtil.VideoPath(Attempt.Map), false);
+            mapVideo = VideoBackground.Open(mapVideoPath(Attempt), false);
         }
 
-        if (mapVideo == null && skin.BackgroundVideo != null && skin.BackgroundLayers.Exists(layer => layer.Layer.File == BackgroundLayer.VIDEO))
+        if (mapVideo == null)
         {
-            backgroundVideo = VideoBackground.Open(skin.BackgroundVideo);
+            backgroundVideo = VideoBackground.Open(skinVideoPath());
+        }
+
+        if (!NotesOnly)
+        {
+            VideoBackground.ClosePrepared();
         }
 
         if (mapVideo == null && !BackgroundEffects.Wanted(skin))

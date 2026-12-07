@@ -15,6 +15,10 @@ public partial class Grid : MeshInstance3D, IUIComponent
 
     private static readonly PackedScene hit_feedback = GD.Load<PackedScene>("res://prefabs/hit_popup.tscn");
     private static readonly PackedScene miss_feedback = GD.Load<PackedScene>("res://prefabs/miss_icon.tscn");
+
+    // How much of the way to its new size the flashlight goes per second. What it was at 360 fps when it depended on them
+    private const double flashlight_speed = 4.5;
+
     private int hitPopups,
         missPopups;
 
@@ -78,7 +82,8 @@ public partial class Grid : MeshInstance3D, IUIComponent
     {
         foreach (FlashlightModifier mod in attempt.Modifiers.Where(mod => mod is FlashlightModifier))
         {
-            FlashlightSprite.PixelSize = (float)Mathf.Lerp(FlashlightSprite.PixelSize, mod.GetFlashlightSize(attempt), 0.0125);
+            FlashlightSprite.PixelSize = (float)
+                Mathf.Lerp(FlashlightSprite.PixelSize, mod.GetFlashlightSize(attempt), 1 - Math.Exp(-flashlight_speed * delta));
         }
     }
 

@@ -76,7 +76,8 @@ public partial class Note(int index, int millisecond, float x, float y) : IHitOb
             || attempt.IsReplay && replayLateness != -1 && isPastWindow(runner, replayLateness)
         )
         {
-            Hit(runner);
+            // With "always play" its sound was already played when the note arrived
+            Hit(runner, !attempt.Settings.AlwaysPlayHitSound);
         }
     }
 

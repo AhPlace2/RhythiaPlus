@@ -1,3 +1,5 @@
+using System;
+using System.Buffers.Binary;
 using System.Text;
 using Godot;
 
@@ -20,7 +22,7 @@ public class Audio
         }
         else if (isWav(buffer))
         {
-            stream = AudioStreamWav.LoadFromBuffer(buffer);
+            stream = plainWav(buffer) ?? AudioStreamWav.LoadFromBuffer(buffer);
         }
         else
         {
@@ -61,6 +63,80 @@ public class Audio
     private static bool isWav(byte[] buffer) =>
         buffer.Length >= 12 && Encoding.UTF8.GetString(buffer[0..4]) == "RIFF" && Encoding.UTF8.GetString(buffer[8..12]) == "WAVE";
 
+    /// <summary>
+    /// Loads an ordinary 16 bit wav, or returns null to leave it to Godot. Godot converts every sample twice, which takes
+    /// a fifth of a second for a whole song; these can be used as they are.
+    /// </summary>
+    private static AudioStreamWav plainWav(byte[] buffer)
+    {
+        ReadOnlySpan<byte> wav = buffer;
+        int channels = 0;
+        int rate = 0;
+        int at = 12;
+
+        while (at + 8 <= wav.Length)
+        {
+            ReadOnlySpan<byte> id = wav.Slice(at, 4);
+            long size = BinaryPrimitives.ReadUInt32LittleEndian(wav[(at + 4)..]);
+            int start = at + 8;
+
+            if (id.SequenceEqual("fmt "u8))
+            {
+                if (size < 16 || start + size > wav.Length)
+                {
+                    return null;
+                }
+
+                int format = BinaryPrimitives.ReadUInt16LittleEndian(wav[start..]);
+                int bits = BinaryPrimitives.ReadUInt16LittleEndian(wav[(start + 14)..]);
+                channels = BinaryPrimitives.ReadUInt16LittleEndian(wav[(start + 2)..]);
+                rate = BinaryPrimitives.ReadInt32LittleEndian(wav[(start + 4)..]);
+
+                if (format != 1 || bits != 16 || channels is not (1 or 2) || rate <= 0)
+                {
+                    return null;
+                }
+            }
+            else if (id.SequenceEqual("smpl"u8))
+            {
+                // Can say where to repeat
+                return null;
+            }
+            else if (id.SequenceEqual("data"u8))
+            {
+                // What comes after the samples can also say where to repeat
+                if (channels == 0 || wav[(int)Math.Min(start + size, wav.Length)..].IndexOf("smpl"u8) >= 0)
+                {
+                    return null;
+                }
+
+                int frame = channels * 2;
+                int length = (int)Math.Min(size, wav.Length - start) / frame * frame;
+
+                return length == 0
+                    ? null
+                    : new AudioStreamWav
+                    {
+                        Format = AudioStreamWav.FormatEnum.Format16Bits,
+                        Stereo = channels == 2,
+                        MixRate = rate,
+                        Data = buffer[start..(start + length)],
+                    };
+            }
+
+            long next = start + size + (size & 1);
+
+            if (next > wav.Length)
+            {
+                return null;
+            }
+
+            at = (int)next;
+        }
+
+        return null;
+    }
+
     public static AudioStream LoadFromFile(string path)
     {
         AudioStream stream;
@@ -76,7 +152,7 @@ public class Audio
         {
             ".mp3" => AudioStreamMP3.LoadFromFile(path),
             ".ogg" => AudioStreamOggVorbis.LoadFromFile(path),
-            ".wav" => AudioStreamWav.LoadFromFile(path),
+            ".wav" => LoadStream(System.IO.File.ReadAllBytes(path)),
             _ => Quiet(),
         };
 

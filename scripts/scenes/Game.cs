@@ -371,12 +371,14 @@ public partial class Game : BaseScene
 
         Attempt = new(parsedMap, speed, startFrom, cameraMode, mods, players, replays) { LibraryMap = libraryMap };
 
+        Runner.PrepareVideo(Attempt);
         SceneManager.Load("res://scenes/game.tscn");
     }
 
     public void Restart()
     {
         Runner.Fail();
+        Runner.KeepVideo();
         Runner.Stop(false);
 
         var oldAttempt = Attempt;

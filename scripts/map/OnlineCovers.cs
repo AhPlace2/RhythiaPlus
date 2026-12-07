@@ -20,7 +20,9 @@ public static class OnlineCovers
     {
         load();
 
-        return mapName != null && covers.TryGetValue(mapName, out string url) ? url : null;
+        return mapName != null && covers.TryGetValue(mapName, out string url) && Uri.TryCreate(url, UriKind.Absolute, out Uri uri)
+            ? uri.AbsoluteUri
+            : null;
     }
 
     public static void Remember(string mapName, string url)
@@ -31,6 +33,9 @@ public static class OnlineCovers
         }
 
         load();
+
+        // Some links have spaces in them, which Discord does not accept
+        url = uri.AbsoluteUri;
 
         if (covers.TryGetValue(mapName, out string known) && known == url)
         {
@@ -55,7 +60,7 @@ public static class OnlineCovers
     {
         try
         {
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(covers));
+            FileOperations.WriteSafely(FilePath, JsonSerializer.Serialize(covers));
         }
         catch (Exception exception)
         {

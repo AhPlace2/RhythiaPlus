@@ -1097,6 +1097,8 @@ public partial class BrowseMenu : Panel
             updateCardStates(map);
             updateDownloadUi();
 
+            Map decoded;
+
             await import_lock.WaitAsync();
 
             try
@@ -1104,21 +1106,24 @@ public partial class BrowseMenu : Panel
                 // The map is named after this file. Community names come from the song, so another map can have the same one
                 string name = map.Source == MapSource.Community ? freeMapName(map.LibraryName) : map.LibraryName;
                 string importPath = path = await writeTempMapFile(name, extension, data);
-                Map decoded =
+                decoded =
                     await Task.Run(() => decodeDownloadedMap(importPath, map.Explicit))
                     ?? throw new InvalidOperationException("Map file could not be read");
-
-                MapCache.Load(false);
-                MapList.Instance?.UpdateMaps();
-                SoundManager.UpdateJukeboxQueue();
-
-                map.LibraryMap = MapManager.Maps.FirstOrDefault(other => other.Name == decoded.Name) ?? findLibraryMap(map);
-                OnlineCovers.Remember(map.LibraryMap?.Name ?? decoded.Name, map.Image);
             }
             finally
             {
                 import_lock.Release();
             }
+
+            // The map is saved. Reloading the library takes a moment, which would show in a song
+            await SceneManager.MenuShown();
+
+            MapCache.Load(false);
+            MapList.Instance?.UpdateMaps();
+            SoundManager.UpdateJukeboxQueue();
+
+            map.LibraryMap = MapManager.Maps.FirstOrDefault(other => other.Name == decoded.Name) ?? findLibraryMap(map);
+            OnlineCovers.Remember(map.LibraryMap?.Name ?? decoded.Name, map.Image);
 
             Map libraryMap = map.LibraryMap;
             string message = string.Format(util.I18n.LocaleCulture, util.I18n.Tr("Downloaded {0}"), map.Title);
@@ -1233,6 +1238,12 @@ public partial class BrowseMenu : Panel
             }
 
             AudioStream stream = util.Audio.LoadStream(audio);
+
+            if (stream == null || stream.GetLength() <= 0)
+            {
+                throw new InvalidOperationException("Map audio can't be played");
+            }
+
             SoundManager.PlayPreview(stream, stream.GetLength() * preview_start);
             updatePreviewUi();
 

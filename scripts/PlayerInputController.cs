@@ -78,6 +78,10 @@ public partial class PlayerInputController : Node
         Key physical = keyOf(key);
         var settings = SettingsManager.Instance.Settings;
 
+        // Releasing a key always counts, so nothing stays held
+        if (key.Pressed && isMeantForMenu(physical, settings))
+            return;
+
         if (physical == SettingsProfile.ParseKey(settings.KeyQuit, Key.R))
         {
             if (key.Pressed)
@@ -131,6 +135,22 @@ public partial class PlayerInputController : Node
         {
             OnTogglePushback?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// Whether a key is typed into a text field or pressed while the settings are open, where only the pause key still
+    /// does something
+    /// </summary>
+    private bool isMeantForMenu(Key physical, SettingsProfile settings)
+    {
+        bool typing = GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit;
+
+        if (physical == SettingsProfile.ParseKey(settings.KeyPause, Key.Escape))
+        {
+            return typing && physical != Key.Escape;
+        }
+
+        return typing || SettingsManager.Shown;
     }
 
     private static Key keyOf(InputEventKey key) => key.PhysicalKeycode != Key.None ? key.PhysicalKeycode : key.Keycode;

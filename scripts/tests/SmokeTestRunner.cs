@@ -103,6 +103,16 @@ public partial class SmokeTestRunner : Node
         tests.Add(("A new profile can't take an existing name", profileNameTaken));
         tests.Add(("Saving leaves a skin's config as its author wrote it", skinConfigKept));
         tests.Add(("A run ends on the results screen even if its score can't be saved", scoreSaveFails));
+        tests.Add(("One broken map doesn't stop the library from loading, and uppercase map files are read", librarySync));
+        tests.Add(("The user folder only changes once the game restarts", userFolderCancel));
+        tests.Add(("Deleting the selected map in Browse stays in Browse", deleteFromBrowse));
+        tests.Add(("Changing the skin works after the map list was a grid", skinChangeAfterGrid));
+        tests.Add(("A toast can start with a very long word", longToast));
+        tests.Add(("Cover links with spaces are escaped for Discord", coverLinks));
+        tests.Add(("Wav songs load like Godot loads them", wavSongs));
+        tests.Add(("In a song, keys typed into menus and finished imports are left alone", keysWhileTyping));
+        tests.Add(("Scrolling the map offset in a song saves it without rebuilding the map list", mapOffsetSaved));
+        tests.Add(("The settings preview stops when the settings close", previewStops));
         tests.Add(("Reloading the library keeps the maps the menus show", libraryReload));
         tests.Add(("Restarting right as a song ends stays in the game", restartAtTheEnd));
         tests.Add(("A new song shows its cover on Home, but not on other tabs", nowPlayingPopup));
@@ -635,6 +645,8 @@ public partial class SmokeTestRunner : Node
 
         SettingsItem<string> source = SettingsManager.Instance.Settings.BrowseSource;
         HashSet<string> installed = [.. MapManager.Maps.Select(map => map.Name)];
+        // Not all of them have to be maps
+        string[] foldersBefore = Directory.GetDirectories(MapUtil.MapsFolder);
         Panel browse = await openMenu("Browse");
         await click(findButton(browse, "Maps"));
 
@@ -672,7 +684,7 @@ public partial class SmokeTestRunner : Node
             await click(card);
             await waitUntil(() => SoundManager.PreviewPlaying, 60, "the Community preview never played");
             string[] folders = Directory.GetDirectories(MapUtil.MapsFolder);
-            check(folders.All(folder => installed.Contains(Path.GetFileName(folder))), "listening to a preview added a map folder");
+            check(folders.All(foldersBefore.Contains), "listening to a preview added a map folder");
 
             await moveMouse(card.GetGlobalRect().GetCenter());
             await seconds(0.4);
@@ -1543,7 +1555,14 @@ public partial class SmokeTestRunner : Node
             await inTime("after a jump ahead");
             runner.Seek(before);
             await inTime("after a jump back");
+
+            VideoBackground kept = background().MapVideo;
+            Game.Instance.Restart();
+            await waitUntil(() => runner.Playing && Game.Attempt.Hits > 0, 30, "the map did not restart");
+            check(background().MapVideo == kept && !kept.Closed, "the video was opened again for a restart");
+            await inTime("after a restart");
             await leaveGame();
+            check(kept.Closed, "the video stayed open after the game");
 
             await play(map, 1.5, [new AutoplayModifier()]);
             await waitUntil(() => Game.Instance.Runner.Playing && Game.Attempt.Hits > 0, 30, "the map did not start");
@@ -2263,6 +2282,397 @@ public partial class SmokeTestRunner : Node
         }
     }
 
+    /// <summary>
+    /// Writes the files of a small map without a song into <paramref name="folder"/>
+    /// </summary>
+    private static void writeMapFolder(string folder, string title)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(
+            $"{folder}/metadata.json",
+            $$"""
+            {"ID": "x", "Artist": "Smoke", "Title": "{{title}}", "Mappers": ["Mapper"], "Difficulty": 1, "DifficultyName": "Easy",
+            "Length": 1000, "HasAudio": false, "HasCover": false, "HasVideo": false, "AudioExt": "mp3"}
+            """
+        );
+        // Version, one note, then the note itself: time, whole positions, x and y
+        File.WriteAllBytes($"{folder}/objects.phxmo", [12, 0, 0, 0, 1, 0, 0, 0, 232, 3, 0, 0, 0, 1, 1]);
+    }
+
+    private Task librarySync()
+    {
+        string[] names = ["smoke-sync-broken", "smoke-sync-changed", "smoke-sync-new", "smoke-sync-empty"];
+        string upper = $"{Constants.USER_FOLDER}/cache/SMOKE-UPPER.PHXM";
+        string folder(int index) => $"{MapUtil.MapsFolder}/{names[index]}";
+        Map find(int index) => MapManager.Maps.Find(map => map.Name == names[index]);
+        int updates = 0;
+        void count(Map map) => updates++;
+        MapManager.MapUpdated += count;
+
+        try
+        {
+            int before = MapManager.Maps.Count;
+            writeMapFolder(folder(0), "Broken later");
+            writeMapFolder(folder(1), "Before");
+            MapCache.Load(true);
+            check(find(0) != null && find(1) != null, "new map folders were not added");
+
+            // The broken one is synced first
+            File.Delete($"{folder(0)}/objects.phxmo");
+            writeMapFolder(folder(1), "After");
+            writeMapFolder(folder(2), "New");
+            Directory.CreateDirectory(folder(3));
+            MapCache.Load(true);
+            check(find(0) == null, "a map without notes stayed in the library");
+            check(Directory.Exists(folder(0)), "the files of the broken map were deleted");
+            check(find(1)?.Title == "After", "a changed map was not updated after a broken one");
+            check(find(2) != null, "a new map was not added after a broken one");
+            check(MapManager.Maps.Count == before + 2, $"{MapManager.Maps.Count - before} maps were added, not 2");
+
+            updates = 0;
+            _ = new Map("", [new Note(0, 1000, 0, 0)], null, "", "Ti\u0007tle");
+            check(updates == 0, "reading a map told the menus that the library changed");
+
+            ZipFile.CreateFromDirectory(folder(2), upper);
+            check(MapParser.Decode(upper)?.Title == "New", "a map file with an uppercase extension was not read");
+        }
+        finally
+        {
+            MapManager.MapUpdated -= count;
+            File.Delete(upper);
+
+            foreach (string name in names.Append("SMOKE-UPPER"))
+            {
+                if (Directory.Exists($"{MapUtil.MapsFolder}/{name}"))
+                {
+                    Directory.Delete($"{MapUtil.MapsFolder}/{name}", true);
+                }
+            }
+
+            MapCache.Load(true);
+            MapList.Instance?.UpdateMaps();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task userFolderCancel()
+    {
+        string pointer = File.ReadAllText(Constants.USER_FOLDER_POINTER);
+        string other = Directory.CreateTempSubdirectory("rhythia-smoke-").FullName;
+        var setting = SettingsManager.Instance.Settings.SetUserFolderPath;
+        static OptionPopup shown() => SceneManager.Root.GetChildren().OfType<OptionPopup>().LastOrDefault(popup => popup.Shown);
+
+        try
+        {
+            SettingsMenu.Instance.ShowMenu();
+            setting.Value = other;
+            await waitUntil(() => shown() != null, 5, "the popup did not show");
+            check(File.ReadAllText(Constants.USER_FOLDER_POINTER) == pointer, "the folder changed before the choice");
+
+            shown().Options["Cancel"].EmitSignal(BaseButton.SignalName.Pressed);
+            await frame();
+            await frame();
+            check(setting.Value == Constants.USER_FOLDER, $"the setting still shows {setting.Value}");
+            check(File.ReadAllText(Constants.USER_FOLDER_POINTER) == pointer, "the folder changed though it was cancelled");
+            check(SettingsMenu.Instance.Visible, "the settings did not come back");
+
+            setting.Value = other;
+            await waitUntil(() => shown() != null, 5, "the popup did not show again");
+            await pressKey(Key.Escape);
+            await frame();
+            check(setting.Value == Constants.USER_FOLDER, $"after Escape the setting shows {setting.Value}");
+            check(File.ReadAllText(Constants.USER_FOLDER_POINTER) == pointer, "the folder changed though it was closed with Escape");
+        }
+        finally
+        {
+            File.WriteAllText(Constants.USER_FOLDER_POINTER, pointer);
+            SettingsMenu.Instance.HideMenu();
+            Directory.Delete(other);
+        }
+    }
+
+    private async Task deleteFromBrowse()
+    {
+        string name = "smoke-delete";
+        writeMapFolder($"{MapUtil.MapsFolder}/{name}", "Delete");
+
+        try
+        {
+            MapCache.Load(true);
+            MapList.Instance.UpdateMaps();
+            Map map = MapManager.Maps.Find(map => map.Name == name);
+            MapList.Instance.Select(map, false);
+            await openMenu("Browse");
+
+            MapManager.Delete(map);
+            await seconds(0.5);
+            check(((MainMenu)SceneManager.Scene).CurrentMenu.Name == "Browse", "deleting the selected map left Browse");
+            check(MapManager.Selected.Value?.Name != name, "the deleted map is still selected");
+        }
+        finally
+        {
+            if (Directory.Exists($"{MapUtil.MapsFolder}/{name}"))
+            {
+                Directory.Delete($"{MapUtil.MapsFolder}/{name}", true);
+                MapCache.Load(true);
+            }
+        }
+    }
+
+    private async Task skinChangeAfterGrid()
+    {
+        await openMenu("Play");
+        MapList list = MapList.Instance;
+        MapList.ListLayout layout = list.Layout;
+        bool reached = false;
+        void last(SkinProfile skin) => reached = true;
+
+        try
+        {
+            list.UpdateLayout(MapList.ListLayout.Grid);
+            await seconds(0.3);
+            list.UpdateLayout(MapList.ListLayout.List);
+            await seconds(0.3);
+
+            SkinManager.Instance.Loaded += last;
+            SkinManager.Instance.EmitSignal(SkinManager.SignalName.Loaded, SkinManager.Instance.Skin);
+            check(reached, "a skin change stopped at a map button that no longer exists");
+        }
+        finally
+        {
+            SkinManager.Instance.Loaded -= last;
+            list.UpdateLayout(layout);
+        }
+    }
+
+    private async Task longToast()
+    {
+        Task toast = ToastNotification.Notify(new string('W', 300), 1, autoTraslate: false);
+        await frame();
+        check(!toast.IsFaulted, $"a long first word failed: {toast.Exception?.InnerException?.Message}");
+    }
+
+    private Task coverLinks()
+    {
+        try
+        {
+            OnlineCovers.Remember("smoke-cover", "https://static.rhythia.com/a b.png");
+            check(OnlineCovers.Get("smoke-cover") == "https://static.rhythia.com/a%20b.png", $"the link is {OnlineCovers.Get("smoke-cover")}");
+            OnlineCovers.Remember("smoke-cover", "https://static.rhythia.com/a%20b.png");
+            check(OnlineCovers.Get("smoke-cover") == "https://static.rhythia.com/a%20b.png", "a link was escaped twice");
+        }
+        finally
+        {
+            OnlineCovers.Forget("smoke-cover");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task wavSongs()
+    {
+        static byte[] wav(int channels, int bits, byte[] samples, bool loop = false)
+        {
+            using MemoryStream stream = new();
+            using BinaryWriter writer = new(stream);
+            writer.Write("RIFF"u8);
+            writer.Write(0);
+            writer.Write("WAVEfmt "u8);
+            writer.Write(16);
+            writer.Write((short)1);
+            writer.Write((short)channels);
+            writer.Write(44100);
+            writer.Write(44100 * channels * bits / 8);
+            writer.Write((short)(channels * bits / 8));
+            writer.Write((short)bits);
+            // An odd length is followed by an empty byte
+            writer.Write("LIST"u8);
+            writer.Write(3);
+            writer.Write(new byte[4]);
+            writer.Write("data"u8);
+            writer.Write(samples.Length);
+            writer.Write(samples);
+
+            if (loop)
+            {
+                writer.Write("smpl"u8);
+                writer.Write(60);
+                writer.Write(new byte[28]);
+                writer.Write(1);
+                writer.Write(new byte[8]);
+                writer.Write(0);
+                writer.Write(10);
+                writer.Write(500);
+                writer.Write(new byte[4]);
+            }
+
+            writer.Flush();
+            return stream.ToArray();
+        }
+
+        byte[] samples = new byte[48000];
+        new Random(3).NextBytes(samples);
+
+        foreach ((int channels, int bits, bool loop) in new[] { (1, 16, false), (2, 16, false), (2, 8, false), (2, 24, false), (2, 16, true) })
+        {
+            byte[] file = wav(channels, bits, samples, loop);
+            var ours = (AudioStreamWav)util.Audio.LoadStream(file);
+            AudioStreamWav godot = AudioStreamWav.LoadFromBuffer(file);
+            string kind = $"{channels} channels with {bits} bits{(loop ? " and a loop" : "")}";
+            check(ours.Format == godot.Format && ours.Stereo == godot.Stereo && ours.MixRate == godot.MixRate, $"{kind}: another format");
+            check(ours.LoopMode == godot.LoopMode && ours.LoopEnd == godot.LoopEnd, $"{kind}: another loop");
+            check(Math.Abs(ours.GetLength() - godot.GetLength()) < 0.0001, $"{kind}: {ours.GetLength()}s instead of {godot.GetLength()}s");
+            check(
+                ours.Data.Length == godot.Data.Length && ours.Data.Zip(godot.Data).Count(pair => pair.First != pair.Second) < ours.Data.Length / 100,
+                $"{kind}: other samples"
+            );
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task keysWhileTyping()
+    {
+        var settings = SettingsManager.Instance.Settings;
+        bool pushback = settings.Pushback.Value;
+        LineEdit field = new() { Name = "SmokeField" };
+
+        try
+        {
+            await play(pickMap(), 1, [new AutoplayModifier(), new FlashlightModifier()]);
+            Runner runner = Game.Instance.Runner;
+            await waitUntil(() => runner.Playing && Game.Attempt.Hits > 0, 30, "the map did not start");
+
+            await pressKey(Key.P);
+            check(settings.Pushback.Value != pushback, "the pushback key does nothing");
+            await pressKey(Key.P);
+
+            Game.Instance.AddChild(field);
+            field.GrabFocus();
+            await pressKey(Key.P);
+            check(settings.Pushback.Value == pushback, "typing into a text field changed pushback");
+            field.QueueFree();
+            await frame();
+
+            SettingsMenu.Instance.ShowMenu();
+            await pressKey(Key.P);
+            check(settings.Pushback.Value == pushback, "a key changed pushback behind the settings");
+            SettingsMenu.Instance.HideMenu();
+            await frame();
+
+            // An import that finishes now must leave the song alone
+            AudioStream song = SoundManager.Song.Stream;
+            Map other = MapManager.Maps.Find(map => map.Name != Game.Attempt.Map.Name);
+            MapParser.Instance.EmitSignal(MapParser.SignalName.MapsImportFinished, new[] { other });
+            await seconds(0.5);
+            check(SoundManager.Song.Stream == song && SoundManager.Song.Playing, "an import replaced the song that is being played");
+
+            // The flashlight changes as fast at any frame rate
+            runner.Pause(false);
+            Grid grid = runner.Renderers.Count > 0 ? descendants<Grid>(Game.Instance).First() : null;
+            float after(int fps)
+            {
+                grid.FlashlightSprite.PixelSize = 0.1f;
+
+                for (int i = 0; i < fps / 2; i++)
+                {
+                    grid.Process(1.0 / fps, Game.Attempt);
+                }
+
+                return grid.FlashlightSprite.PixelSize;
+            }
+
+            check(Math.Abs(after(60) - after(360)) < 0.0005, $"the flashlight is {after(60)} at 60 fps and {after(360)} at 360 fps");
+        }
+        finally
+        {
+            settings.Pushback.Value = pushback;
+            SettingsMenu.Instance.HideMenu();
+            await leaveGame();
+        }
+    }
+
+    private async Task mapOffsetSaved()
+    {
+        Map map = pickMap();
+        int before = map.LocalOffset;
+        int updates = 0;
+        void count(Map updated) => updates++;
+
+        await play(map, 1, [new AutoplayModifier()]);
+        await waitUntil(() => Game.Instance.Runner.Playing && Game.Attempt.Hits > 0, 30, "the map did not start");
+        MapManager.MapUpdated += count;
+
+        try
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                GetViewport()
+                    .PushInput(
+                        new InputEventMouseButton
+                        {
+                            ButtonIndex = before > 0 ? MouseButton.WheelDown : MouseButton.WheelUp,
+                            Pressed = true,
+                            ShiftPressed = true,
+                            AltPressed = true,
+                        }
+                    );
+                await frame();
+            }
+
+            int wanted = before > 0 ? before - 5 : before + 5;
+            check(map.LocalOffset == wanted && Game.Attempt.Map.LocalOffset == wanted, $"the offset is {map.LocalOffset}, not {wanted}");
+            check(updates == 0, $"the map list was rebuilt {updates} times");
+            await waitUntil(() => DatabaseService.Connection.Get<Map>(map.Id).LocalOffset == wanted, 2, "the offset was not saved");
+        }
+        finally
+        {
+            MapManager.MapUpdated -= count;
+            map.LocalOffset = before;
+            MapManager.Update(map);
+            await leaveGame();
+        }
+    }
+
+    private async Task previewStops()
+    {
+        SettingsMenu menu = SettingsMenu.Instance;
+        bool toggled = menu.WasSkinPreviewToggled;
+        LivePreview preview = descendants<LivePreview>(menu).First();
+        int starts = 0;
+        void count() => starts++;
+
+        try
+        {
+            menu.ShowMenu();
+
+            if (!toggled)
+            {
+                menu.ToggleSkinPreview();
+            }
+
+            await seconds(0.5);
+            preview.Restarted += count;
+            menu.HideMenu();
+            await seconds(0.6);
+            menu.ShowMenu();
+            await seconds(0.3);
+            check(starts == 1, "the preview kept running while the settings were closed");
+        }
+        finally
+        {
+            preview.Restarted -= count;
+
+            if (menu.WasSkinPreviewToggled != toggled)
+            {
+                menu.ToggleSkinPreview();
+            }
+
+            menu.HideMenu();
+        }
+    }
+
     private async Task libraryReload()
     {
         Map map = pickMap();
@@ -2645,17 +3055,32 @@ public partial class SmokeTestRunner : Node
     {
         await openMenu("Home");
 
+        // Toasts still sliding in when the scene changes must not hold up the ones after them
+        for (int i = 0; i < 4; i++)
+        {
+            _ = ToastNotification.Notify("Smoke test toast before a song", 1, false, false);
+        }
+
+        await play(pickMap(), 1, [new AutoplayModifier()]);
+        await leaveGame();
+        check(
+            !descendants<PanelContainer>(SceneManager.Scene)
+                .Any(panel => panel.Name.ToString().StartsWith("NotificationToast_", StringComparison.Ordinal)),
+            "toasts from before the song are still there"
+        );
+
         bool clicked = false;
         _ = ToastNotification.Notify("Smoke test toast", 0, false, false, () => clicked = true);
-
-        // The toast slides in from the right
-        await seconds(1);
 
         PanelContainer toast = descendants<PanelContainer>(SceneManager.Scene)
             .LastOrDefault(panel =>
                 panel.Name.ToString().StartsWith("NotificationToast_", StringComparison.Ordinal) && panel.MouseFilter == Control.MouseFilterEnum.Stop
             );
-        check(toast != null && rectVisible(toast), "clickable toast is not on screen");
+        check(toast != null, "there is no clickable toast");
+
+        // It slides in from the right, later if toasts of the tests before are still moving
+        await seconds(1);
+        await waitUntil(() => rectVisible(toast), 4, "clickable toast is not on screen");
 
         await click(toast);
         check(clicked, "clicking the toast did not run its action");
@@ -3272,7 +3697,8 @@ public partial class SmokeTestRunner : Node
             passed,
             firstScoring(timings, notes, bonus * Scoring.SpeedBonus(speed)),
             Math.Floor((float)hits / timings.Length * 10000) / 100,
-            1000,
+            // December 6, 2026: modifiers have counted since the 4th
+            1796515200,
             timings.Length * 100,
             notes * 100,
             speed,
@@ -3406,6 +3832,26 @@ public partial class SmokeTestRunner : Node
             check(
                 !Leaderboard.Load(name, times).Valid && File.ReadAllBytes($"{path}.corrupted").SequenceEqual(once[..^5]),
                 "a broken file was not kept"
+            );
+
+            // From before modifiers counted, so the bonus is not in the old score. Converted by versions that did not know that
+            Leaderboard.Score early = oldScore($"{name}_early", new float[notes], notes, true, 1) with
+            {
+                Time = 1000,
+            };
+            early.Modifiers = new() { ["Hardrock"] = true };
+            cleanUp();
+            Leaderboard earlier = new() { MapID = name, Path = path };
+            earlier.Add(early);
+            earlier.Add(early with { AttemptID = $"{name}_wrong", OldValue = early.Value, Value = 900_000, Estimated = true, ScoringVersion = 2 });
+            earlier.Save();
+
+            // The first load converts, the second finds nothing left to convert and looks at the estimates
+            Leaderboard.Load(name, times);
+            earlier = Leaderboard.Load(name, times);
+            check(
+                earlier.Scores.Count == 2 && earlier.Scores.All(score => score.Value == 1_080_000 && score.Grade == "S+"),
+                $"scores from before modifiers counted became {string.Join(" and ", earlier.Scores.Select(score => score.Value))}"
             );
 
             // Estimates against what each play is really worth

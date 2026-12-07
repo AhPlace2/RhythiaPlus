@@ -1,4 +1,4 @@
-extends Object
+extends RefCounted
 class_name ObjParse
 
 const debug: bool = false

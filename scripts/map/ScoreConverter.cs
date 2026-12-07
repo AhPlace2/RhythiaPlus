@@ -19,6 +19,9 @@ public static class ScoreConverter
     // Over the hit window, late hits lose about twice as much now as they did before
     private const double timing_loss_change = 2;
 
+    // 2026-12-04 22:36:41 UTC. Until then the bonus of modifiers was shown but never counted
+    private const double modifiers_counted_since = 1796423801;
+
     // Where the misses were isn't saved, only how many. Estimates average this many random ways to place them,
     // in this many groups per miss: people rarely miss every note on its own.
     private const int estimate_layouts = 9;
@@ -166,8 +169,14 @@ public static class ScoreConverter
     {
         List<Leaderboard.Score> scores = leaderboard.Scores;
 
-        if (Rhythia.Modifiers.Length == 0 || scores.All(score => score.ScoringVersion >= Scoring.VERSION))
+        if (Rhythia.Modifiers.Length == 0)
         {
+            return;
+        }
+
+        if (scores.All(score => score.ScoringVersion >= Scoring.VERSION))
+        {
+            repairEstimates(leaderboard, noteTimes);
             return;
         }
 
@@ -212,6 +221,43 @@ public static class ScoreConverter
 
         scores.Sort(new Leaderboard.ScoreComparer());
         leaderboard.Save();
+    }
+
+    /// <summary>
+    /// Estimates again what was estimated as if the bonus of its modifiers had been counted, which gave too little.
+    /// The same score always gets the same estimate, so this only changes a leaderboard once.
+    /// </summary>
+    private static void repairEstimates(Leaderboard leaderboard, int[] noteTimes)
+    {
+        List<Leaderboard.Score> scores = leaderboard.Scores;
+        bool changed = false;
+
+        for (int i = 0; i < scores.Count && noteTimes?.Length > 0; i++)
+        {
+            Leaderboard.Score score = scores[i];
+
+            if (!score.Estimated || score.OldValue == 0 || score.Time >= modifiers_counted_since || modifierBonus(score) == 1)
+            {
+                continue;
+            }
+
+            (ulong value, string grade) = Estimate(score, noteTimes.Length, noteTimes);
+
+            if (value == score.Value && grade == score.Grade)
+            {
+                continue;
+            }
+
+            (score.Value, score.Grade) = (value, grade);
+            scores[i] = score;
+            changed = true;
+        }
+
+        if (changed)
+        {
+            scores.Sort(new Leaderboard.ScoreComparer());
+            leaderboard.Save();
+        }
     }
 
     /// <summary>
@@ -374,7 +420,7 @@ public static class ScoreConverter
 
     private static double estimate(Leaderboard.Score score, int notes, int judged, int misses, int layout)
     {
-        double bonus = modifierBonus(score) * Scoring.SpeedBonus(score.Speed);
+        double bonus = (score.Time < modifiers_counted_since ? 1 : modifierBonus(score)) * Scoring.SpeedBonus(score.Speed);
         int groups = (int)Math.Ceiling(misses * groups_per_miss);
 
         // The more groups, the more the misses cost. Use fewer if the old score was too high for this many.
