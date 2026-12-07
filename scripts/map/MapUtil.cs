@@ -13,6 +13,12 @@ internal static class MapUtil
     public static string VideoPath(Map map) => $"{map.FolderPath}/video.mp4";
 
     /// <summary>
+    /// The folder with the map's files. Maps can be sorted into folders of their own inside the maps folder
+    /// </summary>
+    public static string ContentFolder(Map map) =>
+        !string.IsNullOrEmpty(map.FolderPath) && Path.GetFileName(map.FolderPath) == map.Name ? map.FolderPath : $"{MapsFolder}/{map.Name}";
+
+    /// <summary>
     /// The library folder of the map called <paramref name="name"/>, or null if that name does not give it a folder of
     /// its own: a blank name is the maps folder itself, and deleting that would delete every map
     /// </summary>

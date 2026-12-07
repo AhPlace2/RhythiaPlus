@@ -168,16 +168,24 @@ public partial class Results : BaseScene
 
     public override void _Input(InputEvent @event)
     {
-        if (@event is InputEventKey eventKey && eventKey.Pressed)
+        // The settings can be open on top, where Escape closes them and other keys are typed or bound
+        if (SettingsManager.Shown)
         {
-            switch (eventKey.PhysicalKeycode)
+            return;
+        }
+
+        if (@event is InputEventKey { Pressed: true, Echo: false } eventKey)
+        {
+            Key key = PlayerInputController.KeyOf(eventKey);
+
+            if (key == SettingsProfile.ParseKey(settings.KeyRestart, Key.Quoteleft))
             {
-                case Key.Escape:
-                    Stop();
-                    break;
-                case Key.Quoteleft:
-                    Replay();
-                    break;
+                Replay();
+            }
+            // Escape always leaves, also when another key pauses the game
+            else if (key == Key.Escape || key == SettingsProfile.ParseKey(settings.KeyPause, Key.Escape))
+            {
+                Stop();
             }
         }
         else if (@event is InputEventMouseButton eventMouseButton && eventMouseButton.Pressed)

@@ -135,6 +135,9 @@ jobs:
           cp -r licenses "builds/Windows Desktop/"
           cp -r licenses "builds/Linux x86_64/"
           zip -r builds/macOS/RhythiaPlus.zip licenses
+          # Start the game with OpenGL, for graphics cards that have trouble with the normal renderer
+          cp installer/launchers/*.bat "builds/Windows Desktop/"
+          install -m 755 installer/launchers/compatibility-mode.sh "builds/Linux x86_64/"
           (cd "builds/Windows Desktop" && zip -r "$GITHUB_WORKSPACE/dist/windows.zip" .)
           (cd "builds/Linux x86_64" && zip -r "$GITHUB_WORKSPACE/dist/linux.zip" .)
           cp builds/macOS/RhythiaPlus.zip dist/macos.zip

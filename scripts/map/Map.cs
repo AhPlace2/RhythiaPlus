@@ -157,7 +157,7 @@ public partial class Map : RefCounted
     {
         try
         {
-            notes = MapParser.DecodePHXMO($"{MapUtil.MapsFolder}/{Name}/objects.phxmo");
+            notes = MapParser.DecodePHXMO($"{MapUtil.ContentFolder(this)}/objects.phxmo");
             return notes;
         }
         catch
@@ -194,7 +194,7 @@ public partial class Map : RefCounted
     public readonly record struct LoadedImage(Texture2D Texture, Color? Color);
 
     [Ignore]
-    public string CoverPath => $"{MapUtil.MapsFolder}/{Name}/cover.png";
+    public string CoverPath => $"{MapUtil.ContentFolder(this)}/cover.png";
 
     [Ignore]
     public bool CoverNeedsLoading => LoadedCover == DefaultCover && File.Exists(CoverPath);

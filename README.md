@@ -128,6 +128,14 @@ The macOS build is not signed, so macOS blocks it the first time:
 
 On macOS 14 and older you can also right-click the app and choose **Open**.
 
+### Invisible notes or a flickering picture?
+
+Some graphics cards, mostly older Intel ones, have trouble with the normal renderer. Compatibility mode draws with OpenGL instead:
+
+- **Windows:** run `RhythiaPlus (Compatibility mode).bat` next to the game, or the Start Menu shortcut of the same name if you used the installer.
+- **Linux:** run `./compatibility-mode.sh` next to the game.
+- **macOS:** start the app in Terminal with `open RhythiaPlus.app --args --rendering-method gl_compatibility --rendering-driver opengl3`.
+
 ---
 
 ## Coming from Rhythia

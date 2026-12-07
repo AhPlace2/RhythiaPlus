@@ -280,38 +280,18 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
         void applyStartFrom(string input = null, bool seek = true)
         {
-            input ??= startFromEdit.Text == "" ? startFromEdit.PlaceholderText : startFromEdit.Text;
+            double value;
 
-            double value = 0;
-
-            // Accepted formats: "m:ss", plain seconds ("12.5"), or an explicit percentage of the map ("50%")
-            string trimmed = input.Trim();
-
-            if (trimmed.EndsWith('%'))
+            // The box shows whole seconds. Leaving it unchanged must not round the time that was set
+            if (input == null && startFromEdit.Text == util.String.FormatTime(Lobby.StartFrom / 1000))
             {
-                if (double.TryParse(trimmed.TrimEnd('%'), CultureInfo.InvariantCulture, out double percent))
-                {
-                    value = percent / 100 * Map.Length / 1000;
-                }
+                value = Math.Clamp(Lobby.StartFrom, 0, Map.Length);
             }
             else
             {
-                string[] split = input.Split(":");
-
-                split.Reverse();
-
-                if (split.Length > 1 && split[1].IsValidFloat())
-                {
-                    value += 60 * split[1].ToFloat();
-                }
-
-                if (double.TryParse(split[0], CultureInfo.InvariantCulture, out double inputValue))
-                {
-                    value += inputValue;
-                }
+                input ??= startFromEdit.Text == "" ? startFromEdit.PlaceholderText : startFromEdit.Text;
+                value = util.Misc.ParseTimeInput(input, Map.Length);
             }
-
-            value = Math.Clamp(value * 1000, 0, Map.Length);
 
             Lobby.SetStartFrom(value);
 

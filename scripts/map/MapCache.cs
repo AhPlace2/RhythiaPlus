@@ -84,6 +84,7 @@ public static class MapCache
         }
 
         var mapsHashSet = toParseMaps.ToHashSet();
+        var movedMaps = findUnlistedMaps(maps, toParseMaps);
 
         // Debug Variables that will be printed in case of problems
         int deletedMapInt = 0;
@@ -93,7 +94,7 @@ public static class MapCache
         {
             try
             {
-                if (!syncMap(map, mapsHashSet))
+                if (!syncMap(map, mapsHashSet, movedMaps))
                 {
                     deletedMapInt++;
                 }
@@ -119,9 +120,38 @@ public static class MapCache
     }
 
     /// <summary>
+    /// The map folders no library entry points at, by folder name: new maps, and maps that were moved to another folder
+    /// </summary>
+    private static Dictionary<string, List<string>> findUnlistedMaps(List<Map> maps, string[] paths)
+    {
+        var listed = maps.Select(map => BackSlashToForwardSlash(map.FolderPath)).ToHashSet();
+
+        return paths
+            .Where(path => !listed.Contains(path) && isMapFolder(path))
+            .GroupBy(path => Path.GetFileName(path))
+            .ToDictionary(group => group.Key, group => group.ToList());
+    }
+
+    /// <summary>
+    /// Where the map went when its folder was moved, or null. Copies with the same folder name are told apart by content
+    /// </summary>
+    private static string findMovedMap(Map map, string folderName, Dictionary<string, List<string>> movedMaps)
+    {
+        if (!movedMaps.TryGetValue(folderName, out List<string> folders) || folders.Count == 0)
+        {
+            return null;
+        }
+
+        string found = folders.Count == 1 ? folders[0] : folders.Find(path => GetMd5Checksum(path) == map.MetadataObjectHash) ?? folders[0];
+        folders.Remove(found);
+
+        return found;
+    }
+
+    /// <summary>
     /// Brings a library entry up to date with its folder. Returns false when the folder is gone and the entry with it.
     /// </summary>
-    private static bool syncMap(Map map, HashSet<string> folders)
+    private static bool syncMap(Map map, HashSet<string> folders, Dictionary<string, List<string>> movedMaps)
     {
         string mapPath = BackSlashToForwardSlash(map.FolderPath);
 
@@ -137,6 +167,12 @@ public static class MapCache
             {
                 mapPath = relocatedPath;
             }
+        }
+
+        // Also when the old folder is still there without the map, such as one that now holds several maps
+        if (!folders.Contains(mapPath) || !isMapFolder(mapPath))
+        {
+            mapPath = findMovedMap(map, Path.GetFileName(mapPath), movedMaps) ?? mapPath;
         }
 
         // Older entries can have mixed separators, store them normalized so path lookups match
@@ -226,14 +262,7 @@ public static class MapCache
         }
         else
         {
-            string mapFolder = MapUtil.FolderFor(map.Name);
-
-            // Check if valid map
-            if (mapFolder != null && Directory.Exists(mapFolder) && !isMapFolder(mapFolder))
-            {
-                Directory.Delete(mapFolder, true);
-            }
-
+            // Only the entry goes: a folder with the map's name can hold other maps
             DatabaseService.Connection.Delete(map);
             return false;
         }
@@ -246,7 +275,13 @@ public static class MapCache
         var maps = FetchAll();
 
         HashSet<string> hashSet = [];
-        maps.ForEach(map => hashSet.Add(BackSlashToForwardSlash(map.FolderPath)));
+        HashSet<string> names = [];
+
+        foreach (var map in maps)
+        {
+            hashSet.Add(BackSlashToForwardSlash(map.FolderPath));
+            names.Add(map.Name);
+        }
 
         // Folders without map files, such as the empty "default" one from older versions, are not maps
         string[] newMaps =
@@ -263,6 +298,14 @@ public static class MapCache
         {
             try
             {
+                // Scores and replays go by the folder name, so a second map with it would take over the first one's entry
+                if (!File.Exists(toParseMap) && names.Contains(Path.GetFileName(toParseMap)))
+                {
+                    Logger.Log($"Left out {toParseMap}, another map folder has the same name");
+                    FilesSynced.Value++;
+                    continue;
+                }
+
                 var map = MapParser.Decode(toParseMap);
                 if (map is null)
                 {
@@ -284,6 +327,7 @@ public static class MapCache
                 }
 
                 InsertMap(map);
+                names.Add(map.Name);
             }
             catch (Exception exception)
             {
@@ -300,7 +344,6 @@ public static class MapCache
 
     public static int InsertMap(Map map)
     {
-        var existing = DatabaseService.Connection.Find<Map>(x => x.MetadataObjectHash == map.MetadataObjectHash);
         var updated = DatabaseService.Connection.Find<Map>(x => x.Name == map.Name);
 
         try
@@ -321,28 +364,7 @@ public static class MapCache
         }
         catch (Exception e)
         {
-            if (existing == null || updated == null)
-            {
-                Logger.Error(e.Message);
-                return -1;
-            }
-
-            string newPath = MapUtil.FolderFor(map.Name);
-
-            if (newPath == null)
-            {
-                return -1;
-            }
-
-            newPath = BackSlashToForwardSlash(newPath);
-            string existingPath = BackSlashToForwardSlash(Path.Combine(MapUtil.MapsFolder, existing?.FolderPath ?? updated.FolderPath));
-
-            if (existingPath != newPath)
-            {
-                Directory.Delete(newPath, true);
-                return -1;
-            }
-
+            Logger.Error(e.Message);
             return -1;
         }
     }

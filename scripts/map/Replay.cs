@@ -202,6 +202,12 @@ public struct Replay
                 MapFilePath = Path.ChangeExtension(MapFilePath, null); // just in case it tries to read a .phxm file
             }
 
+            // The map may have been sorted into another folder since
+            if (!File.Exists($"{MapFilePath}/objects.phxmo") && MapManager.GetMapByFolder(MapFilePath) is Map moved)
+            {
+                MapFilePath = moved.FolderPath;
+            }
+
             if (!Directory.Exists(MapFilePath))
             {
                 Valid = false;

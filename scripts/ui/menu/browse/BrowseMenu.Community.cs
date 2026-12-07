@@ -252,7 +252,8 @@ public partial class BrowseMenu
     {
         string free = name;
 
-        for (int suffix = 2; Directory.Exists(Path.Combine(MapUtil.MapsFolder, free)); suffix++)
+        // A map sorted into another folder still has its name
+        for (int suffix = 2; Directory.Exists(Path.Combine(MapUtil.MapsFolder, free)) || MapManager.Maps.Any(map => map.Name == free); suffix++)
         {
             free = $"{name}-{suffix}";
         }
@@ -277,7 +278,7 @@ public partial class BrowseMenu
 
     private static string libraryHash(Map map)
     {
-        string path = Path.Combine(MapUtil.MapsFolder, map.Name, "objects.phxmo");
+        string path = Path.Combine(MapUtil.ContentFolder(map), "objects.phxmo");
 
         try
         {

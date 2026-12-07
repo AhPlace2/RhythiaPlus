@@ -104,6 +104,9 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Saving leaves a skin's config as its author wrote it", skinConfigKept));
         tests.Add(("A run ends on the results screen even if its score can't be saved", scoreSaveFails));
         tests.Add(("One broken map doesn't stop the library from loading, and uppercase map files are read", librarySync));
+        tests.Add(("Maps moved into other folders keep their favorite, offset, files and replays", mapsMoved));
+        tests.Add(("The start time box reads minutes and seconds", startTimeInput));
+        tests.Add(("Results: rebound keys retry and leave, and Escape first closes the settings", resultsKeys));
         tests.Add(("The user folder only changes once the game restarts", userFolderCancel));
         tests.Add(("Deleting the selected map in Browse stays in Browse", deleteFromBrowse));
         tests.Add(("Changing the skin works after the map list was a grid", skinChangeAfterGrid));
@@ -2356,6 +2359,211 @@ public partial class SmokeTestRunner : Node
         }
 
         return Task.CompletedTask;
+    }
+
+    private async Task mapsMoved()
+    {
+        var settings = SettingsManager.Instance.Settings;
+        bool record = settings.RecordReplays.Value;
+        string replay = null;
+        string pack = $"{MapUtil.MapsFolder}/smoke-pack";
+        string[] names = ["smoke-move-a", "smoke-move-b"];
+        string top(int index) => $"{MapUtil.MapsFolder}/{names[index]}";
+        Map find(int index) => MapManager.Maps.Find(map => map.Name == names[index]);
+
+        try
+        {
+            writeMapFolder(top(0), "Moved");
+            writeMapFolder(top(1), "Nested");
+            MapCache.Load(true);
+            int count = MapManager.Maps.Count;
+            int[] ids = [find(0).Id, find(1).Id];
+
+            for (int i = 0; i < names.Length; i++)
+            {
+                Map map = find(i);
+                (map.Favorite, map.LocalOffset, map.PlayCount, map.Collection) = (true, 12, 7, "Smoke");
+                MapManager.Update(map);
+            }
+
+            settings.RecordReplays.Value = true;
+            await play(find(0), 1, [new NoFailModifier()]);
+            await waitUntil(() => Game.Instance.Runner.Playing, 30, "the map did not start");
+            await seconds(0.7);
+            Game.Instance.Runner.GiveUp();
+            replay = Game.Attempt.ReplayPath;
+            await leaveGame();
+            originalPlayCounts.Remove(find(0));
+            check(new Replay(replay).Valid, "no replay was recorded");
+            int plays = find(0).PlayCount;
+
+            // One goes into a pack, the other into a folder with its own name, where the old folder still exists
+            Directory.CreateDirectory(pack);
+            Directory.Move(top(0), $"{pack}/{names[0]}");
+            Directory.Move(top(1), $"{pack}/{names[1]}");
+            Directory.CreateDirectory(top(1));
+            Directory.Move($"{pack}/{names[1]}", $"{top(1)}/{names[1]}");
+            string[] moved = [$"{pack}/{names[0]}", $"{top(1)}/{names[1]}"];
+            MapCache.Load(true);
+            check(MapManager.Maps.Count == count, $"the library went from {count} to {MapManager.Maps.Count} maps");
+
+            for (int i = 0; i < names.Length; i++)
+            {
+                Map map = find(i);
+                check(map?.Id == ids[i] && map.FolderPath == moved[i], $"{names[i]} is at {map?.FolderPath}");
+                check(
+                    map.Favorite && map.LocalOffset == 12 && map.PlayCount == (i == 0 ? plays : 7) && map.Collection == "Smoke",
+                    $"{names[i]} lost its favorite, offset, play count or collection"
+                );
+                map.ForgetContent();
+                check(map.Notes.Length == 1, $"the notes of {names[i]} are not read from its new folder");
+                check(map.CoverPath == $"{moved[i]}/cover.png", $"the cover of {names[i]} is looked for at {map.CoverPath}");
+            }
+
+            Replay afterMove = new(replay);
+            check(afterMove.Valid && afterMove.MapFilePath == moved[0], $"the replay looks for its map at {afterMove.MapFilePath}");
+
+            // A second folder with the same name must not take over the entry
+            writeMapFolder($"{pack}/other/{names[0]}", "Copy");
+            MapCache.Load(true);
+            check(find(0).FolderPath == moved[0] && find(0).Title == "Moved", "a folder with the same name took over the map");
+
+            // Gone for good: the entry goes, the folder that has its name and holds another map stays
+            Directory.Delete(moved[1], true);
+            writeMapFolder($"{top(1)}/smoke-move-c", "Kept");
+            MapCache.Load(true);
+            check(find(1) == null, "a deleted map stayed in the library");
+            check(File.Exists($"{top(1)}/smoke-move-c/objects.phxmo"), "another map was deleted with it");
+
+            Directory.Delete($"{pack}/other", true);
+            Directory.Move(moved[0], top(0));
+            MapCache.Load(true);
+            check(find(0)?.Id == ids[0] && find(0).FolderPath == top(0) && find(0).Favorite, "moving the map back lost its entry");
+        }
+        finally
+        {
+            settings.RecordReplays.Value = record;
+            await leaveGame();
+
+            foreach (string file in new[] { replay, $"{Leaderboard.Folder}/{names[0]}" })
+            {
+                if (file != null)
+                {
+                    File.Delete(file);
+                }
+            }
+
+            foreach (string folder in new[] { pack, top(0), top(1) })
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+
+            MapCache.Load(true);
+            MapList.Instance?.UpdateMaps();
+        }
+    }
+
+    private async Task startTimeInput()
+    {
+        const double length = 200_000;
+
+        foreach (
+            (string text, double expected) in new[]
+            {
+                ("1:30", 90_000),
+                ("0:05", 5_000),
+                ("12.5", 12_500),
+                ("12,5", 12_500),
+                ("50%", 100_000),
+                ("9:00", length),
+                ("-4", 0),
+                ("", 0),
+                ("abc", 0),
+            }
+        )
+        {
+            double time = util.Misc.ParseTimeInput(text, length);
+            check(Math.Abs(time - expected) < 0.01, $"'{text}' was read as {time} ms");
+        }
+
+        await openMenu("Play");
+        Map map = pickMap();
+        MapList.Instance.Select(map, false);
+        await waitUntil(() => MapInfo.Instance.InfoContainer?.Map == map, 5, "the map was not selected");
+
+        try
+        {
+            Node holder = MapInfo.Instance.InfoContainer.GetNode("Actions/ScrollContainer/Holder/Play");
+            var box = holder.GetNode<LineEdit>("LineEdit");
+            var slider = holder.GetNode<HSlider>("HSlider");
+
+            // What dragging the slider and letting go of it does
+            slider.Value = 0.5;
+            double dragged = Lobby.StartFrom;
+            check(Math.Abs(dragged - map.Length / 2.0) < map.Length * 0.02, $"the slider set {dragged} of {map.Length}");
+            slider.EmitSignal(Slider.SignalName.DragEnded, true);
+            check(Math.Abs(Lobby.StartFrom - dragged) < 1, $"letting go of the slider moved the start from {dragged} to {Lobby.StartFrom}");
+
+            box.Text = "0:07";
+            box.EmitSignal(LineEdit.SignalName.TextSubmitted, box.Text);
+            check(Math.Abs(Lobby.StartFrom - 7000) < 1, $"0:07 set {Lobby.StartFrom}");
+        }
+        finally
+        {
+            Lobby.SetStartFrom(0);
+        }
+    }
+
+    private async Task resultsKeys()
+    {
+        var settings = SettingsManager.Instance.Settings;
+        string restart = settings.KeyRestart.Value;
+        string pause = settings.KeyPause.Value;
+
+        async Task finish()
+        {
+            await waitUntil(() => SceneManager.Scene is Game game && game.IsInsideTree() && game.Runner.Playing, 30, "the map did not start");
+            await seconds(0.5);
+            Game.Instance.Runner.Stop();
+            await waitUntil(() => SceneManager.Scene is Results results && results.IsInsideTree(), 10, "the results did not show");
+            await seconds(0.4);
+        }
+
+        try
+        {
+            settings.KeyRestart.Value = "J";
+            settings.KeyPause.Value = "K";
+            await play(pickMap(), 1, [new AutoplayModifier()]);
+            await finish();
+
+            SettingsMenu.Instance.ShowMenu();
+            await frame();
+            await pressKey(Key.J);
+            await pressKey(Key.Escape);
+            await seconds(0.6);
+            check(!SettingsManager.Shown, "Escape did not close the settings");
+            check(SceneManager.Scene is Results, "a key pressed in the settings left the results");
+
+            await pressKey(Key.Quoteleft);
+            await seconds(0.6);
+            check(SceneManager.Scene is Results, "the old restart key still retries");
+
+            await pressKey(Key.J);
+            await finish();
+
+            await pressKey(Key.K);
+            await waitUntil(() => SceneManager.Scene is MainMenu, 5, "the rebound pause key did not leave the results");
+        }
+        finally
+        {
+            settings.KeyRestart.Value = restart;
+            settings.KeyPause.Value = pause;
+            SettingsMenu.Instance.HideMenu();
+            await leaveGame();
+        }
     }
 
     private async Task userFolderCancel()

@@ -75,7 +75,7 @@ public partial class PlayerInputController : Node
         if (key.Echo)
             return;
 
-        Key physical = keyOf(key);
+        Key physical = KeyOf(key);
         var settings = SettingsManager.Instance.Settings;
 
         // Releasing a key always counts, so nothing stays held
@@ -153,12 +153,15 @@ public partial class PlayerInputController : Node
         return typing || SettingsManager.Shown;
     }
 
-    private static Key keyOf(InputEventKey key) => key.PhysicalKeycode != Key.None ? key.PhysicalKeycode : key.Keycode;
+    /// <summary>
+    /// The key as the keybinds are stored, wherever the keyboard layout puts its letter
+    /// </summary>
+    public static Key KeyOf(InputEventKey key) => key.PhysicalKeycode != Key.None ? key.PhysicalKeycode : key.Keycode;
 
     private static bool isBound(InputEventKey key)
     {
         var settings = SettingsManager.Instance.Settings;
-        Key physical = keyOf(key);
+        Key physical = KeyOf(key);
 
         return physical == SettingsProfile.ParseKey(settings.KeyPause, Key.Escape)
             || physical == SettingsProfile.ParseKey(settings.KeySkip, Key.Space)

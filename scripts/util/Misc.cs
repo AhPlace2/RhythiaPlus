@@ -273,6 +273,30 @@ public class Misc
         return fallback;
     }
 
+    /// <summary>
+    /// Reads a time in a song as milliseconds: "m:ss", plain seconds ("12.5") or a percentage of its length ("50%").
+    /// Text that is not a time gives 0.
+    /// </summary>
+    public static double ParseTimeInput(string input, double length)
+    {
+        string trimmed = (input ?? "").Trim();
+        double time = 0;
+
+        if (trimmed.EndsWith('%'))
+        {
+            time = ParseDoubleInput(trimmed.TrimEnd('%')) / 100 * length;
+        }
+        else
+        {
+            foreach (string part in trimmed.Split(':'))
+            {
+                time = time * 60 + ParseDoubleInput(part) * 1000;
+            }
+        }
+
+        return double.IsFinite(time) ? Math.Clamp(time, 0, length) : 0;
+    }
+
     public static double ParseDoubleInput(string input, double fallback = 0.0)
     {
         return TryParseDoubleInput(input, out double result) ? result : fallback;
