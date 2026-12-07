@@ -22,13 +22,16 @@ public class CameraSpin : CameraMode
         float hardrockMult = attempt.Modifiers.Any(mod => mod is HardrockModifier) ? HardrockModifier.BoundsMult : 1f;
         Vector2 bounds = new Vector2(Constants.BOUNDS.X * hardrockMult, Constants.BOUNDS.Y * hardrockMult);
 
+        var origin = new Vector3(0, 0, 3.5f);
+
         if (!attempt.IsReplay)
         {
             camera.Rotation += new Vector3(-mouseDelta.Y / 120 * sensitivity / (float)Math.PI, -mouseDelta.X / 120 * sensitivity / (float)Math.PI, 0);
         }
         else
         {
-            camera.Rotation += new Vector3(mouseDelta.Y / (float)Math.PI, -mouseDelta.X / (float)Math.PI, 0);
+            // A replay has the cursor's position instead of the mouse's movement: look right at it
+            camera.Basis = Basis.LookingAt(new Vector3(mouseDelta.X, mouseDelta.Y, 0) - origin, Vector3.Up);
         }
 
         camera.Rotation = new Vector3(
@@ -37,7 +40,6 @@ public class CameraSpin : CameraMode
             camera.Rotation.Z
         );
 
-        var origin = new Vector3(0, 0, 3.5f);
         var cursorLock = new Vector3(attempt.CursorPosition.X, attempt.CursorPosition.Y, 0);
 
         // The pivot is to mimic ROBLOX's orbital camera

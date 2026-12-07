@@ -17,13 +17,15 @@ public partial class SmokeTestRunner
     {
         tests.Add(("Replays play slower and faster with the song, and jump between misses", replayPlayback));
         tests.Add(("Replays are imported once, listed and exported, and broken ones are refused", replayLibrary));
+        tests.Add(("Replays show hitboxes, the cursor's path and frame times as chosen", replayView));
+        tests.Add(("Replays are compared with the player's best and other runs", replayComparison));
         tests.Add(("Only the chosen replays are kept, and others can be saved on the results screen", keepReplays));
     }
 
     /// <summary>
     /// Writes a replay of the whole map with the cursor going from note to note
     /// </summary>
-    private static void writeFullReplay(string path, string mapName, Note[] notes, Func<int, bool> missed, string mods = "Ghost")
+    private static void writeFullReplay(string path, string mapName, Note[] notes, Func<int, bool> missed, string mods = "Ghost", float offset = 0)
     {
         using MemoryStream stream = new();
         using BinaryWriter writer = new(stream);
@@ -58,7 +60,7 @@ public partial class SmokeTestRunner
         text("You");
         writer.Write((ulong)notes.Length + 1);
 
-        foreach ((float time, float x, float y) in notes.Select(note => ((float)note.Millisecond, note.X, note.Y)).Prepend((-1000, 0, 0)))
+        foreach ((float time, float x, float y) in notes.Select(note => ((float)note.Millisecond, note.X + offset, note.Y)).Prepend((-1000, 0, 0)))
         {
             writer.Write(time);
             writer.Write(x);
@@ -178,6 +180,203 @@ public partial class SmokeTestRunner
         finally
         {
             await leaveGame();
+        }
+    }
+
+    private async Task replayView()
+    {
+        Map map = pickMap();
+        Note[] notes = MapParser.Decode(map.FolderPath).Notes;
+        string path = Path.Combine(Path.GetTempPath(), "smoke-view.phxr");
+        var settings = SettingsManager.Instance.Settings;
+        SettingsItem<bool>[] parts =
+        [
+            settings.ReplayStats,
+            settings.ReplayTimingBar,
+            settings.ReplayMissMarks,
+            settings.ReplayDifficulty,
+            settings.ReplayHitboxes,
+            settings.ReplayCursorPath,
+            settings.ReplayFrameTimes,
+        ];
+        bool[] before = [.. parts.Select(part => part.Value)];
+        (double offsetX, double offsetY) = (settings.PlayfieldOffsetX.Value, settings.PlayfieldOffsetY.Value);
+
+        float[] difficulty = ReplayAnalysisOverlay.Difficulty(
+            [.. Enumerable.Range(0, 100).Select(i => new Note(i, i < 50 ? i * 100 : 5000 + (i - 50) * 400, i % 2, 0))],
+            25000
+        );
+        check(difficulty.Max() == 1 && difficulty[10] > 2 * difficulty[80], "the graph does not show the harder part of a map");
+
+        foreach (string mods in new[] { "", "Spin", "Hardrock" })
+        {
+            writeFullReplay(path, map.Name, notes, i => i % 5 == 3, mods);
+
+            try
+            {
+                settings.PlayfieldOffsetX.Value = mods == "" ? 0.5 : 0;
+                settings.PlayfieldOffsetY.Value = mods == "" ? -0.3 : 0;
+                await watchReplay(path);
+
+                ReplayManager manager = Game.Instance.ReplayManager;
+                Runner runner = Game.Instance.Runner;
+                ReplayControls controls = descendants<ReplayControls>(Game.Instance).First();
+                ReplayAnalysisOverlay overlay = descendants<ReplayAnalysisOverlay>(Game.Instance).First();
+
+                controls.GetNode<Button>("View").EmitSignal(BaseButton.SignalName.Pressed);
+                PopupMenu menu = controls.GetNode<PopupMenu>("ViewMenu");
+                check(menu.Visible && menu.ItemCount == parts.Length, "the View menu did not open");
+
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    bool value = parts[i].Value;
+                    menu.EmitSignal(PopupMenu.SignalName.IndexPressed, i);
+                    check(parts[i].Value != value && menu.IsItemChecked(i) != value, $"\"{menu.GetItemText(i)}\" was not switched");
+                    parts[i].Value = true;
+                }
+
+                menu.Hide();
+
+                // While the cursor moves from note to note
+                manager.SeekTo((notes[10].Millisecond + notes[11].Millisecond) / 2.0);
+                await seconds(0.3);
+
+                foreach (string panel in new[] { "Stats", "FrameTimes" })
+                {
+                    Control control = descendants<PanelContainer>(overlay).First(control => control.Name == panel);
+                    check(control.IsVisibleInTree() && rectVisible(control), $"the panel {panel} is not shown");
+                }
+
+                // The drawn middle has to be on the cursor of the game, wherever the playfield is
+                MeshInstance3D cursor = runner.Grid.GetNode<MeshInstance3D>("Cursor");
+                Vector2 drawn = overlay.ToScreen(runner.Attempt.Replays[0].PositionAt(manager.CursorTime));
+                Vector2 real = runner.Camera.UnprojectPosition(cursor.GlobalPosition);
+                check(drawn.DistanceTo(real) < 1, $"with \"{mods}\" the cursor is at {real} and its middle was drawn at {drawn}");
+
+                parts[0].Value = parts[6].Value = false;
+                await seconds(0.1);
+                check(!descendants<PanelContainer>(overlay).Any(panel => panel.Visible), "a panel is still shown after switching it off");
+            }
+            finally
+            {
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    parts[i].Value = before[i];
+                }
+
+                settings.PlayfieldOffsetX.Value = offsetX;
+                settings.PlayfieldOffsetY.Value = offsetY;
+                File.Delete(path);
+                await leaveGame();
+            }
+        }
+
+        // Recorded at 50 Hz with one long frame, a skip and one short frame
+        Replay recorded = new()
+        {
+            Speed = 2,
+            Skips = [1000],
+            Frames = [new(0, 0, 0), new(40, 0, 0), new(80, 0, 0), new(180, 0, 0), new(220, 1, 0), new(5000, 1, 0), new(5010, 1, 0)],
+        };
+        ReplayFrameTimes times = new(recorded);
+        check(Math.Abs(times.Longest - 50) < 0.01, $"the longest frame is {times.Longest} ms instead of 50");
+        check(Math.Abs(times.ShortShare - 0.2) < 0.01 && Math.Abs(times.LongShare - 0.2) < 0.01, "short or long frames were not counted");
+        check(times.Bars[10] == 3 && times.Bars[^1] == 1 && times.Bars[2] == 1, "the frames are in the wrong bars");
+        check(recorded.PositionAt(-5) == Vector2.Zero && recorded.PositionAt(9999) == new Vector2(1, 0), "wrong cursor outside the replay");
+        check(Math.Abs(recorded.PositionAt(200).X - 0.5) < 0.01, "wrong cursor between two frames");
+    }
+
+    private async Task replayComparison()
+    {
+        Map map = pickMap();
+        Note[] notes = MapParser.Decode(map.FolderPath).Notes;
+        string file(string name) => $"{ReplayLibrary.Folder}/smoke-compare-{name}.phxr";
+        Dictionary<string, string> hidden = [];
+
+        // The player's own replays of the map would be the best
+        foreach (ReplayLibrary.Entry entry in ReplayLibrary.List().Where(entry => entry.MapID == map.Name))
+        {
+            hidden[entry.Path] = $"{entry.Path}.hidden";
+            File.Move(entry.Path, hidden[entry.Path]);
+        }
+
+        string[] names = ["watched", "best", "worse", "flipped", "x_imported_y"];
+
+        try
+        {
+            writeFullReplay(file("watched"), map.Name, notes, i => i % 10 == 5);
+            writeFullReplay(file("best"), map.Name, notes, i => i == 20, offset: 0.3f);
+            writeFullReplay(file("worse"), map.Name, notes, i => i % 3 == 0);
+            writeFullReplay(file("flipped"), map.Name, notes, _ => false, "HFlip");
+            writeFullReplay(file("x_imported_y"), map.Name, notes, _ => false);
+
+            await watchReplay(file("watched"));
+            ReplayManager manager = Game.Instance.ReplayManager;
+            Runner runner = Game.Instance.Runner;
+            ReplayControls controls = descendants<ReplayControls>(Game.Instance).First();
+            ReplayAnalysisOverlay overlay = descendants<ReplayAnalysisOverlay>(Game.Instance).First();
+            PopupMenu menu = controls.GetNode<PopupMenu>("CompareMenu");
+            PanelContainer panel = descendants<PanelContainer>(overlay).First(panel => panel.Name == "Comparison");
+            check(manager.Comparison == null && !panel.Visible, "compared without asking");
+
+            async Task open()
+            {
+                controls.GetNode<Button>("Compare").EmitSignal(BaseButton.SignalName.Pressed);
+                await waitUntil(() => menu.Visible, 10, "the Compare menu did not open");
+            }
+
+            await open();
+            string[] items = [.. Enumerable.Range(0, menu.ItemCount).Select(menu.GetItemText)];
+            check(items.Length == 4, $"{items.Length} choices instead of 4: {string.Join(" | ", items)}");
+            check(
+                items[1].StartsWith(I18n.Tr("Your best"), StringComparison.Ordinal) && items[1].Contains(" 1 miss", StringComparison.Ordinal),
+                $"the best run is {items[1]}"
+            );
+            menu.EmitSignal(PopupMenu.SignalName.IndexPressed, 1);
+            menu.Hide();
+
+            check(manager.Comparison?.Replay.ID == "smoke-compare-best", "the best run is not compared");
+            manager.SeekTo(notes[50].Millisecond + 1);
+            await seconds(0.5);
+            check(panel.IsVisibleInTree() && rectVisible(panel), "the comparison is not shown");
+
+            // 5, 15, 25 and so on against the one at 20
+            check(manager.Comparison.Counter.Misses == 1, $"{manager.Comparison.Counter.Misses} misses of the best run instead of 1");
+            check(manager.Watched.Counter.Misses is >= 5 and <= 6, $"{manager.Watched.Counter.Misses} misses of the watched run instead of 5");
+
+            manager.SeekTo(notes[10].Millisecond - 1);
+            await seconds(0.1);
+            check(manager.Comparison.Counter.Misses == 0 && manager.Watched.Counter.Misses == 1, "going back did not count again");
+
+            ReplayLibrary.Entry watched = ReplayLibrary.List().First(entry => entry.Path == file("watched"));
+            manager.Watched.Update(double.MaxValue);
+            check(manager.Watched.Counter.Score == watched.Score, $"a score of {manager.Watched.Counter.Score} and {watched.Score} for one replay");
+
+            await open();
+            check(menu.IsItemChecked(1) && !menu.IsItemChecked(0), "the compared run is not marked");
+            menu.EmitSignal(PopupMenu.SignalName.IndexPressed, 0);
+            menu.Hide();
+            await seconds(0.1);
+            check(manager.Comparison == null && !panel.Visible, "comparing can't be switched off");
+
+            manager.Compare(file("best"));
+            await leaveGame();
+            await watchReplay(file("best"));
+            check(Game.Instance.ReplayManager.Comparison == null, "the next replay is still compared");
+        }
+        finally
+        {
+            await leaveGame();
+
+            foreach (string name in names)
+            {
+                File.Delete(file(name));
+            }
+
+            foreach ((string path, string moved) in hidden)
+            {
+                File.Move(moved, path);
+            }
         }
     }
 
@@ -384,6 +583,44 @@ public partial class SmokeTestRunner
             await pressKey(Key.Down);
             await seconds(1.2);
             await shot("replay");
+
+            string other = $"{ReplayLibrary.Folder}/smoke-shot-best.phxr";
+            var settings = SettingsManager.Instance.Settings;
+            SettingsItem<bool>[] parts = [settings.ReplayHitboxes, settings.ReplayCursorPath, settings.ReplayFrameTimes];
+            bool[] before = [.. parts.Select(part => part.Value)];
+            writeFullReplay(other, map.Name, notes, i => i % 60 == 9, offset: 0.35f);
+
+            try
+            {
+                foreach (SettingsItem<bool> part in parts)
+                {
+                    part.Value = true;
+                }
+
+                Game.Instance.ReplayManager.Compare(other);
+                await pressKey(Key.Right);
+                await seconds(1.6);
+                await shot("replay-analysis");
+
+                ReplayControls controls = descendants<ReplayControls>(Game.Instance).First();
+                controls.GetNode<Button>("View").EmitSignal(BaseButton.SignalName.Pressed);
+                await seconds(0.3);
+                await shot("replay-view");
+                controls.GetNode<PopupMenu>("ViewMenu").Hide();
+                controls.GetNode<Button>("Compare").EmitSignal(BaseButton.SignalName.Pressed);
+                await seconds(0.6);
+                await shot("replay-compare");
+                controls.GetNode<PopupMenu>("CompareMenu").Hide();
+            }
+            finally
+            {
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    parts[i].Value = before[i];
+                }
+
+                File.Delete(other);
+            }
         }
         finally
         {

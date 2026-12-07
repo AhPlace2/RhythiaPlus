@@ -635,6 +635,16 @@ public partial class SettingsProfile
     /// </summary>
     public SettingsItem<Variant> NightlyImportDialog { get; private set; }
 
+    // The parts of the replay analysis overlay, switched in its View menu
+
+    public SettingsItem<bool> ReplayStats { get; private set; }
+    public SettingsItem<bool> ReplayTimingBar { get; private set; }
+    public SettingsItem<bool> ReplayMissMarks { get; private set; }
+    public SettingsItem<bool> ReplayDifficulty { get; private set; }
+    public SettingsItem<bool> ReplayHitboxes { get; private set; }
+    public SettingsItem<bool> ReplayCursorPath { get; private set; }
+    public SettingsItem<bool> ReplayFrameTimes { get; private set; }
+
     /// <summary>
     /// Last chosen Play menu sort (a <see cref="MapList.SortType"/> name), kept between launches
     /// </summary>
@@ -1705,6 +1715,69 @@ public partial class SettingsProfile
                 },
             ],
             SaveToDisk = false,
+        };
+
+        ReplayStats = new(true)
+        {
+            Id = "ReplayStats",
+            Title = "Replay Stats",
+            Description = "The numbers at the side",
+            Section = SettingsSection.Other,
+            Visible = false,
+        };
+
+        ReplayTimingBar = new(true)
+        {
+            Id = "ReplayTimingBar",
+            Title = "Replay Hit Timing Bar",
+            Description = "How late the last hits were",
+            Section = SettingsSection.Other,
+            Visible = false,
+        };
+
+        ReplayMissMarks = new(true)
+        {
+            Id = "ReplayMissMarks",
+            Title = "Replay Miss Marks",
+            Description = "Where the misses are on the seek bar",
+            Section = SettingsSection.Other,
+            Visible = false,
+        };
+
+        ReplayDifficulty = new(true)
+        {
+            Id = "ReplayDifficulty",
+            Title = "Replay Difficulty Graph",
+            Description = "How hard each part of the map is, above the seek bar",
+            Section = SettingsSection.Other,
+            Visible = false,
+        };
+
+        ReplayHitboxes = new(false)
+        {
+            Id = "ReplayHitboxes",
+            Title = "Replay Hitboxes",
+            Description = "Where the middle of the cursor has to be to hit a note",
+            Section = SettingsSection.Other,
+            Visible = false,
+        };
+
+        ReplayCursorPath = new(false)
+        {
+            Id = "ReplayCursorPath",
+            Title = "Replay Cursor Path",
+            Description = "Where the cursor just was and goes next",
+            Section = SettingsSection.Other,
+            Visible = false,
+        };
+
+        ReplayFrameTimes = new(false)
+        {
+            Id = "ReplayFrameTimes",
+            Title = "Replay Frame Times",
+            Description = "How evenly the replay was recorded",
+            Section = SettingsSection.Other,
+            Visible = false,
         };
 
         MapSort = new(nameof(MapList.SortType.Alphabetical))

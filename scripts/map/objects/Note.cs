@@ -81,7 +81,8 @@ public partial class Note(int index, int millisecond, float x, float y) : IHitOb
         }
 
         bool late = isPastWindow(runner, HitWindow);
-        float replayLateness = attempt.IsReplay && attempt.Replays.Length == 1 ? attempt.Replays[0].Notes[Index] : 0;
+        // With several replays the first one counts, as after a jump and on the results screen
+        float replayLateness = attempt.IsReplay ? attempt.Replays[0].Notes[Index] : 0;
 
         if (late && (!attempt.IsReplay || replayLateness == -1))
         {

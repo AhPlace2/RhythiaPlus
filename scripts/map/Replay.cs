@@ -284,6 +284,50 @@ public struct Replay
     }
 
     /// <summary>
+    /// The last frame recorded at or before this time of the map, 0 before the first
+    /// </summary>
+    public readonly int FrameAt(double time)
+    {
+        int low = 0;
+        int high = Frames.Length - 1;
+
+        while (low < high)
+        {
+            int middle = (low + high + 1) / 2;
+
+            if (Frames[middle].Progress <= time)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return low;
+    }
+
+    /// <summary>
+    /// Where the cursor was at this time of the map
+    /// </summary>
+    public readonly Vector2 PositionAt(double time)
+    {
+        int index = FrameAt(time);
+        Frame frame = Frames[index];
+        Frame next = Frames[Math.Min(index + 1, Frames.Length - 1)];
+
+        if (next.Progress <= frame.Progress)
+        {
+            return frame.CursorPosition;
+        }
+
+        double weight = (time - frame.Progress) / (next.Progress - frame.Progress);
+
+        return frame.CursorPosition.Lerp(next.CursorPosition, (float)Math.Clamp(weight, 0, 1));
+    }
+
+    /// <summary>
     /// Creates a fresh instance of the registered modifier with this name, or null if none matches
     /// </summary>
     public static Modifier CreateModifier(string name)

@@ -59,12 +59,23 @@ public static class ReplayLibrary
         public int Misses { get; init; }
 
         /// <summary>
+        /// Notes of the whole map
+        /// </summary>
+        public int NoteCount { get; init; }
+
+        /// <summary>
+        /// The score, counted again from the hits and misses
+        /// </summary>
+        public ulong Score { get; init; }
+
+        /// <summary>
         /// Where the run ended, in milliseconds
         /// </summary>
         public double End { get; init; }
         public DateTime Time { get; init; }
 
-        public bool Imported => IsImported(System.IO.Path.GetFileNameWithoutExtension(Path));
+        public string ID => System.IO.Path.GetFileNameWithoutExtension(Path);
+        public bool Imported => IsImported(ID);
         public double Accuracy => Hits + Misses == 0 ? 0 : 100.0 * Hits / (Hits + Misses);
 
         /// <summary>
@@ -197,7 +208,10 @@ public static class ReplayLibrary
             return Encoding.UTF8.GetString(reader.ReadBytes((int)length));
         }
 
-        if (Encoding.ASCII.GetString(reader.ReadBytes(4)) != EXTENSION || reader.ReadByte() is not (1 or 2))
+        bool isReplay = Encoding.ASCII.GetString(reader.ReadBytes(4)) == EXTENSION;
+        byte version = reader.ReadByte();
+
+        if (!isReplay || version is not (1 or 2))
         {
             throw new InvalidDataException("not a replay, or from a newer version");
         }
@@ -238,7 +252,9 @@ public static class ReplayLibrary
             throw new InvalidDataException("impossible times");
         }
 
-        int misses = reader.ReadBytes((int)judged).Count(timing => timing == 255);
+        byte[] timings = reader.ReadBytes((int)judged);
+        int misses = timings.Count(timing => timing == 255);
+        string[] modifierNames = modifiers.Split('_', StringSplitOptions.RemoveEmptyEntries);
 
         // Very old replays name the map's file instead of its folder
         if (mapID.EndsWith(".phxm", StringComparison.OrdinalIgnoreCase))
@@ -254,12 +270,65 @@ public static class ReplayLibrary
             StartFrom = startFrom,
             Passed = status == 0,
             Failed = status > 1,
-            Modifiers = modifiers.Split('_', StringSplitOptions.RemoveEmptyEntries),
+            Modifiers = modifierNames,
             Hits = (int)judged - misses,
             Misses = misses,
+            NoteCount = (int)noteCount,
+            Score = score(timings, version, (int)noteCount, (int)first, speed, modifierNames),
             End = end,
             Time = File.GetLastWriteTime(path),
         };
+    }
+
+    private static ulong score(byte[] timings, byte version, int noteCount, int first, double speed, string[] modifiers)
+    {
+        double bonus = Rhythia
+            .Modifiers.Where(mod => modifiers.Contains(mod.Name))
+            .Aggregate(Scoring.SpeedBonus(speed), (bonus, mod) => bonus * mod.ScoreMultiplier);
+        ScoreCounter counter = new(noteCount - first, Scoring.MultiplierIncrement(noteCount), bonus);
+
+        foreach (byte timing in timings)
+        {
+            if (timing == 255)
+            {
+                counter.Miss();
+            }
+            else
+            {
+                counter.Hit(Scoring.Judge(timing / (version == 1 ? 4 : Scoring.REPLAY_TIMING_SCALE)));
+            }
+        }
+
+        return counter.Score;
+    }
+
+    /// <summary>
+    /// The other replays of the same map with its notes in the same places, so the cursor can be compared. The player's best
+    /// run from the start is returned on its own, null if there is none.
+    /// </summary>
+    public static (Entry Best, List<Entry> Others) Comparable(Replay replay)
+    {
+        string mapID = replay.MapID.EndsWith(".phxm", StringComparison.OrdinalIgnoreCase) ? replay.MapID[..^5] : replay.MapID;
+        HashSet<string> mapModifiers = [.. replay.Modifiers.Where(mod => mod is IMapModifier).Select(mod => mod.Name)];
+        HashSet<string> allMapModifiers = [.. Rhythia.Modifiers.Where(mod => mod is IMapModifier).Select(mod => mod.Name)];
+
+        List<Entry> others =
+        [
+            .. List()
+                .Where(entry =>
+                    entry.MapID == mapID
+                    && entry.ID != replay.ID
+                    && entry.NoteCount == (int)replay.MapNoteCount
+                    && mapModifiers.SetEquals(entry.Modifiers.Where(allMapModifiers.Contains))
+                ),
+        ];
+        Entry best = others
+            .Where(entry => !entry.Imported && entry.StartFrom == 0)
+            .OrderByDescending(entry => entry.Passed)
+            .ThenByDescending(entry => entry.Score)
+            .FirstOrDefault();
+
+        return (best, [.. others.Where(entry => entry != best)]);
     }
 
     private static void checkLeft(Stream stream, ulong length)

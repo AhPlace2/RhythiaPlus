@@ -45,6 +45,26 @@ public partial class ReplayManager : Node
     public string ReplayPath;
     public Vector2 CursorPosition { get; private set; }
 
+    /// <summary>
+    /// The time of the map the cursor is shown at. The map can be a frame ahead of it.
+    /// </summary>
+    public double CursorTime { get; private set; }
+
+    /// <summary>
+    /// The replay the watched one is compared with, null if there is none
+    /// </summary>
+    public ReplayRun Comparison
+    {
+        get => comparedAttempt == Runner.Attempt ? field : null;
+        private set;
+    }
+
+    /// <summary>
+    /// The watched replay, counted from the same note as <see cref="Comparison"/>
+    /// </summary>
+    public ReplayRun Watched { get; private set; }
+
+    private Attempt comparedAttempt;
     private Godot.FileAccess file;
     private ulong statusOffset,
         frameCountOffset;
@@ -438,8 +458,48 @@ public partial class ReplayManager : Node
         }
     }
 
+    /// <summary>
+    /// Shows another replay of the same map next to the watched one, or no other with null
+    /// </summary>
+    public void Compare(string path)
+    {
+        Comparison = Watched = null;
+        comparedAttempt = null;
+
+        if (path == null || Runner.Attempt?.IsReplay != true)
+        {
+            return;
+        }
+
+        try
+        {
+            Replay replay = new(path);
+            Note[] notes = Runner.Attempt.Map.Notes;
+
+            // It says itself what is wrong with it
+            if (!replay.Valid || replay.Notes.Length != notes.Length)
+            {
+                return;
+            }
+
+            Replay watched = Runner.Attempt.Replays[0];
+            int from = Math.Max(watched.PlayedRange(notes.Length).First, replay.PlayedRange(notes.Length).First);
+
+            Watched = new(watched, notes, from);
+            Comparison = new(replay, notes, from);
+            comparedAttempt = Runner.Attempt;
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception);
+            _ = ToastNotification.Notify("Replay file corrupted", 2);
+        }
+    }
+
     private void updateCursors()
     {
+        CursorTime = Runner.Attempt.Progress;
+
         for (int i = 0; i < Runner.Attempt.Replays.Length; i++)
         {
             // Replay is a struct: take a reference so the advanced FrameIndex is kept
