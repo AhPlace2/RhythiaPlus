@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/gameplay.gif" alt="Rhythia Plus gameplay" width="520"/>
+  <img src="docs/media/gameplay.gif" alt="Rhythia Plus gameplay" width="640"/>
 </p>
 
 > [!NOTE]
@@ -78,20 +78,41 @@ map filters and collections, and replay analysis. Details in [NOTICE.md](NOTICE.
 
 ## Screenshots
 
-<p align="center">
-  <img src="docs/media/replay.jpg" alt="A replay with hitboxes, the cursor's path and a second cursor of the best run" width="800"/><br>
-  <b>Replays with hitboxes, cursor path and a comparison with your best</b>
-</p>
+**Replays with hitboxes, cursor path and a comparison with your best**
 
-| Browse both map sources with previews | Your maps as a wide grid |
-|---|---|
-| ![Browsing maps of rhythia.com and Community](docs/media/browse.jpg) | ![The map list as a grid of covers](docs/media/grid.jpg) |
-| **Edit a map** | **Combo numbers and colors by snap** |
-| ![Editing difficulty, BPM, tags and cover](docs/media/edit.jpg) | ![Gameplay with numbered, colored notes](docs/media/looks.jpg) |
-| **Live settings preview** | **Skins show like in game** |
-| ![Settings preview playing notes and the HUD](docs/media/settings.jpg) | ![Settings preview with a skin pack](docs/media/settings-skin.jpg) |
-| **Now playing on Home** | **Gameplay** |
-| ![Home with the now-playing card](docs/media/home.jpg) | ![Gameplay](docs/media/gameplay.jpg) |
+<img src="docs/media/replay.jpg" alt="A replay with hitboxes, the cursor's path and a second cursor of the best run" width="100%"/>
+
+**Browse both map sources with previews**
+
+<img src="docs/media/browse.jpg" alt="Browsing maps of rhythia.com and Community" width="100%"/>
+
+**Your maps as a wide grid**
+
+<img src="docs/media/grid.jpg" alt="The map list as a grid of covers" width="100%"/>
+
+**Edit a map**
+
+<img src="docs/media/edit.jpg" alt="Editing difficulty, BPM, tags and cover" width="100%"/>
+
+**Combo numbers and colors by snap**
+
+<img src="docs/media/looks.jpg" alt="Gameplay with numbered, colored notes" width="100%"/>
+
+**Live settings preview**
+
+<img src="docs/media/settings.jpg" alt="Settings preview playing notes and the HUD" width="100%"/>
+
+**Skins show like in game**
+
+<img src="docs/media/settings-skin.jpg" alt="Settings preview with a skin pack" width="100%"/>
+
+**Now playing on Home**
+
+<img src="docs/media/home.jpg" alt="Home with the now-playing card" width="100%"/>
+
+**Gameplay**
+
+<img src="docs/media/gameplay.jpg" alt="Gameplay" width="100%"/>
 
 A short gameplay video is on the [website](https://ahplace2.github.io/RhythiaPlus/).
 
