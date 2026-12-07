@@ -3539,8 +3539,15 @@ public partial class SmokeTestRunner : Node
             int bus = AudioServer.GetBusIndex("Song");
             check(bus >= 0, "Song audio bus missing");
             check(AudioServer.IsBusEffectEnabled(bus, 0), "pitch lock effect not enabled at 1.5x");
-            float scale = ((AudioEffectPitchShift)AudioServer.GetBusEffect(bus, 0)).PitchScale;
-            check(Mathf.Abs(scale - 1 / 1.5f) < 0.01f, $"pitch lock scale {scale}");
+
+            // The song plays a little faster or slower than 1.5x while it catches up with the notes, more so on slow computers
+            var pitchShift = (AudioEffectPitchShift)AudioServer.GetBusEffect(bus, 0);
+            check(Mathf.Abs(SoundManager.Song.PitchScale - 1.5f) < 0.51f, $"the song plays at {SoundManager.Song.PitchScale}x");
+            await waitUntil(
+                () => Mathf.Abs(pitchShift.PitchScale * SoundManager.Song.PitchScale - 1) < 0.02f,
+                5,
+                "pitch lock does not undo the song's speed"
+            );
 
             check(descendants<ReplayAnalysisOverlay>(Game.Instance).All(overlay => !overlay.Visible), "replay overlay visible outside replays");
         }

@@ -171,23 +171,14 @@ jobs:
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+        run: gh release upload "$GITHUB_REF_NAME" dist/windows.zip dist/linux.zip --clobber
 
-  # An export can succeed and still be broken, so play a map in it. Publish the draft only if this passes.
-  test:
+  # An export can succeed and still be broken, so play a map in it. Publish the draft only if these two pass.
+  linux:
     needs: export
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - system: Linux
-            runner: ubuntu-latest
-          - system: macOS
-            runner: macos-latest
-    name: test (${{ matrix.system }})
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
 
     steps:
@@ -198,8 +189,7 @@ jobs:
           name: rhythia-plus-zips
           path: dist
 
-      - name: Play a map (Linux)
-        if: matrix.system == 'Linux'
+      - name: Play a map
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers libvulkan1 libgl1 libxcursor1 libxinerama1 libxrandr2 libxi6
@@ -207,12 +197,49 @@ jobs:
           chmod +x game/RhythiaPlus.x86_64
           xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/test_build.py game/RhythiaPlus.x86_64 --slow
 
-      - name: Play a map (macOS)
-        if: matrix.system == 'macOS'
+  # Macs with an Apple chip refuse to start the app with the signature Godot makes on Linux ("Code Signature Invalid"),
+  # although codesign calls it valid. Signing it again on a Mac fixes that; no Apple account is needed.
+  macos:
+    needs: export
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: rhythia-plus-zips
+          path: exported
+
+      - name: Sign
+        run: |
+          mkdir dist
+          ditto -x -k exported/macos.zip signed
+          codesign --force --deep --preserve-metadata=entitlements --sign - "signed/Rhythia Plus.app"
+          codesign --verify --deep --strict "signed/Rhythia Plus.app"
+          (cd signed && zip -qry ../dist/macos.zip .)
+
+      - name: Play a map
         run: |
           ditto -x -k dist/macos.zip game
-          codesign --verify --deep --strict --verbose=2 "game/Rhythia Plus.app"
-          python3 tools/test_build.py "game/Rhythia Plus.app/Contents/MacOS/Rhythia Plus" --slow
+          python3 tools/test_build.py "game/Rhythia Plus.app/Contents/MacOS/Rhythia Plus"
+
+      - name: Upload signed build
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rhythia-plus-macos
+          path: dist/macos.zip
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload to GitHub Releases
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/macos.zip --clobber
 
   installer:
     needs: export

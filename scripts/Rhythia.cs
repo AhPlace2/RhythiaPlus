@@ -327,9 +327,9 @@ public partial class Rhythia : Node
         {
             Engine.MaxFps = 30;
         }
-        else if (what == NotificationApplicationFocusIn)
+        // macOS sends this before the settings are there; loading them sets the frame rate
+        else if (what == NotificationApplicationFocusIn && SettingsManager.Instance?.Settings is { } settings)
         {
-            var settings = SettingsManager.Instance.Settings;
             Engine.MaxFps = settings.LockFPS ? settings.FPS : 0;
         }
     }
