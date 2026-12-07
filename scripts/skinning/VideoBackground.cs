@@ -412,7 +412,9 @@ public sealed class VideoBackground : IDisposable
         try
         {
             times = VideoFile.Check(path);
-            decoder = ClassDB.Instantiate(decoder_class).AsGodotObject();
+            // The variant holds the decoder too: left to the garbage collector, it keeps the file open
+            using Variant instance = ClassDB.Instantiate(decoder_class);
+            decoder = instance.AsGodotObject();
             decoder.Call("open", path);
 
             // What "open" returns does not tell
