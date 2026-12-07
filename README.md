@@ -42,31 +42,31 @@
 ## What's new in Plus
 
 **Replays**
-- ⏪ **Speed and misses:** play them from 0.1x to 4x and jump from miss to miss
-- 🔍 **Analysis:** hitboxes, the cursor's path, hit timings, a difficulty graph and frame times, each with its own switch
-- 🆚 **Compare** a run with your best or any other replay of the map, with both cursors and scores at once
-- 📤 **Share:** export and import replays, and choose which runs are kept
+- **Speed and misses:** play them from 0.1x to 4x and jump from miss to miss
+- **Analysis:** hitboxes, the cursor's path, hit timings, a difficulty graph and frame times, each with its own switch
+- **Compare** a run with your best or any other replay of the map, with both cursors and scores at once
+- **Share:** export and import replays, and choose which runs are kept
 
 **Maps**
-- 🌍 **Two map sources:** search rhythia.com and the Community library in Browse, one of them or both at once
-- 🎵 **Song previews:** hear a map before you download it
-- 🗂️ **Right-click a map** to play, favorite, export or delete it, or to edit its difficulty, BPM, tags and cover
-- 📅 **Find them again:** sort by date added or note count, search tags, or show the covers in a wide grid
-- 💬 **Import from Discord:** copy map links, press **Import**, done. `.zip` map packs work too
-- 🎬 **Map videos:** a map's own video plays behind the notes, in time with the song. Dim it or turn it off in **Settings → Spaces**, or per map in Play
+- **Two map sources:** search rhythia.com and the Community library in Browse, one of them or both at once
+- **Song previews:** hear a map before you download it
+- **Right-click a map** to play, favorite, export or delete it, or to edit its difficulty, BPM, tags and cover
+- **Find them again:** sort by date added or note count, search tags, or show the covers in a wide grid
+- **Import from Discord:** copy map links, press **Import**, done. `.zip` map packs work too
+- **Map videos:** a map's own video plays behind the notes, in time with the song. Dim it or turn it off in **Settings → Spaces**, or per map in Play
 
 **Playing**
-- 🏆 **New scoring:** a perfect run is 1,000,000 on every map, with grades and hit timings. Your old scores are converted
-- 🧩 **New modifiers:** Perfection, Reverse, Spin Notes and Click
-- 🔖 **Bookmarks:** mark a spot with `B` while playing and start there next time
-- ✨ **More looks:** combo numbers on notes, colors by snap, next and first note markers, hit and miss animations
+- **New scoring:** a perfect run is 1,000,000 on every map, with grades and hit timings. Your old scores are converted
+- **New modifiers:** Perfection, Reverse, Spin Notes and Click
+- **Bookmarks:** mark a spot with `B` while playing and start there next time
+- **More looks:** combo numbers on notes, colors by snap, next and first note markers, hit and miss animations
 
 **Everything else**
-- 🎮 **Live settings preview:** notes, cursor, camera and HUD move as you change settings
-- 🔊 **Your own sounds and font:** pick a file or drag it onto the sound's setting, and choose the menu font
-- 🖼️ **Now-playing card** with the song cover on Home
-- ⌨️ **Quality of life:** settings search, `Ctrl+1…9` menu shortcuts, a countdown after a pause, mute when tabbed out
-- 📁 **Own user folder** with one-click import from Rhythia
+- **Live settings preview:** notes, cursor, camera and HUD move as you change settings
+- **Your own sounds and font:** pick a file or drag it onto the sound's setting, and choose the menu font
+- **Now-playing card** with the song cover on Home
+- **Quality of life:** settings search, `Ctrl+1…9` menu shortcuts, a countdown after a pause, mute when tabbed out
+- **Own user folder** with one-click import from Rhythia
 
 What changed in each version is on the [releases page](https://github.com/AhPlace2/RhythiaPlus/releases).
 
