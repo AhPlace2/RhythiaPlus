@@ -1,6 +1,8 @@
 name: export
 
+# A tag makes a draft release. Run it by hand to build and test everything without making one.
 on:
+  workflow_dispatch:
   push:
     tags:
       - "v*.*.*"
@@ -15,6 +17,7 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
       - name: Verify project version
+        if: github.ref_type == 'tag'
         shell: bash
         run: |
           TAG="${GITHUB_REF_NAME#v}"
@@ -143,7 +146,18 @@ jobs:
           path: builds/Windows Desktop/
           if-no-files-found: error
 
+      - name: Upload Linux and macOS builds for testing
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rhythia-plus-zips
+          path: |
+            dist/linux.zip
+            dist/macos.zip
+          compression-level: 0
+          if-no-files-found: error
+
       - name: Create draft release
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PRERELEASE: ${{ steps.kind.outputs.prerelease }}
@@ -154,9 +168,52 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" $FLAGS
 
       - name: Upload to GitHub Releases
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+
+  # An export can succeed and still be broken, so play a map in it. Publish the draft only if this passes.
+  test:
+    needs: export
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Linux
+            runner: ubuntu-latest
+          - system: macOS
+            runner: macos-latest
+    name: test (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: rhythia-plus-zips
+          path: dist
+
+      - name: Play a map (Linux)
+        if: matrix.system == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers libvulkan1 libgl1 libxcursor1 libxinerama1 libxrandr2 libxi6
+          unzip -q dist/linux.zip -d game
+          chmod +x game/RhythiaPlus.x86_64
+          xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/test_build.py game/RhythiaPlus.x86_64 --slow
+
+      - name: Play a map (macOS)
+        if: matrix.system == 'macOS'
+        run: |
+          ditto -x -k dist/macos.zip game
+          codesign --verify --deep --strict --verbose=2 "game/Rhythia Plus.app"
+          python3 tools/test_build.py "game/Rhythia Plus.app/Contents/MacOS/Rhythia Plus" --slow
+
   installer:
     needs: export
     runs-on: windows-latest
@@ -173,7 +230,7 @@ jobs:
 
       - name: Build installer
         run: |
-          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $version = (Select-String -Path project.godot -Pattern '^config/version="(.+)"').Matches[0].Groups[1].Value
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" `
             "/DAppVersion=$version" `
             "/DSourceDir=$env:GITHUB_WORKSPACE\builds\Windows Desktop" `
@@ -182,6 +239,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload to GitHub Releases
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload $env:GITHUB_REF_NAME dist\*.exe --clobber

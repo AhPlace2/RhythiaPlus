@@ -1396,9 +1396,11 @@ public partial class SmokeTestRunner : Node
 
     /// <summary>
     /// A minute at 30 frames a second. The top half shows the frame's number, as 16 columns that are white for a 1, the
-    /// lowest bit first; the bottom half is red, green and blue.
+    /// lowest bit first; the bottom half is red, green and blue. Exported builds don't contain it, so tools/test_build.py
+    /// says where it is.
     /// </summary>
-    private static string testVideo => ProjectSettings.GlobalizePath("res://tools/test-data/video.mp4");
+    private static string testVideo =>
+        $"{System.Environment.GetEnvironmentVariable("RHYTHIA_TEST_DATA") ?? ProjectSettings.GlobalizePath("res://tools/test-data")}/video.mp4";
 
     private static void requireVideoDecoder()
     {
