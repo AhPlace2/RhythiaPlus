@@ -665,6 +665,12 @@ public partial class SettingsProfile
     /// </summary>
     public SettingsItem<bool> RecordReplays { get; private set; }
 
+    /// <summary>
+    /// Which recorded replays stay after the next run starts, one of the KEEP values of <see cref="ReplayLibrary"/>
+    /// </summary>
+    [Order]
+    public SettingsItem<string> KeepReplays { get; private set; }
+
     [Order]
     /// <summary>
     /// When using external editors (for example SSQE), "Start From" and "Speed" will be used from the editor
@@ -1874,6 +1880,18 @@ public partial class SettingsProfile
             Title = "Record Replays",
             Description = "Toggles recording for replays",
             Section = SettingsSection.Other,
+        };
+
+        KeepReplays = new(ReplayLibrary.KEEP_ALL)
+        {
+            Id = "KeepReplays",
+            Title = "Keep Replays Of",
+            Description = "Which replays are saved by themselves. Any other run can be saved on the results screen.",
+            Section = SettingsSection.Other,
+            List = new(ReplayLibrary.KEEP_ALL)
+            {
+                Values = [ReplayLibrary.KEEP_ALL, ReplayLibrary.KEEP_PASSES, ReplayLibrary.KEEP_BESTS, ReplayLibrary.KEEP_NONE],
+            },
         };
 
         OptionalPlaytestParameters = new(true)

@@ -144,7 +144,7 @@ public partial class Rhythia : Node
                         EmitSignal(SignalName.FilesDropped, files);
 
                         List<string> maps = [];
-                        List<Replay> replays = [];
+                        List<string> replays = [];
 
                         foreach (string file in files)
                         {
@@ -158,23 +158,8 @@ public partial class Rhythia : Node
                             {
                                 switch (ext)
                                 {
-                                    case "phxr":
-                                        // One unreadable replay must not stop the rest of the drop from importing
-                                        try
-                                        {
-                                            Replay replay = new(file);
-
-                                            if (!replay.Valid)
-                                            {
-                                                continue;
-                                            }
-
-                                            replays.Add(replay);
-                                        }
-                                        catch (Exception exception)
-                                        {
-                                            Logger.Error(exception);
-                                        }
+                                    case ReplayLibrary.EXTENSION:
+                                        replays.Add(file);
                                         break;
                                 }
                             }
@@ -193,25 +178,12 @@ public partial class Rhythia : Node
 
                         if (replays.Count > 0)
                         {
-                            List<Replay> matching = [];
+                            List<ReplayLibrary.Entry> imported = ReplayLibrary.Import(replays);
 
-                            foreach (Replay replay in replays)
+                            if (imported.Find(entry => entry.Map != null) is ReplayLibrary.Entry first)
                             {
-                                if (replay == replays[0])
-                                {
-                                    matching.Add(replay);
-                                }
+                                ReplayLibrary.Watch([.. imported.Where(entry => entry.MapID == first.MapID).Select(entry => entry.Path)]);
                             }
-
-                            Game.Play(
-                                new Map { FolderPath = matching[0].MapFilePath },
-                                matching[0].Speed,
-                                matching[0].StartFrom,
-                                matching[0].CameraMode,
-                                matching[0].Modifiers,
-                                null,
-                                [.. matching]
-                            );
                         }
                     }
                 )

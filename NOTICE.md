@@ -43,7 +43,8 @@ Modified by AhPlace2, starting 2026-12-04. Changes compared to the upstream `ind
 - Gameplay: Sudden Death modifier, pitch lock, incompatible-modifier handling,
   rebindable keys, colorset editor, playfield offset, skinnable cursor trail
   (rebuilt to match the Steam version of Rhythia)
-- Replay analysis overlay (hit timing bar, miss markers, frame stats)
+- Replay analysis overlay (hit timing bar, miss markers, frame stats), playback speed, jumping between misses, a list of
+  replays with import and export, and a choice of which to keep
 - Settings search, top bar keyboard shortcuts, larger clickable notifications, a "now playing" card with the song cover on the Home tab
 - The settings preview (a still picture in Rhythia) now plays: moving notes, camera, cursor and HUD
   (popups, health bar, counters), and it shows the selected skin like in game (background, video, hit effect,

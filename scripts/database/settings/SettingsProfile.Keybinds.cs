@@ -57,6 +57,18 @@ public partial class SettingsProfile
     public SettingsItem<string> KeyClick2 { get; private set; }
 
     [Order]
+    public SettingsItem<string> KeyReplaySlower { get; private set; }
+
+    [Order]
+    public SettingsItem<string> KeyReplayFaster { get; private set; }
+
+    [Order]
+    public SettingsItem<string> KeyReplayPreviousMiss { get; private set; }
+
+    [Order]
+    public SettingsItem<string> KeyReplayNextMiss { get; private set; }
+
+    [Order]
     public SettingsItem<Variant> ResetKeybinds { get; private set; }
 
     private void initKeybinds()
@@ -85,6 +97,11 @@ public partial class SettingsProfile
         KeyBookmark = keybind("KeyBookmark", "Add Bookmark", "Marks this time of the map, to start from it later", Key.B);
         KeyClick1 = keybind("KeyClick1", "Click 1", "Hits notes with the Click modifier, like the left mouse button", Key.Z);
         KeyClick2 = keybind("KeyClick2", "Click 2", "Hits notes with the Click modifier, like the left mouse button", Key.X);
+
+        KeyReplaySlower = keybind("KeyReplaySlower", "Replay Slower", "Plays a replay slower", Key.Down);
+        KeyReplayFaster = keybind("KeyReplayFaster", "Replay Faster", "Plays a replay faster", Key.Up);
+        KeyReplayPreviousMiss = keybind("KeyReplayPreviousMiss", "Replay Previous Miss", "Jumps to the miss before in a replay", Key.Left);
+        KeyReplayNextMiss = keybind("KeyReplayNextMiss", "Replay Next Miss", "Jumps to the next miss in a replay", Key.Right);
 
         ResetKeybinds = new(default)
         {
@@ -119,6 +136,10 @@ public partial class SettingsProfile
                                 settings.KeyBookmark,
                                 settings.KeyClick1,
                                 settings.KeyClick2,
+                                settings.KeyReplaySlower,
+                                settings.KeyReplayFaster,
+                                settings.KeyReplayPreviousMiss,
+                                settings.KeyReplayNextMiss,
                             }
                         )
                         {

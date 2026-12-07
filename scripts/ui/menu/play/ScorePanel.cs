@@ -37,7 +37,7 @@ public partial class ScorePanel : Panel
 
         void tweenHover(bool show)
         {
-            string replayPath = $"{Constants.USER_FOLDER}/replays/{Score.AttemptID}.phxr";
+            string replayPath = ReplayLibrary.PathOf(Score.AttemptID);
 
             buttonLabel.Text = File.Exists(replayPath) ? "VIEW" : "REPLAY NOT FOUND";
 
@@ -103,14 +103,11 @@ public partial class ScorePanel : Panel
 
     public void Replay()
     {
-        string replayPath = $"{Constants.USER_FOLDER}/replays/{Score.AttemptID}.phxr";
+        string path = ReplayLibrary.PathOf(Score.AttemptID);
 
-        if (File.Exists(replayPath))
+        if (File.Exists(path))
         {
-            Replay replay = new(replayPath);
-            var map = new Map { FolderPath = replay.MapFilePath };
-
-            Game.Play(map, replay.Speed, replay.StartFrom, replay.CameraMode, replay.Modifiers, null, [replay]);
+            ReplayLibrary.Watch(path);
         }
     }
 }

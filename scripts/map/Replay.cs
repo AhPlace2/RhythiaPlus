@@ -273,6 +273,17 @@ public struct Replay
     }
 
     /// <summary>
+    /// The first note of the run and the one after its last, within a map of <paramref name="noteCount"/> notes
+    /// </summary>
+    public readonly (int First, int Last) PlayedRange(int noteCount)
+    {
+        int first = (int)Math.Min(FirstNote, (ulong)noteCount);
+        int last = (int)Math.Min(FirstNote + ReplayNoteCount, (ulong)Math.Min(noteCount, Notes?.Length ?? 0));
+
+        return (first, Math.Max(first, last));
+    }
+
+    /// <summary>
     /// Creates a fresh instance of the registered modifier with this name, or null if none matches
     /// </summary>
     public static Modifier CreateModifier(string name)

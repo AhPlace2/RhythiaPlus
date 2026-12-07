@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Godot;
 using util;
@@ -98,7 +99,7 @@ public partial class Results : BaseScene
         footer.GetNode<Button>("Play").Pressed += Replay;
         replayButton.Visible = !attempt.Map.Ephemeral;
 
-        if (!FileAccess.FileExists(attempt.ReplayPath) && !attempt.IsReplay)
+        if (!File.Exists(attempt.ReplayPath) && !attempt.IsReplay)
         {
             // This can be multiple reasons, so I am just going to disable the notification
             // _ = ToastNotification.Notify("Replay desync detected! Sum didn't match notes hit", 2);
@@ -107,33 +108,51 @@ public partial class Results : BaseScene
 
         replayButton.Pressed += () =>
         {
-            string path;
+            string path = replayPath(attempt);
 
-            if (attempt.IsReplay)
+            if (File.Exists(path))
             {
-                path = $"{Constants.USER_FOLDER}/replays/{attempt.Replays[0].ID}.phxr";
-            }
-            else
-            {
-                path = attempt.ReplayPath;
-            }
-
-            if (FileAccess.FileExists(path))
-            {
-                Replay replay = new(path);
                 SoundManager.Song.Stop();
-
-                Game.Play(
-                    new Map { FolderPath = replay.MapFilePath },
-                    replay.Speed,
-                    replay.StartFrom,
-                    replay.CameraMode,
-                    replay.Modifiers,
-                    null,
-                    [replay]
-                );
+                ReplayLibrary.Watch(path);
             }
         };
+
+        addSaveButton(attempt, replayButton);
+    }
+
+    private static string replayPath(Attempt attempt) => attempt.IsReplay ? ReplayLibrary.PathOf(attempt.Replays[0].ID) : attempt.ReplayPath;
+
+    /// <summary>
+    /// A button to keep the run's replay when the settings don't already do that
+    /// </summary>
+    private static void addSaveButton(Attempt attempt, Button replayButton)
+    {
+        string path = replayPath(attempt);
+
+        if (!replayButton.Visible || path == null || !ReplayLibrary.IsUnsaved(path))
+        {
+            return;
+        }
+
+        Button save = (Button)replayButton.Duplicate((int)DuplicateFlags.Groups);
+        save.Name = "SaveReplay";
+        save.Text = "Save Replay";
+        save.OffsetRight = replayButton.OffsetRight - replayButton.GetCombinedMinimumSize().X - 24;
+        save.Pressed += () =>
+        {
+            try
+            {
+                attempt.ReplayPath = ReplayLibrary.Keep(path);
+                save.Text = "Saved";
+                save.Disabled = true;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(exception);
+                _ = ToastNotification.Notify("Could not save the replay", 2);
+            }
+        };
+        footer.AddChild(save);
     }
 
     /// <summary>

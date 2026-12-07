@@ -52,6 +52,7 @@
 - 📅 **More ways to find maps:** sort by date added or note count, search tags, or show the covers in a wide grid
 - 🗂️ **Right-click a map** to play, favorite, edit, export or delete it
 - 🔖 **Bookmarks:** mark a spot with `B` while playing and start there next time
+- ⏪ **Better replays:** slow them down or speed them up, jump from miss to miss, send them to friends, and choose which ones to keep
 - 🧩 **New modifiers:** Perfection, Reverse, Spin Notes and Click
 - ✨ **More looks:** combo numbers on notes, snap colors, hit and miss animations, your own menu font
 - ⌨️ **Quality of life:** settings search, `Ctrl+1…9` menu shortcuts, clickable notifications
@@ -174,6 +175,7 @@ You can also open it from the **User Folder** button in the game, or move it in 
 - Or drag and drop `.sspm`, `.phxm`, `.rhm` or `.zip` map pack files onto the game window, or use the **Import** button in Play.
 - To change a map's difficulty, BPM, tags or cover, right-click it in Play and choose **Edit**.
 - To give a map a video, put it in the map's folder (`maps` in the [user folder](#user-folder)) as `video.mp4`.
+- Got a replay (`.phxr`) from someone? Drop it onto the window to watch it, or use **Replays → Import** in Play. You need the same map.
 - Found maps on Discord? Copy the attachment links, then press **Import** in Play: links on the clipboard are filled in for you (or press **Paste**). Press **Import** in the popup and the maps download and install.
 
 ---

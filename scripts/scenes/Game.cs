@@ -119,6 +119,9 @@ public partial class Game : BaseScene
             }
         };
 
+        PlayerInputController.OnReplaySpeed += ReplayManager.ChangePlaybackSpeed;
+        PlayerInputController.OnReplayMiss += ReplayManager.JumpToMiss;
+
         PlayerInputController.OnPauseOrSkipPressed += () =>
         {
             if (Attempt.IsReplay)

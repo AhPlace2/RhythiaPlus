@@ -32,6 +32,16 @@ public partial class Runner : Node3D
     public double Speed = 1;
 
     /// <summary>
+    /// How fast a replay is played, on top of the speed of its run. Always 1 outside replays.
+    /// </summary>
+    public double PlaybackSpeed { get; private set; } = 1;
+
+    /// <summary>
+    /// How fast the song plays
+    /// </summary>
+    public double SongSpeed => Speed * PlaybackSpeed;
+
+    /// <summary>
     /// Seconds the game has been slowing down after a death (see <see cref="SettingsProfile.DeathSlowdown"/>), or -1
     /// </summary>
     private double dyingFor = -1;
@@ -328,27 +338,29 @@ public partial class Runner : Node3D
             }
         }
 
-        Attempt.Progress += delta * 1000 * Speed * pace;
+        Attempt.Progress += delta * 1000 * SongSpeed * pace;
 
         // De-sync corrector
 
         if (Attempt.Progress > 0 && Attempt.Progress < Attempt.Length && !Attempt.Stopped)
         {
             double audioDelay =
-                Attempt.Progress - Attempt.AudioOffset - (1000 * (SoundManager.Song.GetPlaybackPosition() + AudioServer.GetTimeSinceLastMix()));
+                Attempt.Progress
+                - Attempt.AudioOffset
+                - (1000 * (SoundManager.Song.GetPlaybackPosition() + AudioServer.GetTimeSinceLastMix() * PlaybackSpeed));
 
             // if de-sync is over 40 milliseconds, then slightly adjust the speed of the song until under 40 milliseconds
             if (dyingFor >= 0)
             {
-                SoundManager.Song.PitchScale = (float)Math.Max(0.01, Speed * pace);
+                SoundManager.Song.PitchScale = (float)Math.Max(0.01, SongSpeed * pace);
             }
-            else if (Math.Abs(audioDelay / Speed) > Math.Max(40, delta * 1000))
+            else if (Math.Abs(audioDelay / SongSpeed) > Math.Max(40, delta * 1000))
             {
-                SoundManager.Song.PitchScale = (float)Math.Clamp(Speed + audioDelay / 1000, Math.Max(0.01, Speed - 0.5), Speed + 0.5);
+                SoundManager.Song.PitchScale = (float)Math.Clamp(SongSpeed + audioDelay / 1000, Math.Max(0.01, SongSpeed - 0.5), SongSpeed + 0.5);
             }
-            else if (Math.Abs(SoundManager.Song.PitchScale - Speed) > Mathf.Epsilon)
+            else if (Math.Abs(SoundManager.Song.PitchScale - SongSpeed) > Mathf.Epsilon)
             {
-                SoundManager.Song.PitchScale = (float)Speed;
+                SoundManager.Song.PitchScale = (float)SongSpeed;
             }
         }
 
@@ -517,6 +529,7 @@ public partial class Runner : Node3D
 
         Map = Attempt.Map;
         Speed = Attempt.Speed;
+        PlaybackSpeed = 1;
         dyingFor = -1;
         fovKick = 0;
 
@@ -711,13 +724,27 @@ public partial class Runner : Node3D
             Attempt.Pauses++;
         }
 
-        SoundManager.Song.PitchScale = (float)Speed;
+        SoundManager.Song.PitchScale = (float)SongSpeed;
         SoundManager.Song.StreamPaused = !Playing;
 
         if (Playing)
         {
             syncSongPosition();
         }
+    }
+
+    /// <summary>
+    /// Plays a replay slower or faster. Notes look the same, only their movement changes speed.
+    /// </summary>
+    public void SetPlaybackSpeed(double speed)
+    {
+        if (Attempt?.IsReplay != true)
+        {
+            return;
+        }
+
+        PlaybackSpeed = speed;
+        SoundManager.Song.PitchScale = (float)SongSpeed;
     }
 
     public void Skip()

@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using Godot;
+using util;
 
 public partial class ReplayManager : Node
 {
@@ -25,6 +27,8 @@ public partial class ReplayManager : Node
     [Export]
     public CursorManager CursorManager { get; private set; }
 
+    private static readonly double[] playback_speeds = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+
     public bool ViewerVisible;
     public bool CanShow;
 
@@ -35,6 +39,7 @@ public partial class ReplayManager : Node
     private static Label tip;
     private static Panel background;
     private static HSlider seekerTimeline;
+    private static ReplayControls controls;
     private static bool seekerHovered;
     public float ReplayLength;
     public string ReplayPath;
@@ -51,7 +56,9 @@ public partial class ReplayManager : Node
         if (!settings.RecordReplays || Rhythia.TempMode)
             return;
 
-        ReplayPath = $"{Constants.USER_FOLDER}/replays/{attempt.ID}.phxr";
+        // Left open when the run before could not be saved
+        file?.Close();
+        ReplayPath = ReplayLibrary.NewFile(attempt.ID);
 
         file = Godot.FileAccess.Open(ReplayPath, Godot.FileAccess.ModeFlags.Write);
 
@@ -165,7 +172,7 @@ public partial class ReplayManager : Node
         file.Close();
 
         // open replay to store hash
-        file = Godot.FileAccess.Open($"{Constants.USER_FOLDER}/replays/{attempt.ID}.phxr", Godot.FileAccess.ModeFlags.ReadWrite);
+        file = Godot.FileAccess.Open(ReplayPath, Godot.FileAccess.ModeFlags.ReadWrite);
         ulong length = file.GetLength();
         byte[] hash = SHA256.HashData(file.GetBuffer((long)length));
         file.StoreBuffer(hash);
@@ -173,6 +180,11 @@ public partial class ReplayManager : Node
         file.Close();
 
         attempt.ReplayPath = ReplayPath;
+
+        if (ReplayLibrary.ShouldKeep(attempt))
+        {
+            attempt.ReplayPath = ReplayPath = ReplayLibrary.Keep(ReplayPath);
+        }
     }
 
     public void InitReplayLength()
@@ -197,6 +209,10 @@ public partial class ReplayManager : Node
 
         ReplayViewer.GetParent().CallDeferred(Node.MethodName.AddChild, new ReplayAnalysisOverlay { ReplayManager = this });
 
+        controls = new ReplayControls { ReplayManager = this };
+        ReplayViewer.AddChild(controls);
+        seekerTimeline.OffsetLeft = ReplayControls.LEFT + ReplayControls.WIDTH + 20;
+
         SeekerPause.Pressed += TogglePause;
 
         seekerTimeline.ValueChanged += value =>
@@ -208,7 +224,7 @@ public partial class ReplayManager : Node
 
         seekerTimeline.DragEnded += _ =>
         {
-            seek((float)seekerTimeline.Value);
+            SeekTo(seekerTimeline.Value * ReplayLength);
             seekerTimeline.ReleaseFocus();
         };
 
@@ -248,6 +264,7 @@ public partial class ReplayManager : Node
         SeekerPause.Visible = visible;
         seekerTime.Visible = visible;
         seekerTimeline.Visible = visible;
+        controls.Visible = visible;
         tip.Visible = visible;
         background.Visible = visible;
 
@@ -274,10 +291,11 @@ public partial class ReplayManager : Node
         SeekerPause.TextureNormal = GD.Load<Texture2D>(texturePath);
     }
 
-    private void seek(float seekedTime)
+    /// <summary>
+    /// Jumps to a time of the map in milliseconds
+    /// </summary>
+    public void SeekTo(double seekedTime)
     {
-        seekedTime *= ReplayLength;
-
         var att = Runner.Attempt;
 
         att.Counter.Reset();
@@ -329,6 +347,95 @@ public partial class ReplayManager : Node
         }
 
         updateCursors();
+
+        // Follows by itself only while playing
+        seekerTimeline.Value = att.Progress / ReplayLength;
+    }
+
+    /// <summary>
+    /// The time before a miss that a jump to it goes to
+    /// </summary>
+    private double missLead => 1000 * Runner.Speed;
+
+    /// <summary>
+    /// When the misses of the replay are. Ones right after each other only count once, as they are seen together.
+    /// </summary>
+    public List<int> MissTimes()
+    {
+        Attempt attempt = Runner.Attempt;
+        Replay replay = attempt.Replays[0];
+        (int first, int last) = replay.PlayedRange(attempt.Map.Notes.Length);
+
+        List<int> times = [];
+        int? previous = null;
+
+        for (int i = first; i < last; i++)
+        {
+            if (replay.Notes[i] != -1)
+            {
+                continue;
+            }
+
+            int time = attempt.Map.Notes[i].Millisecond;
+
+            if (previous == null || time - previous > missLead / 2)
+            {
+                times.Add(time);
+            }
+
+            previous = time;
+        }
+
+        return times;
+    }
+
+    /// <summary>
+    /// Goes to shortly before the next or previous miss
+    /// </summary>
+    public void JumpToMiss(bool next)
+    {
+        if (Runner.Attempt?.IsReplay != true)
+        {
+            return;
+        }
+
+        double progress = Runner.Attempt.Progress;
+        IEnumerable<double> jumps = MissTimes().Select(time => time - missLead);
+
+        // Going back leaves some time to press the key again before it finds the same miss
+        double? target = next
+            ? jumps.Where(time => time > progress + 10).Cast<double?>().FirstOrDefault()
+            : jumps.Where(time => time < progress - missLead / 2).Cast<double?>().LastOrDefault();
+
+        if (target is double time)
+        {
+            SeekTo(time);
+        }
+        else
+        {
+            SoundManager.ShowValue(I18n.Tr(next ? "No more misses" : "No earlier misses"));
+        }
+    }
+
+    /// <summary>
+    /// Plays the replay one step slower or faster, or at its normal speed with 0
+    /// </summary>
+    public void ChangePlaybackSpeed(int step)
+    {
+        if (Runner.Attempt?.IsReplay != true)
+        {
+            return;
+        }
+
+        int index = Array.IndexOf(playback_speeds, step == 0 ? 1 : Runner.PlaybackSpeed) + step;
+        Runner.SetPlaybackSpeed(playback_speeds[Math.Clamp(index, 0, playback_speeds.Length - 1)]);
+        controls.UpdateSpeed();
+
+        // The controls can be hidden
+        if (!ViewerVisible)
+        {
+            SoundManager.ShowValue(controls.SpeedText);
+        }
     }
 
     private void updateCursors()

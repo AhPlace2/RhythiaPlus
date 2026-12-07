@@ -92,7 +92,7 @@ public partial class PauseMenu : Panel
         }
 
         runner.Playing = playing;
-        SoundManager.Song.PitchScale = (float)runner.Attempt.Speed;
+        SoundManager.Song.PitchScale = (float)(runner.Attempt.Speed * runner.PlaybackSpeed);
         SoundManager.Song.StreamPaused = !playing;
     }
 

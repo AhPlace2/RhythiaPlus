@@ -1,4 +1,4 @@
-using System;
+using System.Linq;
 using Godot;
 
 public partial class ImportDialog : FileDialog
@@ -7,7 +7,18 @@ public partial class ImportDialog : FileDialog
     {
         FilesSelected += (paths) =>
         {
-            _ = MapLinkImport.ImportFiles(paths);
+            string[] replays = [.. paths.Where(ReplayLibrary.IsReplay)];
+            string[] maps = [.. paths.Except(replays)];
+
+            if (replays.Length > 0)
+            {
+                ReplayLibrary.Import(replays);
+            }
+
+            if (maps.Length > 0)
+            {
+                _ = MapLinkImport.ImportFiles(maps);
+            }
         };
     }
 }

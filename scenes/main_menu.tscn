@@ -44,6 +44,8 @@
 [ext_resource type="Texture2D" uid="uid://bl6ten82nkjmd" path="res://user/skins/default/ui/buttons/sort.png" id="32_2wgix"]
 [ext_resource type="Script" uid="uid://b6mbjcjxklb81" path="res://scripts/ui/menu/play/SortMenuButton.cs" id="33_71lbq"]
 [ext_resource type="Script" path="res://scripts/ui/menu/play/FilterMenuButton.cs" id="filters_menu_button"]
+[ext_resource type="Script" path="res://scripts/ui/menu/ReplaysButton.cs" id="replays_button"]
+[ext_resource type="Texture2D" path="res://user/skins/default/ui/buttons/replays.png" id="replays_icon"]
 [ext_resource type="Texture2D" uid="uid://c6k1k4817che2" path="res://user/skins/default/ui/buttons/author.png" id="33_b56yx"]
 [ext_resource type="Script" uid="uid://b47jydbbjdh3i" path="res://scripts/ui/menu/SoundSpaceButton.cs" id="33_yxnar"]
 [ext_resource type="Script" uid="uid://dtnrcumiy038m" path="res://scripts/ui/menu/play/SearchPanel.cs" id="34_71lbq"]
@@ -819,9 +821,21 @@ theme = SubResource("Theme_nlclj")
 ok_button_text = "Open"
 file_mode = 1
 access = 2
-filters = PackedStringArray("*.sspm, *.phxm, *.rhm, *.txt, *.zip ; Maps and map packs", "*.sspm", "*.phxm", "*.txt", "*.rhm", "*.zip")
+filters = PackedStringArray("*.sspm, *.phxm, *.rhm, *.txt, *.zip, *.phxr ; Maps, map packs and replays", "*.sspm", "*.phxm", "*.txt", "*.rhm", "*.zip")
 use_native_dialog = true
 script = ExtResource("2_yxnar")
+
+[node name="Replays" type="Button" parent="Menus/Play/SubTopBar/HBoxContainer"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+tooltip_text = "Watch, share and delete your saved replays"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme = ExtResource("6_engjn")
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "Replays"
+icon = ExtResource("replays_icon")
+script = ExtResource("replays_button")
 
 [node name="Random" type="Button" parent="Menus/Play/SubTopBar/HBoxContainer" unique_id=1089194663]
 custom_minimum_size = Vector2(0, 36)

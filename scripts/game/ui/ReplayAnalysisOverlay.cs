@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Text;
 using Godot;
+using util;
 
 /// <summary>
 /// Replay analysis: hit timing bar, miss markers on the seek bar and live frame/timing stats. Toggled with H.
@@ -107,7 +108,7 @@ public partial class ReplayAnalysisOverlay : Control
         Attempt attempt = ReplayManager.Runner.Attempt;
         Replay replay = attempt.Replays[0];
         Note[] notes = attempt.Map.Notes;
-        (int first, int last) = playedRange(replay, notes.Length);
+        (int first, int last) = replay.PlayedRange(notes.Length);
 
         // Miss markers along the seek bar
 
@@ -174,20 +175,12 @@ public partial class ReplayAnalysisOverlay : Control
 
     private bool isReplay() => ReplayManager?.Runner?.Attempt?.IsReplay == true && ReplayManager.Runner.Attempt.Replays?.Length > 0;
 
-    private static (int first, int last) playedRange(Replay replay, int noteCount)
-    {
-        int first = (int)Math.Min(replay.FirstNote, (ulong)noteCount);
-        int last = (int)Math.Min(replay.FirstNote + replay.ReplayNoteCount, (ulong)Math.Min(noteCount, replay.Notes?.Length ?? 0));
-
-        return (first, Math.Max(first, last));
-    }
-
     private void updateInfo()
     {
         Attempt attempt = ReplayManager.Runner.Attempt;
         Replay replay = attempt.Replays[0];
         Note[] notes = attempt.Map.Notes;
-        (int first, int last) = playedRange(replay, notes.Length);
+        (int first, int last) = replay.PlayedRange(notes.Length);
 
         int hits = 0;
         int misses = 0;
@@ -221,7 +214,7 @@ public partial class ReplayAnalysisOverlay : Control
         var text = new StringBuilder();
 
         text.Append("Replay analysis (H to hide)\n");
-        text.Append("Player: ").Append(replay.Player).Append('\n');
+        text.Append("Player: ").Append(ReplayLibrary.IsImported(replay.ID) ? I18n.Tr("Imported") : replay.Player).Append('\n');
         text.Append("Time: ").Append(util.String.FormatTime(attempt.Progress / 1000)).Append('\n');
         text.Append("Hits / misses: ").Append(hits.ToString(culture)).Append(" / ").Append(misses.ToString(culture)).Append('\n');
         text.Append("Mean hit timing: ").Append(mean.ToString("0.0", culture)).Append(" ms\n");

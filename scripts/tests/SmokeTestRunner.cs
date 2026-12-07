@@ -146,6 +146,7 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Sudden Death fails on the first miss", suddenDeathFails));
         tests.Add(("Replay analysis overlay shows during replays", replayOverlay));
         addExtraTests();
+        addReplayTests();
 
         string screenshots = OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith(SCREENSHOT_ARGUMENT, StringComparison.Ordinal));
 
@@ -345,6 +346,8 @@ public partial class SmokeTestRunner : Node
             settings.ToggleSkinPreview();
             settings.HideMenu();
             await seconds(0.4);
+
+            await captureReplays(shot);
 
             await play(pickMap(), 1, [new AutoplayModifier()]);
             await waitUntil(() => Game.Instance.Runner.Playing && Game.Attempt.Progress > 3000, 30, "game did not start");

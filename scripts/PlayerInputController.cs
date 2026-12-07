@@ -27,6 +27,16 @@ public partial class PlayerInputController : Node
     public event Action OnBookmark;
 
     /// <summary>
+    /// -1 for slower, 1 for faster
+    /// </summary>
+    public event Action<int> OnReplaySpeed;
+
+    /// <summary>
+    /// True for the next miss, false for the previous one
+    /// </summary>
+    public event Action<bool> OnReplayMiss;
+
+    /// <summary>
     /// One of the keys that work like the left mouse button
     /// </summary>
     public event Action OnClickKey;
@@ -146,6 +156,22 @@ public partial class PlayerInputController : Node
         {
             OnBookmark?.Invoke();
         }
+        if (physical == SettingsProfile.ParseKey(settings.KeyReplaySlower, Key.Down))
+        {
+            OnReplaySpeed?.Invoke(-1);
+        }
+        if (physical == SettingsProfile.ParseKey(settings.KeyReplayFaster, Key.Up))
+        {
+            OnReplaySpeed?.Invoke(1);
+        }
+        if (physical == SettingsProfile.ParseKey(settings.KeyReplayPreviousMiss, Key.Left))
+        {
+            OnReplayMiss?.Invoke(false);
+        }
+        if (physical == SettingsProfile.ParseKey(settings.KeyReplayNextMiss, Key.Right))
+        {
+            OnReplayMiss?.Invoke(true);
+        }
         if (physical == SettingsProfile.ParseKey(settings.KeyClick1, Key.Z) || physical == SettingsProfile.ParseKey(settings.KeyClick2, Key.X))
         {
             OnClickKey?.Invoke();
@@ -187,6 +213,10 @@ public partial class PlayerInputController : Node
             || physical == SettingsProfile.ParseKey(settings.KeyToggleFade, Key.F)
             || physical == SettingsProfile.ParseKey(settings.KeyTogglePushback, Key.P)
             || physical == SettingsProfile.ParseKey(settings.KeyBookmark, Key.B)
+            || physical == SettingsProfile.ParseKey(settings.KeyReplaySlower, Key.Down)
+            || physical == SettingsProfile.ParseKey(settings.KeyReplayFaster, Key.Up)
+            || physical == SettingsProfile.ParseKey(settings.KeyReplayPreviousMiss, Key.Left)
+            || physical == SettingsProfile.ParseKey(settings.KeyReplayNextMiss, Key.Right)
             || physical == SettingsProfile.ParseKey(settings.KeyClick1, Key.Z)
             || physical == SettingsProfile.ParseKey(settings.KeyClick2, Key.X);
     }

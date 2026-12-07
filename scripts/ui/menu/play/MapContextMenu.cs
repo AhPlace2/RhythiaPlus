@@ -13,6 +13,7 @@ public partial class MapContextMenu : PopupMenu
         ShowDetails,
         Favorite,
         Edit,
+        Replays,
         Export,
         OpenFolder,
         Delete,
@@ -40,6 +41,7 @@ public partial class MapContextMenu : PopupMenu
         AddSeparator();
         AddItem(map.Favorite ? "Unfavorite" : "Favorite", (int)Entry.Favorite);
         AddItem("Edit...", (int)Entry.Edit);
+        AddItem("Replays...", (int)Entry.Replays);
         AddItem("Export", (int)Entry.Export);
         AddItem("Open Folder", (int)Entry.OpenFolder);
         AddSeparator();
@@ -78,6 +80,11 @@ public partial class MapContextMenu : PopupMenu
 
             case Entry.Edit:
                 MapEditPopup.Open(map);
+                break;
+
+            case Entry.Replays:
+                MapList.Instance.Select(map, false);
+                ReplayPopup.Open(map);
                 break;
 
             case Entry.Export:

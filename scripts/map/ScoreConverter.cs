@@ -325,7 +325,7 @@ public static class ScoreConverter
     /// </summary>
     private static float[] readReplay(Leaderboard.Score score)
     {
-        string path = $"{Constants.USER_FOLDER}/replays/{score.AttemptID}.phxr";
+        string path = ReplayLibrary.PathOf(score.AttemptID);
 
         if (!File.Exists(path))
         {
