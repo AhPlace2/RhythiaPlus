@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime;
+using System.Threading.Tasks;
 using Godot;
+using util;
 
 public partial class Game : BaseScene
 {
@@ -76,7 +78,9 @@ public partial class Game : BaseScene
             Attempt.DistanceMM += relative.Length() / Attempt.Settings.Sensitivity / 57.5;
         };
 
-        PlayerInputController.OnLeftMouseButton += isPressed => { };
+        PlayerInputController.OnLeftMouseButton += _ => Runner.Click();
+        PlayerInputController.OnClickKey += Runner.Click;
+        PlayerInputController.OnBookmark += addBookmark;
 
         PlayerInputController.OnTogglePaused += () =>
         {
@@ -237,6 +241,25 @@ public partial class Game : BaseScene
             quitOverlay.Modulate = new Color(1, 1, 1, 0);
             quitProgressBar.Size = new Vector2(0, quitProgressBar.Size.Y);
         }
+    }
+
+    /// <summary>
+    /// Marks this time on the map's library entry
+    /// </summary>
+    private static void addBookmark()
+    {
+        if (Attempt?.LibraryMap is not Map map || Attempt.Progress <= 0 || Attempt.Progress >= map.Length)
+        {
+            return;
+        }
+
+        if (map.AddBookmark((int)Attempt.Progress))
+        {
+            // Not MapManager.Update, which rebuilds the map list in the middle of the song
+            Task.Run(() => MapCache.UpdateMap(map));
+        }
+
+        SoundManager.ShowValue(I18n.Tr("Bookmark: {0}", util.String.FormatTime(Attempt.Progress / 1000)));
     }
 
     public override void Load()

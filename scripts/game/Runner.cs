@@ -36,6 +36,10 @@ public partial class Runner : Node3D
     /// </summary>
     private double dyingFor = -1;
     private const double death_slowdown_seconds = 1;
+
+    // How far the view is zoomed in by the last hits, in degrees, and how fast that goes away
+    private double fovKick;
+    private const double fov_kick_fade = 12;
     public bool Paused = false;
     public bool Playing = false;
     public bool StopQueued = false;
@@ -285,6 +289,13 @@ public partial class Runner : Node3D
         Camera.HOffset = -(float)displaySettings.PlayfieldOffsetX.Value;
         Camera.VOffset = -(float)displaySettings.PlayfieldOffsetY.Value;
 
+        fovKick = fovKick < 0.01 ? 0 : fovKick * Math.Exp(-fov_kick_fade * delta);
+
+        if (settings != null)
+        {
+            Camera.Fov = (float)(settings.FoV - fovKick);
+        }
+
         if (!Playing)
         {
             // a stop queued outside this method (e.g. a replay seek past the death point) still has to run
@@ -439,7 +450,7 @@ public partial class Runner : Node3D
                 else
                 {
                     // don't waste time iterating over objects past the approach time
-                    if (obj.Millisecond > Attempt.Progress + settings.ApproachTime * 1000 * Speed)
+                    if (obj.Millisecond > Attempt.Progress + settings.ApproachTime * 1000 * Speed / Attempt.SlowestApproach)
                     {
                         ObjectIndicesEnd[type] = Math.Max(obj.Index, ObjectIndicesStart[type]);
                         break;
@@ -507,6 +518,7 @@ public partial class Runner : Node3D
         Map = Attempt.Map;
         Speed = Attempt.Speed;
         dyingFor = -1;
+        fovKick = 0;
 
         ObjectIndicesStart = [];
         ObjectIndicesEnd = [];
@@ -577,6 +589,8 @@ public partial class Runner : Node3D
         PanelLeft.Translate(new Vector3((float)panelOffset, 0, 0));
         PanelRight.Translate(new Vector3(-(float)panelOffset, 0, 0));
 
+        prepareNotes();
+
         autoplayEnabled = Attempt.Modifiers.Any(mod => mod is AutoplayModifier) && !Attempt.IsReplay;
 
         if (autoplayEnabled)
@@ -637,6 +651,55 @@ public partial class Runner : Node3D
         firstFrame = true;
 
         Logger.Log($"Playing map {Attempt.Map.Name}");
+    }
+
+    /// <summary>
+    /// Sets what each note needs to be shown: the map's approach speeds and the part of the beat
+    /// </summary>
+    private void prepareNotes()
+    {
+        Attempt.SlowestApproach = 1;
+
+        if (Attempt.Settings.MapApproachSpeeds)
+        {
+            MapTiming.ApplyApproachSpeeds(Attempt.Map);
+            Attempt.SlowestApproach = Attempt.Map.Notes.Select(note => (double)note.ApproachSpeed).Append(1).Min();
+        }
+
+        if (Attempt.Settings.SnapColors)
+        {
+            MapTiming.FindSnaps(Attempt.Map.Notes, MapTiming.Bpm(Attempt.Map));
+        }
+    }
+
+    /// <summary>
+    /// A press of the mouse button or a click key. Clicks the first note under the cursor that can be hit now or within
+    /// the hit window, so clicking slightly early works too, with the notes that come at the same time.
+    /// </summary>
+    public void Click()
+    {
+        if (!Playing || Attempt.IsReplay)
+        {
+            return;
+        }
+
+        int? time = null;
+
+        for (int i = ObjectIndicesStart[typeof(Note)]; i < Attempt.Map.Notes.Length; i++)
+        {
+            Note note = Attempt.Map.Notes[i];
+
+            if (note.Millisecond > Attempt.Progress + note.HitWindow * Speed || (time != null && note.Millisecond != time))
+            {
+                break;
+            }
+
+            if (note.NeedsClick && !note.Clicked && note.LastResult == HitResult.None && note.CheckHitResult(Attempt) == HitResult.Hit)
+            {
+                note.Clicked = true;
+                time = note.Millisecond;
+            }
+        }
     }
 
     public void Pause(bool? pause = null)
@@ -776,7 +839,7 @@ public partial class Runner : Node3D
             Stats.Instance.GamePlaytime += (Time.GetTicksUsec() - Attempt.TimeStarted) / 1000000;
             Stats.Instance.TotalDistance += (ulong)Attempt.DistanceMM;
 
-            if (Attempt.StartFrom == 0 && !autoplayEnabled)
+            if (Attempt.StartFrom == 0 && !autoplayEnabled && (Attempt.Alive || Attempt.Settings.SaveFailedScores))
             {
                 Dictionary<string, bool> mods = [];
 
@@ -848,7 +911,8 @@ public partial class Runner : Node3D
             case HitResult.Hit:
                 HitTiming timing = Scoring.Judge(lateness);
                 double points = Attempt.Counter.Hit(timing);
-                Attempt.LastHitColour = SkinManager.Instance.Skin.NoteColors[noteIndex % SkinManager.Instance.Skin.NoteColors.Length];
+                Attempt.LastHitColour = NoteColor(Attempt.Map.Notes[noteIndex]);
+                fovKick = Attempt.Settings.FovKick;
                 NoteHit?.Invoke(noteIndex, points, timing);
 
                 if (!Attempt.IsReplay)
@@ -904,7 +968,18 @@ public partial class Runner : Node3D
                 }
             }
 
-            if (!Attempt.Settings.AutoRestartOnDeath && checkFail(hit, Attempt.Health))
+            bool failed = checkFail(hit, Attempt.Health);
+
+            // No Fail starts over with full health, so every further death counts once
+            if (Attempt.Health <= 0 && !failed)
+            {
+                Attempt.Deaths.Add(Attempt.Map.Notes[noteIndex].Millisecond);
+                Attempt.Health = 100;
+                Attempt.HealthStep = 15;
+                HudManager.ShowDeaths(Attempt.Deaths.Count);
+            }
+
+            if (!Attempt.Settings.AutoRestartOnDeath && failed)
             {
                 if (Attempt.Settings.DeathSlowdown && !Attempt.IsReplay && Playing)
                 {
@@ -922,8 +997,12 @@ public partial class Runner : Node3D
 
     private void updateHealth(bool hit)
     {
-        // Sudden Death drains all health on the first miss so the usual fail flow (fail sound, auto restart, results) applies
-        if (!hit && Attempt.Modifiers.FirstOrDefault(mod => mod is SuddenDeathModifier) is Modifier suddenDeath)
+        // Sudden Death and Perfection drain all health at once so the usual fail flow (fail sound, auto restart, results) applies
+        if (
+            !hit
+            && Attempt.Modifiers.FirstOrDefault(mod => mod is SuddenDeathModifier || mod is PerfectionModifier && PerfectionModifier.IsLost(Attempt))
+                is Modifier suddenDeath
+        )
         {
             Attempt.Health = 0;
 
@@ -962,6 +1041,21 @@ public partial class Runner : Node3D
                 Attempt.HealthStep = Math.Min(Attempt.HealthStep * 1.2, 100);
             }
         }
+    }
+
+    /// <summary>
+    /// The color a note has in this game
+    /// </summary>
+    public Color NoteColor(Note note)
+    {
+        if (note.Snap > 0 && Attempt.Settings.SnapColors)
+        {
+            return MapTiming.SnapColor(note.Snap);
+        }
+
+        Color[] colors = SkinManager.Instance.Skin.NoteColors;
+
+        return colors[note.Index % colors.Length];
     }
 
     private bool checkFail(bool hit, double health)

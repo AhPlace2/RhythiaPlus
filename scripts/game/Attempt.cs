@@ -7,6 +7,11 @@ public partial class Attempt : RefCounted
 {
     public ulong TimeStarted;
     public double DeathTime = -1;
+
+    /// <summary>
+    /// Each time the run would have ended but went on, because of No Fail, in milliseconds
+    /// </summary>
+    public List<double> Deaths = [];
     public string ID;
     public Map Map;
 
@@ -42,6 +47,11 @@ public partial class Attempt : RefCounted
     public double Health = 100;
     public double HealthStep = 15;
     public bool HasHealthModifier = false;
+
+    /// <summary>
+    /// The lowest <see cref="Note.ApproachSpeed"/>: notes have to be shown this much earlier
+    /// </summary>
+    public double SlowestApproach = 1;
 
     /// <summary>
     /// Counts the hits, misses, combo and score of this attempt

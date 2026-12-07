@@ -33,6 +33,13 @@ public partial class MapInfo : AspectRatioContainer
         holder = GetNode<Panel>("Holder");
 
         MapManager.Selected.ValueChanged += (_, _) => Select(MapManager.Selected.Value);
+        MapManager.MapUpdated += map =>
+        {
+            if (Map == map && InfoContainer?.Map == map)
+            {
+                InfoContainer.UpdateInfo();
+            }
+        };
         MapManager.MapDeleted += map =>
         {
             Callable

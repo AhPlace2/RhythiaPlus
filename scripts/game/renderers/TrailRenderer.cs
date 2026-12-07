@@ -22,6 +22,13 @@ public partial class TrailRenderer : Node
     private List<CursorTrailData> activeTrailsData = [];
     private double deltaAccumulator;
 
+    // Grid units per second between which the smart trail goes from hidden to fully shown
+    private const float smart_trail_min_speed = 3;
+    private const float smart_trail_max_speed = 14;
+    private const double smart_trail_smoothing = 15;
+    private Vector2 lastPosition;
+    private float cursorSpeed;
+
     public override void _ExitTree()
     {
         // cleanup so meshes don't stay after the scene reloads
@@ -39,6 +46,13 @@ public partial class TrailRenderer : Node
     private void updateCursorTrail(double delta)
     {
         ulong now = Time.GetTicksUsec();
+
+        if (delta > 0)
+        {
+            float speed = runner.Attempt.CursorPosition.DistanceTo(lastPosition) / (float)delta;
+            cursorSpeed = Mathf.Lerp(cursorSpeed, speed, 1 - (float)Math.Exp(-smart_trail_smoothing * delta));
+            lastPosition = runner.Attempt.CursorPosition;
+        }
 
         processTrailSpawning(delta, now);
         cullExpiredTrails(now);
@@ -85,6 +99,9 @@ public partial class TrailRenderer : Node
         float size = ((Vector2)cursor.Mesh.Get("size")).X;
         bool shrink = SkinManager.Instance.Skin.Style.TrailShrink;
         Color[] gradient = trailGradient();
+        float visibility = SettingsManager.Instance.Settings.SmartTrail
+            ? Math.Clamp((cursorSpeed - smart_trail_min_speed) / (smart_trail_max_speed - smart_trail_min_speed), 0, 1)
+            : 1;
         cursorTrail.Multimesh.InstanceCount = activeTrailsData.Count;
 
         for (int j = 0; j < activeTrailsData.Count; j++)
@@ -119,7 +136,7 @@ public partial class TrailRenderer : Node
 
             cursorTrail.Multimesh.SetInstanceTransform(j, transform);
             Color color = gradient.Length == 0 ? Colors.White : sampleGradient(gradient, step);
-            color.A = alpha;
+            color.A = alpha * visibility;
             cursorTrail.Multimesh.SetInstanceColor(j, color);
         }
     }

@@ -1,12 +1,28 @@
 using System;
+using System.Collections.Generic;
+using Godot;
 
 /// <summary>
-/// Where the Browse menu lists maps from
+/// Where the Browse menu lists maps from, one or both
 /// </summary>
+[Flags]
 public enum MapSource
 {
-    Rhythia,
-    Community,
+    None = 0,
+    Rhythia = 1,
+    Community = 2,
+}
+
+public static class MapSources
+{
+    public static readonly IReadOnlyList<MapSource> ALL = [MapSource.Rhythia, MapSource.Community];
+
+    /// <summary>
+    /// Color of the source's button and of the badge on its maps
+    /// </summary>
+    public static Color ColorOf(MapSource source) => new(source == MapSource.Community ? 0xffb454ff : 0xc7a6ffff);
+
+    public static string NameOf(MapSource source) => source == MapSource.Community ? "Community" : "rhythia.com";
 }
 
 /// <summary>
@@ -14,7 +30,15 @@ public enum MapSource
 /// </summary>
 public sealed class OnlineMap
 {
+    /// <summary>
+    /// The server the details and files are from
+    /// </summary>
     public MapSource Source;
+
+    /// <summary>
+    /// The other server, when it lists the same map
+    /// </summary>
+    public MapSource AlsoOn;
     public string Id = "";
     public string Title = "";
     public string Owner = "";

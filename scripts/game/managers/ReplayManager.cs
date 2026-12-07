@@ -285,6 +285,8 @@ public partial class ReplayManager : Node
         att.HealthStep = 15;
         att.Alive = true;
         att.Qualifies = true;
+        att.Deaths.Clear();
+        Runner.HudManager.ShowDeaths(0);
 
         for (int i = 0; i < att.Map.Notes.Length; i++)
         {

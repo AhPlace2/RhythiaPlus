@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -107,6 +108,14 @@ public partial class SettingsManager : Node
             string missing = Instance.Settings.Skin.Value;
             Instance.Settings.Skin.Value = new("default");
             ToastNotification.Notify(I18n.Tr("Could not find skin {0}", missing), 1);
+        }
+
+        // Older profiles hold the code instead of the name, which left the list in the settings blank
+        string language = Instance.Settings.Language.Value;
+
+        if (Constants.ALIAS_TO_LANGCODE.FirstOrDefault(pair => pair.Value == language).Key is string languageName)
+        {
+            Instance.Settings.Language.Value = languageName;
         }
 
         static void addUserContentToSettingsList(SettingsItem<string> settingsItem, IEnumerable<string> options)

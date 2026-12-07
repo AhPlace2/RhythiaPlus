@@ -1,5 +1,8 @@
 shader_type sky;
 
+// Seconds, set by the space so its speed can be changed
+uniform float clock = 0.0;
+
 uniform bool sine_color_swap = false;
 uniform float opacity : hint_range(0.0, 1.0) = 1.0;
 uniform float coverage : hint_range(0.0, 1.0) = 1.0;
@@ -91,7 +94,7 @@ void sky() {
 	vec3 pos = EYEDIR;
 
 	pos.y = abs(pos.y);
-	pos.y += TIME / 70.0;
+	pos.y += clock / 70.0;
 
 	float noiseValue = (snoise(pos) + 1.0) / 2.0;
 	noiseValue = clamp(noiseValue, 0.0, 1.0);
@@ -99,7 +102,7 @@ void sky() {
 	bool primaryWaves = mod(floor(noiseValue * 96.0), 20.0) == 0.0;
 	bool secondaryWaves = mod(floor(noiseValue * 384.0), 20.0) == 0.0;
 	float t = primaryWaves ? 1.0 : secondaryWaves ? 0.2 : 0.0;
-	float sine = sin(TIME / 70.0) / 2.0 + 0.5;
+	float sine = sin(clock / 70.0) / 2.0 + 0.5;
 
 	vec2 sample = vec2(noiseValue, sine) * 0.9 + vec2(0.05);
 	vec4 imageColor = mix(textureLod(image_b, sample, image_lod), textureLod(image_a, sample, image_lod), image_lerp);
@@ -107,7 +110,7 @@ void sky() {
 	color = mix(background_color, color, (t + (1.0 - pow(noiseValue, 100.0)) / 50.0) * opacity * coverage);
 
 	if (sine_color_swap) {
-		color = mix(color, color.bgr, sin(TIME / 10.0) / 2.0 + 0.5);
+		color = mix(color, color.bgr, sin(clock / 10.0) / 2.0 + 0.5);
 	}
 
 	color = mix(vec3(0.0), color, min(1.0, 2.0 * coverage - abs(EYEDIR.y)));

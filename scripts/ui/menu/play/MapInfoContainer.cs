@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using util;
 
@@ -122,6 +123,8 @@ public partial class MapInfoContainer : Panel, ISkinnable
     // Misc
 
     private ShaderMaterial outlineMaterial;
+    private BookmarkBar bookmarks;
+    private double estimatedBpm = 0;
 
     /// <summary>
     /// Shows the button that turns the map's own video on and off, for maps that have one
@@ -133,6 +136,18 @@ public partial class MapInfoContainer : Panel, ISkinnable
         videoButton.Visible = File.Exists(MapUtil.VideoPath(map));
         videoButton.TooltipText = map.VideoOff ? "Turn video on" : "Turn video off";
         videoButton.Icon = map.VideoOff ? skin.RemoveVideoButtonImage : skin.AddVideoButtonImage;
+    }
+
+    public static void Export(Map map)
+    {
+        string exportFilePath = Path.Combine($"{Constants.USER_FOLDER}/export/", $"{map.Name}.phxm");
+
+        _ = ToastNotification.Notify(I18n.Tr("Exporting to {0}", exportFilePath), 1, autoTraslate: false);
+        MapParser.ExportEncode(map);
+
+        _ = ToastNotification.Notify("Done! Opening export...", 0);
+
+        OS.ShellShowInFileManager(exportFilePath);
     }
 
     public override void _Ready()
@@ -153,26 +168,13 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
         exportButton.Pressed += () =>
         {
-            string exportPath = $"{Constants.USER_FOLDER}/export/";
-            string exportFilePath = Path.Combine(exportPath, $"{Map.Name}.phxm");
-
-            _ = ToastNotification.Notify(I18n.Tr("Exporting to {0}", exportFilePath), 1, autoTraslate: false);
-            MapParser.ExportEncode(Map);
-
-            _ = ToastNotification.Notify("Done! Opening export...", 0);
-
-            OS.ShellShowInFileManager(exportFilePath);
+            Export(Map);
         };
 
         favoriteButton.Pressed += () =>
         {
             Map.Favorite = !Map.Favorite;
             MapManager.Update(Map);
-
-            var skin = SkinManager.Instance.Skin;
-
-            favoriteButton.TooltipText = Map.Favorite ? "Unfavorite" : "Favorite";
-            favoriteButton.Icon = Map.Favorite ? skin.UnfavoriteButtonImage : skin.FavoriteButtonImage;
         };
 
         videoButton.Pressed += () =>
@@ -223,6 +225,7 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
             speedSlider.SetValueNoSignal(speed);
             speedEdit.Text = speed.ToString(CultureInfo.InvariantCulture);
+            showTimes();
         }
 
         displaySpeed(Lobby.Speed);
@@ -327,6 +330,9 @@ public partial class MapInfoContainer : Panel, ISkinnable
             }
         };
 
+        bookmarks = new BookmarkBar(startFromSlider);
+        bookmarks.Chosen += time => applyStartFrom((time / 1000.0).ToString("F3", CultureInfo.InvariantCulture));
+
         //
 
         startButton.Pressed += () =>
@@ -408,6 +414,8 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
         if (Name == map.Name)
         {
+            // It can have been played or edited in the meantime
+            UpdateInfo();
             return;
         }
 
@@ -439,25 +447,10 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
         // Info
 
-        var difficultyColor = Constants.DIFFICULTY_COLORS[Math.Clamp(map.Difficulty, 0, Constants.DIFFICULTY_COLORS.Length - 1)];
-
         mainLabelLines[0].Text = map.PrettyTitle;
-
-        mainLabelLines[1].Text = map.DifficultyName;
-        mainLabelLines[1].SelfModulate = difficultyColor;
-
         mainLabelLines[2].Text = I18n.TrF(CultureInfo.CurrentCulture, mappersFormat, map.PrettyMappers);
-        mainLabelLines[3].Text = map.Name;
 
-        extraLabelLines[0].Text = util.String.FormatTime(map.Length / 1000);
-        extraLabelLines[1].Text = I18n.TrF(CultureInfo.CurrentCulture, notesFormat, map.Notes.Length);
-
-        coverBackground.SelfModulate = difficultyColor;
-        cover.Texture = map.LoadedCover;
-        CoverLoader.Load(map, () => IsInstanceValid(this) && Map == map, texture => cover.Texture = texture);
-        favoriteButton.TooltipText = map.Favorite ? "Unfavorite" : "Favorite";
-        favoriteButton.Icon = map.Favorite ? SkinManager.Instance.Skin.UnfavoriteButtonImage : SkinManager.Instance.Skin.FavoriteButtonImage;
-        updateVideoButton(map);
+        UpdateInfo();
 
         artistLink.Visible = map.ArtistLink != "";
         artistLink.Text = string.Format(CultureInfo.CurrentCulture, artistLinkFormat, map.ArtistPlatform);
@@ -477,6 +470,69 @@ public partial class MapInfoContainer : Panel, ISkinnable
         LoadLeaderboard(map);
 
         preview.Setup(map, true);
+    }
+
+    /// <summary>
+    /// Shows what can change while the map stays selected
+    /// </summary>
+    public void UpdateInfo()
+    {
+        Map map = Map;
+        SkinProfile skin = SkinManager.Instance.Skin;
+        Color difficultyColor = Constants.DIFFICULTY_COLORS[Math.Clamp(map.Difficulty, 0, Constants.DIFFICULTY_COLORS.Length - 1)];
+
+        mainLabelLines[1].Text = map.DifficultyName;
+        mainLabelLines[1].SelfModulate = difficultyColor;
+        mainLabelLines[3].Text = string.IsNullOrEmpty(map.Tags) ? map.Name : $"{map.Name}\n{map.Tags}";
+
+        string notes = I18n.TrF(CultureInfo.CurrentCulture, notesFormat, map.Notes.Length);
+        extraLabelLines[1].Text = map.PlayCount > 0 ? $"{notes} · {I18n.TrN("{0} attempt", "{0} attempts", map.PlayCount, map.PlayCount)}" : notes;
+
+        estimatedBpm = 0;
+        showTimes();
+
+        if (map.Bpm <= 0)
+        {
+            _ = estimateBpm(map);
+        }
+
+        coverBackground.SelfModulate = difficultyColor;
+        cover.Texture = map.LoadedCover;
+        CoverLoader.Load(map, () => IsInstanceValid(this) && Map == map, texture => cover.Texture = texture);
+        favoriteButton.TooltipText = map.Favorite ? "Unfavorite" : "Favorite";
+        favoriteButton.Icon = map.Favorite ? skin.UnfavoriteButtonImage : skin.FavoriteButtonImage;
+        updateVideoButton(map);
+        bookmarks.Show(map);
+    }
+
+    private async Task estimateBpm(Map map)
+    {
+        double bpm = await MapTiming.EstimateInBackground(map);
+
+        if (IsInstanceValid(this) && Map == map)
+        {
+            estimatedBpm = bpm;
+            showTimes();
+        }
+    }
+
+    /// <summary>
+    /// Length and BPM at the chosen speed
+    /// </summary>
+    private void showTimes()
+    {
+        if (Map == null)
+        {
+            return;
+        }
+
+        double speed = Lobby.Speed;
+        double bpm = Map.Bpm > 0 ? Map.Bpm : estimatedBpm;
+        string length = util.String.FormatTime(Map.Length / 1000 / speed);
+
+        // "~" for numbers that are only worked out from the notes
+        extraLabelLines[0].Text =
+            bpm > 0 ? $"{length} · {(Map.Bpm > 0 ? "" : "~")}{(bpm * speed).ToString("0.#", CultureInfo.CurrentCulture)} BPM" : length;
     }
 
     public void Refresh()

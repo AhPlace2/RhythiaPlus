@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using util;
 
@@ -40,6 +41,7 @@ public partial class Results : BaseScene
         holder.GetNode<Label>("Hits").Text = $"{util.String.PadMagnitude(attempt.Hits)} / {util.String.PadMagnitude(attempt.Sum)}";
         holder.GetNode<Label>("Grade").Text = attempt.FinalGrade;
         showTimings(attempt);
+        showDeaths(attempt);
         holder.GetNode<Label>("Status").Text =
             attempt.IsReplay ? attempt.Replays[0].Status
             : attempt.Alive ? (attempt.Qualifies ? "PASSED" : "DISQUALIFIED")
@@ -71,7 +73,11 @@ public partial class Results : BaseScene
 
         // if (SettingsManager.Instance.Settings.AutoplayJukebox.Value && LegacyRunner.CurrentAttempt.Map.AudioBuffer != null)
 
-        if (attempt.Map.AudioBuffer != null)
+        if (!attempt.Alive && !attempt.IsReplay && settings.StopMusicOnDeath)
+        {
+            SoundManager.Song.Stop();
+        }
+        else if (attempt.Map.AudioBuffer != null)
         {
             if (!SoundManager.Song.Playing)
             {
@@ -153,6 +159,29 @@ public partial class Results : BaseScene
         add("Okay", I18n.Tr("Okay"), attempt.Counter.Count(HitTiming.Okay), Scoring.TimingColor(HitTiming.Okay));
         add("Bad", I18n.Tr("Bad"), attempt.Counter.Count(HitTiming.Bad), Scoring.TimingColor(HitTiming.Bad));
         add("Missed", I18n.Tr("Missed"), attempt.Misses, new(0xff5a5aff));
+    }
+
+    /// <summary>
+    /// How often and where a run with No Fail would have ended
+    /// </summary>
+    private static void showDeaths(Attempt attempt)
+    {
+        if (attempt.Deaths.Count == 0)
+        {
+            return;
+        }
+
+        const int listed = 5;
+        string times = string.Join(", ", attempt.Deaths.Take(listed).Select(time => util.String.FormatTime(time / 1000)));
+
+        HBoxContainer row = holder.GetNode<HBoxContainer>("Timings");
+        Label label = (Label)row.GetNode<Label>("Template").Duplicate();
+        label.Name = "Deaths";
+        label.Text = I18n.TrN("{0} death", "{0} deaths", attempt.Deaths.Count, attempt.Deaths.Count);
+        label.Text += $" ({times}{(attempt.Deaths.Count > listed ? ", ..." : "")})";
+        label.Modulate = new(0xffff00ff);
+        label.Visible = true;
+        row.AddChild(label);
     }
 
     public override void _Process(double delta)

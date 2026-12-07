@@ -119,6 +119,7 @@ public partial class SortMenuButton : Button, ISkinnable
         sort switch
         {
             MapList.SortType.DateAdded => ascending ? "Oldest first" : "Newest first",
+            MapList.SortType.NoteCount => ascending ? "Fewest notes first" : "Most notes first",
             MapList.SortType.Difficulty => ascending ? "Easiest first" : "Hardest first",
             _ => ascending ? "A to Z" : "Z to A",
         };

@@ -195,6 +195,10 @@ public partial class SkinManager : Node
         skin.ModFlashlightImage = loadTexture("modifiers/flashlight.png");
         skin.ModChaosImage = loadTexture("modifiers/chaos.png");
         skin.ModSuddenDeathImage = loadTexture("modifiers/sudden_death.png");
+        skin.ModPerfectionImage = loadTexture("modifiers/perfection.png");
+        skin.ModReverseImage = loadTexture("modifiers/reverse.png");
+        skin.ModSpinNotesImage = loadTexture("modifiers/spin_notes.png");
+        skin.ModClickImage = loadTexture("modifiers/click.png");
         skin.ModVortexImage = loadTexture("modifiers/vortex.png");
         skin.ModEarthquakeImage = loadTexture("modifiers/earthquake.png");
         skin.ModHFlipImage = loadTexture("modifiers/hflip.png");
@@ -238,11 +242,20 @@ public partial class SkinManager : Node
 
         // Spaces
 
+        CustomFonts.Apply();
+
         // Unused ones from the previous load; a space in use is freed by SceneManager once it is removed
         util.Misc.FreeDetached([skin.GameSpace, skin.MenuSpace]);
 
         skin.GameSpace = loadSpace(settings.GameSpace == "skin" ? skin.Config.GameSpace : settings.GameSpace);
-        skin.MenuSpace = loadSpace(settings.MenuSpace == "skin" ? skin.Config.MenuSpace : settings.MenuSpace);
+        skin.MenuSpace = loadSpace(
+            settings.MenuSpace.Value switch
+            {
+                "skin" => skin.Config.MenuSpace,
+                "random" => randomSpace(),
+                _ => settings.MenuSpace,
+            }
+        );
 
         /////
 
@@ -437,6 +450,16 @@ public partial class SkinManager : Node
         name = settings.GameSpace == "skin" ? skin.Config.GameSpace : settings.GameSpace;
 
         return loadSpace(name);
+    }
+
+    /// <summary>
+    /// One of the spaces that can be picked for the menu, except the empty ones
+    /// </summary>
+    private static string randomSpace()
+    {
+        string[] spaces = [.. SettingsManager.Instance.Settings.MenuSpace.List.Values.Except(["skin", "random", "void", "solid"])];
+
+        return spaces[Random.Shared.Next(spaces.Length)];
     }
 
     private const string default_space = "res://prefabs/spaces/void.tscn";

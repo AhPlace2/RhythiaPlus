@@ -14,6 +14,8 @@ public partial class NoteRenderer : Renderer, IRenderer<Note>
 
     private StandardMaterial3D material = new();
 
+    private NoteExtras extras;
+
     public override void _Ready()
     {
         runner ??= GetParent().GetParent<Runner>();
@@ -25,6 +27,9 @@ public partial class NoteRenderer : Renderer, IRenderer<Note>
         };
 
         AddChild(NoteMultiMesh);
+
+        extras = new() { Name = "Extras" };
+        AddChild(extras);
     }
 
     public override void Setup(SettingsProfile settings, SkinProfile skin)
@@ -77,6 +82,18 @@ public partial class NoteRenderer : Renderer, IRenderer<Note>
         float hitWindowDepth = pushback ? (float)Constants.HIT_WINDOW * ar / 1000 : 0;
         var transform = new Transform3D(new(noteSize / 2, 0, 0), new(0, noteSize / 2, 0), new(0, 0, noteSize / 2), Vector3.Zero);
 
+        // How the player wants notes to look, also in replays
+        SettingsProfile look = attempt.Settings;
+        Note next = null;
+        int upcoming = 0;
+
+        for (int i = 0; i < notes.Count && next == null; i++)
+        {
+            next = notes[i].LastResult == HitResult.None ? notes[i] : null;
+        }
+
+        extras.Begin();
+
         if (notes.Count > NoteMultiMesh.Multimesh.InstanceCount)
         {
             NoteMultiMesh.Multimesh.InstanceCount = notes.Count;
@@ -91,13 +108,13 @@ public partial class NoteRenderer : Renderer, IRenderer<Note>
         {
             var note = notes[i];
 
-            if (!doRender(note, (float)time, at, (float)attempt.Speed, pushback) || note.LastResult == HitResult.Hit)
+            if (!doRender(note, (float)time, at / note.ApproachSpeed, (float)attempt.Speed, pushback) || note.LastResult == HitResult.Hit)
             {
                 NoteMultiMesh.Multimesh.SetInstanceColor(i, transparent);
                 continue;
             }
 
-            float depth = (note.Millisecond - (float)attempt.Progress) / (1000 * at) * ad / (float)attempt.Speed;
+            float depth = (note.Millisecond - (float)attempt.Progress) / (1000 * at) * ad / (float)attempt.Speed * note.ApproachSpeed;
             float progress = 1 - Math.Max(0, (depth + hitWindowDepth) / (ad + hitWindowDepth));
 
             note.Opacity = 1;
@@ -129,12 +146,29 @@ public partial class NoteRenderer : Renderer, IRenderer<Note>
                 }
             }
 
-            var color = SkinManager.Instance.Skin.NoteColors[note.Index % SkinManager.Instance.Skin.NoteColors.Length];
+            Color color = runner.NoteColor(note);
+
+            if (look.ApproachColorFade)
+            {
+                color = look.ApproachColor.Value.Lerp(color, Math.Clamp(progress, 0, 1));
+            }
+
+            if (look.HighlightNextNote && next != null && note.Millisecond == next.Millisecond)
+            {
+                color = look.NextNoteColor;
+            }
 
             color.A = Math.Clamp((float)Math.Pow(Math.Max(0, note.Opacity * noteOpacity), noteOpacityExponent), 0, 1);
             NoteMultiMesh.Multimesh.SetInstanceTransform(i, note.Transform);
             NoteMultiMesh.Multimesh.SetInstanceColor(i, color);
+
+            if (look.NoteNumbers && note.LastResult == HitResult.None)
+            {
+                extras.ShowNumber(note, attempt.Combo + (uint)++upcoming, color.A);
+            }
         }
+
+        extras.End();
     }
 
     public override void Process(double delta, Attempt attempt)
@@ -151,5 +185,9 @@ public partial class NoteRenderer : Renderer, IRenderer<Note>
         notes = notes[start..end];
 
         Render(delta, attempt.Progress, [.. notes.Cast<Note>()]);
+
+        // With fast approach settings it starts before the note shows
+        Note next = start < attempt.Map.Notes.Length ? attempt.Map.Notes[start] : null;
+        extras.UpdateMarker(attempt, next, next == null ? Colors.White : runner.NoteColor(next), (float)Settings.NoteSize.Value);
     }
 }

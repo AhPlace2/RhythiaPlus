@@ -25,6 +25,7 @@ public partial class MapParser : Node
     public override void _Ready()
     {
         Instance = this;
+        AddChild(new ImportProgress());
     }
 
     public static bool IsValidExt(string ext) => ext == "phxm" || ext == "sspm" || ext == "txt" || ext == "rhm";
@@ -46,6 +47,7 @@ public partial class MapParser : Node
             object destinationLock = new();
 
             Callable.From(() => Instance.EmitSignal(SignalName.MapsImportStarted)).CallDeferred();
+            ImportProgress.Start(files.Length);
             Parallel.ForEach(
                 files,
                 new ParallelOptions { MaxDegreeOfParallelism = Math.Max(System.Environment.ProcessorCount / 4, 1) },
@@ -87,8 +89,13 @@ public partial class MapParser : Node
                     {
                         System.Threading.Interlocked.Increment(ref corrupted);
                     }
+                    finally
+                    {
+                        ImportProgress.Step();
+                    }
                 }
             );
+            ImportProgress.Finish();
 
             double duration = (Time.GetTicksUsec() - start) / 1000;
             Logger.Log($"BULK IMPORT: {duration}ms; TOTAL: {good + corrupted}; CORRUPT: {corrupted}");
@@ -831,6 +838,9 @@ public partial class MapParser : Node
             metadata.TryGetValue("PrettyDifficultyName", out Variant prettyDifficultyName);
             metadata.TryGetValue("EpilepsyWarning", out Variant epilepsyWarning);
             metadata.TryGetValue("Explicit", out Variant isExplicit);
+            metadata.TryGetValue("Bpm", out Variant bpm);
+            metadata.TryGetValue("Tags", out Variant tags);
+            metadata.TryGetValue("ApproachSpeeds", out Variant approachSpeeds);
 
             byte[] hash = Misc.HashFiles([Path.Combine(path, "metadata.json"), Path.Combine(path, "objects.phxmo")]);
 
@@ -862,6 +872,12 @@ public partial class MapParser : Node
                 PrettyDifficultyName = prettyDifficultyName.VariantType == Variant.Type.String ? (string)prettyDifficultyName : "",
                 EpilepsyWarning = epilepsyWarning.VariantType == Variant.Type.Bool && (bool)epilepsyWarning,
                 Explicit = isExplicit.VariantType == Variant.Type.Bool && (bool)isExplicit,
+                Bpm =
+                    bpm.VariantType is Variant.Type.Float or Variant.Type.Int && bpm.AsDouble() is >= MapTiming.MIN_BPM and <= MapTiming.MAX_BPM
+                        ? bpm.AsDouble()
+                        : 0,
+                Tags = tags.VariantType == Variant.Type.String ? util.String.SanitizeControlCharacters((string)tags) : "",
+                ApproachSpeeds = MapTiming.ParseApproachSpeeds(approachSpeeds),
                 LastModifiedMetadata = metadataModified.ToString("O", CultureInfo.InvariantCulture),
                 LastModifiedNotes = objectsModified.ToString("O", CultureInfo.InvariantCulture),
             };

@@ -28,10 +28,10 @@ public partial class Galaxy : BaseSpace
         base._Process(delta);
 
         // sky rotation
-        environment.SkyRotation += (Vector3.Down + Vector3.Right) * (float)delta / 100;
+        environment.SkyRotation += (Vector3.Down + Vector3.Right) * (float)Step / 100;
 
         // tile movement
-        tileMaterial.Uv1Offset += Vector3.Up * (float)delta / 2;
+        tileMaterial.Uv1Offset += Vector3.Up * (float)Step / 2;
 
         // planet floating
         //planet.Position = planetStartPos + Vector3.Up * (float)Mathf.Sin(Time.GetTicksMsec() / 1000f );

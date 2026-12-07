@@ -52,6 +52,12 @@ public partial class SettingsProfile
     public SettingsItem<double> ApproachDistance { get; private set; }
 
     /// <summary>
+    /// Notes approach faster or slower where the mapper set it (see <see cref="Map.ApproachSpeeds"/>)
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> MapApproachSpeeds { get; private set; }
+
+    /// <summary>
     /// Approach time of hit objects
     /// </summary>
     [Order]
@@ -112,6 +118,12 @@ public partial class SettingsProfile
     public SettingsItem<double> FoV { get; private set; }
 
     /// <summary>
+    /// Degrees the view zooms in for a moment with every hit
+    /// </summary>
+    [Order]
+    public SettingsItem<double> FovKick { get; private set; }
+
+    /// <summary>
     /// Auto restarts on death
     /// </summary>
     [Order]
@@ -122,6 +134,24 @@ public partial class SettingsProfile
     /// </summary>
     [Order]
     public SettingsItem<bool> DeathSlowdown { get; private set; }
+
+    /// <summary>
+    /// Seconds counted down after resuming a paused game
+    /// </summary>
+    [Order]
+    public SettingsItem<double> UnpauseCountdown { get; private set; }
+
+    /// <summary>
+    /// The accuracy the Perfection modifier asks for
+    /// </summary>
+    [Order]
+    public SettingsItem<double> PerfectionAccuracy { get; private set; }
+
+    /// <summary>
+    /// Failed and quit runs are kept on the leaderboard too
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> SaveFailedScores { get; private set; }
 
     /// <summary>
     /// Replays start with the analysis overlay shown (H toggles it)
@@ -168,6 +198,12 @@ public partial class SettingsProfile
     /// </summary>
     [Order]
     public SettingsItem<bool> SpaceEffects { get; private set; }
+
+    /// <summary>
+    /// How fast the spaces move
+    /// </summary>
+    [Order]
+    public SettingsItem<double> SpaceSpeed { get; private set; }
 
     /// <summary>
     /// Enables a dark radial fade to help visibility
@@ -233,6 +269,60 @@ public partial class SettingsProfile
     [Order]
     public SettingsItem<bool> HalfGhost { get; private set; }
 
+    /// <summary>
+    /// Gives the next note to hit its own color
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> HighlightNextNote { get; private set; }
+
+    /// <summary>
+    /// The color of the next note with <see cref="HighlightNextNote"/>
+    /// </summary>
+    [Order]
+    public SettingsItem<Color> NextNoteColor { get; private set; }
+
+    /// <summary>
+    /// Notes start in another color and fade to their own
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> ApproachColorFade { get; private set; }
+
+    /// <summary>
+    /// The color far notes have with <see cref="ApproachColorFade"/>
+    /// </summary>
+    [Order]
+    public SettingsItem<Color> ApproachColor { get; private set; }
+
+    /// <summary>
+    /// Colors notes by the part of the beat they are on (see <see cref="MapTiming"/>)
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> SnapColors { get; private set; }
+
+    /// <summary>
+    /// Shows on each note the combo it would give
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> NoteNumbers { get; private set; }
+
+    /// <summary>
+    /// A square closes in on the first note and the first one after a break
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> FirstNoteMarker { get; private set; }
+
+    /// <summary>
+    /// What a note does when it is hit (see <see cref="HitEffects"/>)
+    /// </summary>
+    [Order]
+    public SettingsItem<string> HitAnimation { get; private set; }
+
+    /// <summary>
+    /// What a note does when it is missed (see <see cref="HitEffects"/>)
+    /// </summary>
+    [Order]
+    public SettingsItem<string> MissAnimation { get; private set; }
+
     #endregion
 
     #region Cursor
@@ -272,6 +362,12 @@ public partial class SettingsProfile
     /// </summary>
     [Order]
     public SettingsItem<double> TrailDetail { get; private set; }
+
+    /// <summary>
+    /// The trail only shows while the cursor moves fast
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> SmartTrail { get; private set; }
 
     /// <summary>
     /// Uses the skin's cursor instead of the native cursor
@@ -364,6 +460,12 @@ public partial class SettingsProfile
     [Order]
     public SettingsItem<string> AntiAliasing { get; private set; }
 
+    /// <summary>
+    /// The resolution of the 3D picture, in percent of the window
+    /// </summary>
+    [Order]
+    public SettingsItem<double> RenderScale { get; private set; }
+
     #endregion
 
     #region Audio
@@ -411,6 +513,12 @@ public partial class SettingsProfile
     public SettingsItem<bool> PitchLock { get; private set; }
 
     /// <summary>
+    /// Raises or lowers the pitch of songs, in semitones
+    /// </summary>
+    [Order]
+    public SettingsItem<double> SongPitch { get; private set; }
+
+    /// <summary>
     /// Toggles hit sound to always play
     /// </summary>
     [Order]
@@ -453,6 +561,24 @@ public partial class SettingsProfile
     public SettingsItem<bool> AutoplayJukebox { get; private set; }
 
     /// <summary>
+    /// The map whose song plays when the game starts; empty for a random one
+    /// </summary>
+    [Order]
+    public SettingsItem<string> StartupSong { get; private set; }
+
+    /// <summary>
+    /// No sound while another window is used
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> MuteUnfocused { get; private set; }
+
+    /// <summary>
+    /// The song stays off on the results screen after a failed run
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> StopMusicOnDeath { get; private set; }
+
+    /// <summary>
     /// Adjusts the local audio offset in milliseconds
     /// </summary>
     [Order]
@@ -485,6 +611,12 @@ public partial class SettingsProfile
     /// Changes game's language
     /// </summary>
     public SettingsItem<string> Language { get; private set; }
+
+    /// <summary>
+    /// A font from the fonts folder for the menus; "default" for the game's own
+    /// </summary>
+    [Order]
+    public SettingsItem<string> MenuFont { get; private set; }
 
     [Order]
     /// <summary>
@@ -834,6 +966,7 @@ public partial class SettingsProfile
                 Values =
                 [
                     "skin",
+                    "random",
                     "void",
                     "grid",
                     "squircles",
@@ -1505,6 +1638,7 @@ public partial class SettingsProfile
         #endregion
 
         initKeybinds();
+        initExtras();
 
         #region Other
 

@@ -11,6 +11,19 @@ public partial class BaseSpace : Node3D
     public Color NoteHitColor = new(0xffffffff);
     public bool CustomColor;
 
+    /// <summary>
+    /// Seconds the space has been moving, at the speed from the settings
+    /// </summary>
+    protected double Clock { get; private set; } = Time.GetTicksMsec() / 1000.0;
+
+    /// <summary>
+    /// Seconds to move this frame, at the speed from the settings
+    /// </summary>
+    protected double Step { get; private set; }
+
+    private double particleSpeed = 1;
+    private const string own_speed = "own_speed";
+
     public override void _Ready()
     {
         base._Ready();
@@ -47,6 +60,9 @@ public partial class BaseSpace : Node3D
         base._Process(delta);
 
         CustomColor = SettingsManager.Instance.Settings.CustomSpaceColor;
+        Step = delta * SettingsManager.Instance.Settings.SpaceSpeed;
+        Clock += Step;
+        updateParticles(SettingsManager.Instance.Settings.SpaceSpeed);
 
         if (Playing)
         {
@@ -59,6 +75,30 @@ public partial class BaseSpace : Node3D
                 NoteHitColor = (Color)SettingsManager.Instance.Settings.SpaceColor.GetVariant();
             }
         }
+    }
+
+    private void updateParticles(double speed)
+    {
+        if (speed == particleSpeed)
+        {
+            return;
+        }
+
+        foreach (Node node in FindChildren("*", owned: false))
+        {
+            // Their own speed is kept in the node, for when the setting goes through 0
+            if (node is GpuParticles3D or CpuParticles3D)
+            {
+                if (!node.HasMeta(own_speed))
+                {
+                    node.SetMeta(own_speed, node.Get("speed_scale"));
+                }
+
+                node.Set("speed_scale", node.GetMeta(own_speed).AsDouble() * speed);
+            }
+        }
+
+        particleSpeed = speed;
     }
 
     public virtual void OnHit(uint combo) { }

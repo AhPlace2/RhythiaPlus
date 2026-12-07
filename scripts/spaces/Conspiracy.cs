@@ -34,13 +34,13 @@ public partial class Conspiracy : BaseSpace
 
         if (settings.SpaceEffects)
         {
-            scrollingQuestionMarkTexture.Uv1Offset += Vector3.Up * (float)delta / 10;
+            scrollingQuestionMarkTexture.Uv1Offset += Vector3.Up * (float)Step / 10;
 
-            icons.Position = iconsStartPos + Vector3.Up * (float)Mathf.Sin(Time.GetTicksMsec() / 1000.0);
+            icons.Position = iconsStartPos + Vector3.Up * (float)Mathf.Sin(Clock);
 
             if (scrollingText.Position.Z < scrolling_text_loop_end)
             {
-                scrollingText.Position += Vector3.Back * (float)(delta * 2);
+                scrollingText.Position += Vector3.Back * (float)(Step * 2);
             }
             else
             {

@@ -14,6 +14,22 @@ public partial class Note(int index, int millisecond, float x, float y) : IHitOb
     public bool Hittable { get; set; } = false;
     public HitResult LastResult { get; set; } = HitResult.None;
 
+    /// <summary>
+    /// Only hit once it is <see cref="Clicked"/> (see <see cref="ClickModifier"/>)
+    /// </summary>
+    public bool NeedsClick { get; set; } = false;
+    public bool Clicked { get; set; } = false;
+
+    /// <summary>
+    /// How much faster than the player's approach rate this note comes, set by the map
+    /// </summary>
+    public float ApproachSpeed { get; set; } = 1;
+
+    /// <summary>
+    /// The part of the beat the note is on, or 0 if it isn't known (see <see cref="MapTiming"/>)
+    /// </summary>
+    public int Snap { get; set; } = 0;
+
     public Tween CurrentTween { get; set; }
     public List<NoteAnimation> AnimationObjects { get; set; }
     public float Opacity { get; set; } = 1;
@@ -72,7 +88,7 @@ public partial class Note(int index, int millisecond, float x, float y) : IHitOb
             Miss(runner);
         }
         else if (
-            !attempt.IsReplay && CheckHitResult(attempt) == HitResult.Hit
+            !attempt.IsReplay && (NeedsClick ? Clicked : CheckHitResult(attempt) == HitResult.Hit)
             || attempt.IsReplay && replayLateness != -1 && isPastWindow(runner, replayLateness)
         )
         {

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using Godot;
 
 public partial class PauseMenu : Panel
@@ -26,6 +27,9 @@ public partial class PauseMenu : Panel
     [Export]
     private Button quit;
 
+    private Label countdown;
+    private double countdownLeft;
+
     public override void _Ready()
     {
         hide.Pressed += () => HideMenu();
@@ -36,6 +40,60 @@ public partial class PauseMenu : Panel
             SettingsMenu.Instance.ShowMenu();
         };
         quit.Pressed += runner.GiveUp;
+
+        countdown = new()
+        {
+            Name = "UnpauseCountdown",
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Theme = Theme,
+        };
+        countdown.AddThemeFontSizeOverride("font_size", 128);
+        countdown.AddThemeConstantOverride("outline_size", 24);
+        countdown.AddThemeColorOverride("font_outline_color", new(0, 0, 0, 0.6f));
+        countdown.SetAnchorsPreset(LayoutPreset.FullRect);
+        game.CallDeferred(Node.MethodName.AddChild, countdown);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (countdownLeft <= 0)
+        {
+            return;
+        }
+
+        countdownLeft -= delta;
+
+        if (countdownLeft <= 0)
+        {
+            stopCountdown();
+            play(true);
+        }
+        else
+        {
+            countdown.Text = Math.Ceiling(countdownLeft).ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    private void stopCountdown()
+    {
+        countdownLeft = 0;
+        countdown.Visible = false;
+    }
+
+    private void play(bool playing)
+    {
+        // Ended in the meantime, e.g. by a restart
+        if (playing && runner.Attempt.Stopped)
+        {
+            return;
+        }
+
+        runner.Playing = playing;
+        SoundManager.Song.PitchScale = (float)runner.Attempt.Speed;
+        SoundManager.Song.StreamPaused = !playing;
     }
 
     public void ShowMenu(bool show = true, bool instant = false)
@@ -49,11 +107,21 @@ public partial class PauseMenu : Panel
             attempt.Pauses++;
         }
 
-        Shown = show;
-        runner.Playing = !Shown;
+        bool countsDown = Shown && !show && !instant && !attempt.IsReplay && attempt.Settings.UnpauseCountdown > 0;
 
-        SoundManager.Song.PitchScale = (float)attempt.Speed;
-        SoundManager.Song.StreamPaused = !runner.Playing;
+        Shown = show;
+        stopCountdown();
+
+        if (countsDown)
+        {
+            countdownLeft = attempt.Settings.UnpauseCountdown;
+            countdown.Text = countdownLeft.ToString(CultureInfo.InvariantCulture);
+            countdown.Visible = true;
+        }
+        else
+        {
+            play(!Shown);
+        }
 
         MenuCursor.Instance.UpdateVisible(Shown && SettingsManager.Instance.Settings.UseCursorInMenus.Value);
 

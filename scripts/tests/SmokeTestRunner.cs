@@ -74,6 +74,8 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Browse lists maps from rhythia.com", browseListsMaps));
         tests.Add(("Browse downloads a map and its toast opens it in Play", browseDownloadOpensInPlay));
         tests.Add(("Browse tells maps with the same title and mapper apart", browseMatchesLibrary));
+        tests.Add(("Browse combines the lists of two servers", browseCombinesFeeds));
+        tests.Add(("Browse lists maps from both sources together", browseBothSources));
         tests.Add(("Browse lists, downloads and deletes Community maps", browseCommunityMaps));
         tests.Add(("Browse lists skin assets", browseListsSkins));
         tests.Add(("Browse filters maps by difficulty", browseDifficultyFilter));
@@ -143,6 +145,7 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Rebound pause key pauses the game", reboundPauseKey));
         tests.Add(("Sudden Death fails on the first miss", suddenDeathFails));
         tests.Add(("Replay analysis overlay shows during replays", replayOverlay));
+        addExtraTests();
 
         string screenshots = OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith(SCREENSHOT_ARGUMENT, StringComparison.Ordinal));
 
@@ -252,10 +255,17 @@ public partial class SmokeTestRunner : Node
                     await waitUntil(() => SoundManager.PreviewPlaying, 60, "preview did not play");
                     await shot("browse-map-details");
                     await click(descendants<Button>(panel).First(source => source.Name == "CommunitySource"));
+                    await waitUntil(() => results.GetChildren().OfType<MapCard>().Any(card => !card.IsQueuedForDeletion()), 30, "no maps of both");
+                    await seconds(2);
+                    await click(results.GetChildren().OfType<MapCard>().First(card => !card.IsQueuedForDeletion()));
+                    await seconds(2);
+                    await shot("browse-both");
+                    await click(descendants<Button>(panel).First(source => source.Name == "RhythiaSource"));
                     await waitUntil(() => results.GetChildren().OfType<MapCard>().Any(card => !card.IsQueuedForDeletion()), 30, "no Community maps");
                     await seconds(2);
                     await shot("browse-community");
                     await click(descendants<Button>(panel).First(source => source.Name == "RhythiaSource"));
+                    await click(descendants<Button>(panel).First(source => source.Name == "CommunitySource"));
                     await click(findButton(panel, "Skins"));
                     await waitUntil(() => results.GetChildren().OfType<PanelContainer>().Any(), 30, "no skin rows");
                     await shot("browse-skins");
@@ -285,6 +295,7 @@ public partial class SmokeTestRunner : Node
             MapList.Instance.Select(pickMap(), false);
             await seconds(0.8);
             await shot("play-map");
+            await captureMapMenus(shot);
 
             if (RhythiaImport.SourceFolder != null)
             {
@@ -642,6 +653,166 @@ public partial class SmokeTestRunner : Node
         await frame();
     }
 
+    private async Task browseCombinesFeeds()
+    {
+        static BrowseFeed feed(MapSource source, params double[] lengths)
+        {
+            var feed = new BrowseFeed { Source = source, Page = 1 };
+
+            foreach (double length in lengths)
+            {
+                feed.Waiting.Enqueue(new() { Source = source, Length = length });
+            }
+
+            return feed;
+        }
+
+        static string listed(IEnumerable<OnlineMap> maps) => string.Join(' ', maps.Select(map => $"{map.Source.ToString()[0]}{map.Length}"));
+
+        static string combine(BrowseFeed[] feeds, bool byLength, ulong now = 0)
+        {
+            List<OnlineMap> maps = [];
+
+            while (BrowseFeed.Next(feeds, maps.LastOrDefault()?.Source, byLength, true, now) is BrowseFeed next)
+            {
+                maps.Add(next.Waiting.Dequeue());
+            }
+
+            return listed(maps);
+        }
+
+        string turns = combine([feed(MapSource.Rhythia, 1, 2, 3, 4), feed(MapSource.Community, 5, 6)], false);
+        check(turns == "R1 C5 R2 C6 R3 R4", $"servers do not take turns: {turns}");
+
+        string byLength = combine([feed(MapSource.Rhythia, 9, 4, 1), feed(MapSource.Community, 8, 7, 2)], true);
+        check(byLength == "R9 C8 C7 R4 C2 R1", $"not in order of length: {byLength}");
+
+        // A server with more pages has to load the next one first, unless it is slow or can't be reached
+        BrowseFeed more = feed(MapSource.Community, 5);
+        more.TotalPages = 2;
+        BrowseFeed rhythia = feed(MapSource.Rhythia, 1, 2, 3);
+        check(combine([rhythia, more], false) == "R1 C5", "the list went on before the next page was loaded");
+        more.Loading = true;
+        more.LoadingSince = 1000;
+        check(combine([rhythia, more], false, 2000) == "", "the list did not wait for a loading page");
+        check(combine([rhythia, more], false, 5000) == "R2 R3", "a slow server holds up the other one");
+        more.Loading = false;
+        more.FailedLoads = 1;
+        check(combine([feed(MapSource.Rhythia, 1), more], false) == "R1", "an unreachable server holds up the other one");
+
+        // Maps that arrive late are sorted into the list, the ones after its end stay back
+        static string insert(BrowseFeed late, bool byLength, params double[] lengths)
+        {
+            List<OnlineMap> maps = [.. feed(MapSource.Rhythia, lengths).Waiting];
+            int place = 0;
+
+            while ((place = late.PlaceIn(maps, place, byLength, true)) >= 0)
+            {
+                maps.Insert(place, late.Waiting.Dequeue());
+            }
+
+            return listed(maps);
+        }
+
+        string lateTurns = insert(feed(MapSource.Community, 5, 6, 7), false, 1, 2, 3);
+        check(lateTurns == "R1 C5 R2 C6 R3", $"late maps are listed as {lateTurns}");
+        string lateByLength = insert(feed(MapSource.Community, 8, 7, 1), true, 9, 5, 2);
+        check(lateByLength == "R9 C8 C7 R5 R2", $"late maps by length are listed as {lateByLength}");
+
+        // Community maps copied from rhythia.com keep their id
+        static OnlineMap named(MapSource source, string name, double length) =>
+            new()
+            {
+                Source = source,
+                LibraryName = name,
+                Length = length,
+            };
+        OnlineMap original = named(MapSource.Rhythia, "12321", 90000);
+        check(BrowseMenu.SameUpload(original, named(MapSource.Community, "mapper_-_song__12321", 90010)), "a copied map is not recognized");
+        check(!BrowseMenu.SameUpload(original, named(MapSource.Community, "mapper_-_song__12322", 90000)), "another id is taken for the same map");
+        check(
+            !BrowseMenu.SameUpload(original, named(MapSource.Community, "mapper_-_song__12321", 60000)),
+            "another length is taken for the same map"
+        );
+        check(!BrowseMenu.SameUpload(original, named(MapSource.Community, "mapper_-_song", 90000)), "a map without an id is taken for the same map");
+
+        await frame();
+    }
+
+    private async Task browseBothSources()
+    {
+        requireOnline();
+
+        SettingsItem<string> source = SettingsManager.Instance.Settings.BrowseSource;
+        Panel browse = await openMenu("Browse");
+        await click(findButton(browse, "Maps"));
+
+        Container results = (Container)descendants<ScrollContainer>(browse).First().GetChild(0);
+        Label status = descendants<Label>(browse).First(label => label.Name == "Status");
+        LineEdit search = descendants<LineEdit>(browse).First();
+        OptionButton sort = descendants<OptionButton>(browse).First(option => option.Name == "Sort");
+        Button rhythia = descendants<Button>(browse).First(button => button.Name == "RhythiaSource");
+        Button community = descendants<Button>(browse).First(button => button.Name == "CommunitySource");
+
+        string[] badges() =>
+            [
+                .. results
+                    .GetChildren()
+                    .OfType<MapCard>()
+                    .Where(card => !card.IsQueuedForDeletion())
+                    .Select(card =>
+                        string.Join('+', descendants<Label>(descendants<VBoxContainer>(card).First(box => box.Name == "Sources")).Select(l => l.Text))
+                    ),
+            ];
+
+        try
+        {
+            source.Value = nameof(MapSource.Rhythia);
+            sort.Select(1);
+
+            await click(rhythia);
+            check(source.Value == nameof(MapSource.Rhythia) && rhythia.ButtonPressed, $"the last source was turned off: {source.Value}");
+
+            await click(community);
+            check(source.Value == "Rhythia, Community", $"both sources are saved as '{source.Value}'");
+            check(rhythia.ButtonPressed && community.ButtonPressed, "not both sources are shown as on");
+            check(sort.Selected == 0 && sort.IsItemDisabled(1), "a sort order only rhythia.com has is still picked");
+
+            foreach (string name in new[] { "Difficulty", "CommunityDifficulty" })
+            {
+                check(descendants<Button>(browse).First(button => button.Name == name).IsVisibleInTree(), $"the {name} filter is hidden");
+            }
+
+            search.Text = "camellia";
+            await click(findButton(browse, "Search"));
+            await waitUntil(() => status.Text.Contains(" on Community", StringComparison.Ordinal), 30, $"status shows '{status.Text}'");
+
+            string[] found = badges();
+            check(found.All(badge => badge != ""), "a map does not show its source");
+            check(found.Take(6).Count(badge => badge.StartsWith("rhythia.com", StringComparison.Ordinal)) == 3, "the sources do not take turns");
+            check(found.Contains("rhythia.com+Community") || found.Contains("Community+rhythia.com"), "no map is marked as being on both servers");
+
+            // The next pages follow at the end
+            int before = found.Length;
+            ScrollContainer scroll = descendants<ScrollContainer>(browse).First();
+            scroll.ScrollVertical = (int)scroll.GetVScrollBar().MaxValue;
+            await waitUntil(() => badges().Length > before, 30, "no more maps load at the end of the list");
+
+            await click(rhythia);
+            check(source.Value == nameof(MapSource.Community), $"turning rhythia.com off left {source.Value}");
+            await waitUntil(() => status.Text.Contains(" of ", StringComparison.Ordinal), 30, $"status shows '{status.Text}'");
+            check(badges().All(badge => badge == ""), "maps are marked although there is one source");
+        }
+        finally
+        {
+            search.Text = "";
+            sort.Select(0);
+            source.Value = nameof(MapSource.Rhythia);
+            await click(findButton(browse, "Search"));
+            await openMenu("Home");
+        }
+    }
+
     private async Task browseCommunityMaps()
     {
         requireOnline();
@@ -660,6 +831,7 @@ public partial class SmokeTestRunner : Node
         try
         {
             await click(descendants<Button>(browse).First(button => button.Name == "CommunitySource"));
+            await click(descendants<Button>(browse).First(button => button.Name == "RhythiaSource"));
             check(source.Value == nameof(MapSource.Community), $"the chosen source is saved as {source.Value}");
             check(
                 !descendants<OptionButton>(browse).First(option => option.Name == "Difficulty").IsVisibleInTree(),
@@ -1058,7 +1230,7 @@ public partial class SmokeTestRunner : Node
                     "CursorTrailGradient":{"Value":[{"Position":1,"Red":0,"Green":0,"Blue":255},{"Position":0,"Red":255,"Green":0,"Blue":0}]}}
                     """u8.ToArray()
                 );
-                add("interfaceFont/font.ttf", Godot.FileAccess.GetFileAsBytes("res://fonts/Comfortaa/Comfortaa-Bold.ttf"));
+                add("interfaceFont/font.ttf", GD.Load<FontFile>("res://fonts/Comfortaa/Comfortaa-Bold.ttf").Data);
                 add("noteSkin/note.png", image.SavePngToBuffer());
                 add("cursorSkin/cursor.png", image.SavePngToBuffer());
                 add("cursorTrailSkin/trail.png", image.SavePngToBuffer());
@@ -3034,6 +3206,14 @@ public partial class SmokeTestRunner : Node
         check(buttons == Rhythia.Modifiers.Length, $"expected {Rhythia.Modifiers.Length} modifier buttons, found {buttons}");
         check(columns.All(column => column.GetChildCount() <= 3), "a column holds more than three modifiers");
         check(columns.Count == (Rhythia.Modifiers.Length + 2) / 3, "modifiers are not packed into columns of three");
+
+        ScrollContainer scroll = container.GetParent<ScrollContainer>();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        check(
+            container.Size.X <= scroll.Size.X + 1 && container.Size.Y <= scroll.Size.Y + 1,
+            $"the modifiers need {container.Size} and have {scroll.Size}"
+        );
     }
 
     private async Task extrasLinks()

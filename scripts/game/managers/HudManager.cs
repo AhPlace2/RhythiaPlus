@@ -11,6 +11,9 @@ public partial class HudManager : Node
     private readonly List<Sprite3D> modifierIcons = [];
     private Sprite3D modifierTemplate;
 
+    // Next to the modifier that kept the run going
+    private Label3D deaths;
+
     public void Init()
     {
         Runner ??= GetParent<Runner>();
@@ -24,6 +27,7 @@ public partial class HudManager : Node
             icon.QueueFree();
         }
         modifierIcons.Clear();
+        deaths = null;
 
         foreach (var component in components)
         {
@@ -37,9 +41,40 @@ public partial class HudManager : Node
         Sprite3D icon = (Sprite3D)modifierTemplate.Duplicate();
         icon.Texture = Misc.GetModIcon(mod.Name);
         icon.Visible = true;
+        icon.Name = mod.Name;
         modifierTemplate.GetParent().AddChild(icon);
         modifierIcons.Add(icon);
         positionModifiers();
+    }
+
+    /// <summary>
+    /// Counts the deaths on the No Fail icon
+    /// </summary>
+    public void ShowDeaths(int count)
+    {
+        if (deaths == null && modifierIcons.Find(icon => icon.Name == new NoFailModifier().Name) is Sprite3D icon)
+        {
+            deaths = new()
+            {
+                Name = "Deaths",
+                Position = new(0, -0.3f, 0.01f),
+                PixelSize = 0.005f,
+                FontSize = 48,
+                OutlineSize = 12,
+                Modulate = new(0xff5a5aff),
+                Shaded = false,
+            };
+
+            if (SkinManager.Instance.Skin.HudFont is FontFile font)
+            {
+                deaths.Font = font;
+            }
+
+            icon.AddChild(deaths);
+        }
+
+        deaths?.Text = $"×{count}";
+        deaths?.Visible = count > 0;
     }
 
     private void positionModifiers()

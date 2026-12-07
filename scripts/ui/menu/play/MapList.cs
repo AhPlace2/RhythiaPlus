@@ -12,6 +12,11 @@ public partial class MapList : Panel, ISkinnable
     {
         List,
         Grid,
+
+        /// <summary>
+        /// The grid over the whole menu, without the details of the selected map
+        /// </summary>
+        WideGrid,
     }
 
     public enum SortType
@@ -20,7 +25,10 @@ public partial class MapList : Panel, ISkinnable
         Difficulty,
         Mappers,
         DateAdded,
+        NoteCount,
     }
+
+    public event Action<ListLayout> LayoutChanged;
 
     [ExportGroup("Layout")]
     [Export]
@@ -41,6 +49,9 @@ public partial class MapList : Panel, ISkinnable
 
     [Export]
     public float SquareButtonMinimumSize = 140;
+
+    [Export]
+    public float WideGridButtonMinimumSize = 180;
 
     [Export]
     public float SquareButtonHoveredSize = 5;
@@ -104,9 +115,22 @@ public partial class MapList : Panel, ISkinnable
     private Vector2 lastMousePos = Vector2.Zero;
     private float dragDistance = 0;
 
+    // A right button that is held down scrolls, a short click opens the menu
+    private const ulong right_click_time = 200;
+    private const float right_click_distance = 6;
+    private bool rightPressed = false;
+    private ulong rightPressedAt = 0;
+    private float rightMoved = 0;
+    private MapContextMenu contextMenu;
+    private float narrowAnchor;
+
     public override void _Ready()
     {
         Instance = this;
+
+        narrowAnchor = AnchorLeft;
+        contextMenu = new MapContextMenu { Name = "MapContextMenu" };
+        AddChild(contextMenu);
 
         mask = GetNode<TextureRect>("Mask");
         selectionCursor = GetNode<TextureRect>("SelectionCursor");
@@ -218,7 +242,7 @@ public partial class MapList : Panel, ISkinnable
             Math.Max(0, Maps.Count / buttonsPerContainer * (buttonMinSize + Spacing) - Spacing - Size.Y) + buttonHoverSize + buttonSelectSize;
         ScrollMomentum = Mathf.Lerp(ScrollMomentum, 0.0, Math.Min(1, ScrollFriction * delta));
 
-        if (Layout == ListLayout.Grid)
+        if (Layout != ListLayout.List)
         {
             ScrollLength += buttonMinSize + buttonHoverSize + buttonSelectSize;
         }
@@ -234,6 +258,11 @@ public partial class MapList : Panel, ISkinnable
         }
 
         lastMousePos = mousePos;
+
+        if (rightPressed && !MouseScroll)
+        {
+            MouseScroll = Time.GetTicksMsec() - rightPressedAt > right_click_time || rightMoved > right_click_distance;
+        }
 
         if (MouseScroll)
         {
@@ -399,6 +428,11 @@ public partial class MapList : Panel, ISkinnable
 
     public override void _Input(InputEvent @event)
     {
+        if (@event is InputEventMouseMotion motion)
+        {
+            rightMoved += motion.Relative.Length();
+        }
+
         if (@event is InputEventKey eventKey && eventKey.Pressed)
         {
             switch (eventKey.Keycode)
@@ -433,11 +467,7 @@ public partial class MapList : Panel, ISkinnable
                     }
                     break;
                 case MouseButton.Right:
-                    MouseScroll = mouseButton.Pressed;
-                    if (MouseScroll)
-                    {
-                        dragDistance = 0;
-                    }
+                    rightClick(mouseButton);
                     break;
                 case MouseButton.WheelDown:
                     ScrollMomentum += ScrollStep;
@@ -447,6 +477,35 @@ public partial class MapList : Panel, ISkinnable
                     break;
             }
         }
+    }
+
+    private void rightClick(InputEventMouseButton click)
+    {
+        if (click.Pressed)
+        {
+            rightPressed = true;
+            rightPressedAt = Time.GetTicksMsec();
+            rightMoved = 0;
+            dragDistance = 0;
+            return;
+        }
+
+        bool clicked = rightPressed && !MouseScroll;
+
+        rightPressed = false;
+        MouseScroll = false;
+
+        if (clicked && IsVisibleInTree() && IsInstanceValid(hoveredButton) && hoveredButton.Hovered)
+        {
+            OpenContextMenu(hoveredButton.Map, click.GlobalPosition);
+        }
+    }
+
+    public MapContextMenu OpenContextMenu(Map map, Vector2 position)
+    {
+        contextMenu.Open(map, position);
+
+        return contextMenu;
     }
 
     /// <returns>
@@ -537,6 +596,10 @@ public partial class MapList : Panel, ISkinnable
                 orderedMaps = [.. Maps.OrderBy(map => map.DateAdded).ThenBy(map => map.Id)];
                 break;
 
+            case SortType.NoteCount:
+                orderedMaps = [.. Maps.OrderBy(map => map.NoteCount)];
+                break;
+
             default:
                 orderedMaps = [.. Maps.OrderBy(map => map.PrettyTitle)];
                 break;
@@ -568,7 +631,10 @@ public partial class MapList : Panel, ISkinnable
         List<Map> queried =
         [
             .. MapManager.Maps.Where(x =>
-                x.PrettyTitle.Contains(SearchQuery, StringComparison.CurrentCultureIgnoreCase)
+                (
+                    x.PrettyTitle.Contains(SearchQuery, StringComparison.CurrentCultureIgnoreCase)
+                    || (x.Tags ?? "").Contains(SearchQuery, StringComparison.CurrentCultureIgnoreCase)
+                )
                 && x.PrettyMappers.Contains(AuthorQuery, StringComparison.CurrentCultureIgnoreCase)
                 && MapFilters.Matches(x)
             ),
@@ -598,11 +664,21 @@ public partial class MapList : Panel, ISkinnable
             TargetScroll = 0;
         }
 
-        buttonMinSize = layout == ListLayout.List ? WideButtonMinimumSize : SquareButtonMinimumSize;
+        buttonMinSize = layout switch
+        {
+            ListLayout.List => WideButtonMinimumSize,
+            ListLayout.Grid => SquareButtonMinimumSize,
+            _ => WideGridButtonMinimumSize,
+        };
         buttonHoverSize = layout == ListLayout.List ? WideButtonHoveredSize : SquareButtonHoveredSize;
         buttonSelectSize = layout == ListLayout.List ? WideButtonSelectedSize : SquareButtonSelectedSize;
 
+        bool wide = layout == ListLayout.WideGrid;
+        AnchorLeft = wide ? 0.05f : narrowAnchor;
+        GetParent().GetNode<Control>("MapInfo").Visible = !wide;
+
         clear();
+        LayoutChanged?.Invoke(layout);
     }
 
     public void UpdateSkin(SkinProfile skin = null)

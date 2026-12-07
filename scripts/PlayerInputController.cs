@@ -24,6 +24,12 @@ public partial class PlayerInputController : Node
     public event Action OnPauseOrSkipReleased;
     public event Action OnToggleFade;
     public event Action OnTogglePushback;
+    public event Action OnBookmark;
+
+    /// <summary>
+    /// One of the keys that work like the left mouse button
+    /// </summary>
+    public event Action OnClickKey;
     public event Action<bool> OnLeftMouseButton;
     public bool IsEnabled { get; private set; } = true;
 
@@ -59,7 +65,8 @@ public partial class PlayerInputController : Node
 
         if (@event is InputEventMouseButton mouseButton)
         {
-            if (!mouseButton.Pressed || mouseButton.DoubleClick)
+            // Fast clicks on a stream count as double clicks
+            if (!mouseButton.Pressed)
                 return;
 
             OnLeftMouseButton?.Invoke(mouseButton.Pressed);
@@ -135,6 +142,14 @@ public partial class PlayerInputController : Node
         {
             OnTogglePushback?.Invoke();
         }
+        if (physical == SettingsProfile.ParseKey(settings.KeyBookmark, Key.B))
+        {
+            OnBookmark?.Invoke();
+        }
+        if (physical == SettingsProfile.ParseKey(settings.KeyClick1, Key.Z) || physical == SettingsProfile.ParseKey(settings.KeyClick2, Key.X))
+        {
+            OnClickKey?.Invoke();
+        }
     }
 
     /// <summary>
@@ -170,7 +185,10 @@ public partial class PlayerInputController : Node
             || physical == SettingsProfile.ParseKey(settings.KeyReplayViewer, Key.F2)
             || physical == SettingsProfile.ParseKey(settings.KeyOrthogonalCamera, Key.F3)
             || physical == SettingsProfile.ParseKey(settings.KeyToggleFade, Key.F)
-            || physical == SettingsProfile.ParseKey(settings.KeyTogglePushback, Key.P);
+            || physical == SettingsProfile.ParseKey(settings.KeyTogglePushback, Key.P)
+            || physical == SettingsProfile.ParseKey(settings.KeyBookmark, Key.B)
+            || physical == SettingsProfile.ParseKey(settings.KeyClick1, Key.Z)
+            || physical == SettingsProfile.ParseKey(settings.KeyClick2, Key.X);
     }
 
     public void ToggleState() => IsEnabled = !IsEnabled;

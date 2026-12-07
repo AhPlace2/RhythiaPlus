@@ -29,6 +29,7 @@ public partial class MapCard : PanelContainer
     private static ShaderMaterial blurMaterial;
 
     private TextureRect cover;
+    private VBoxContainer sources;
     private TextureRect blurredCover;
     private ColorRect dim;
     private ColorRect strip;
@@ -57,12 +58,28 @@ public partial class MapCard : PanelContainer
     /// </summary>
     public bool CoverRequested { get; set; }
 
-    public static MapCard Create(OnlineMap map)
+    /// <param name="showSource">Show which server the map is from</param>
+    public static MapCard Create(OnlineMap map, bool showSource)
     {
         var card = new MapCard();
         card.build(map);
 
+        if (showSource)
+        {
+            card.AddSource(map.Source);
+        }
+
         return card;
+    }
+
+    /// <summary>
+    /// Adds a server's badge to the corner of the cover
+    /// </summary>
+    public void AddSource(MapSource source)
+    {
+        PanelContainer badge = pill(MapSources.NameOf(source), MapSources.ColorOf(source));
+        badge.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        sources.AddChild(badge);
     }
 
     public void SetCover(Texture2D texture)
@@ -105,6 +122,15 @@ public partial class MapCard : PanelContainer
         cover = coverRect();
         cover.CustomMinimumSize = new(HEIGHT, HEIGHT);
         row.AddChild(cover);
+
+        sources = new VBoxContainer
+        {
+            Name = "Sources",
+            Position = new(6, 6),
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        sources.AddThemeConstantOverride("separation", 3);
+        cover.AddChild(sources);
 
         var body = new Control
         {

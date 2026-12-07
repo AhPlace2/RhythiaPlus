@@ -1,6 +1,9 @@
 shader_type spatial;
 render_mode unshaded;
 
+// Seconds, set by the space so its speed can be changed
+uniform float clock = 0.0;
+
 uniform vec3 water_color : source_color = vec3(0.0);
 uniform float fresnel_strength : hint_range(0.0, 1.0) = 0.25;
 uniform vec3 fresnel_color : source_color = vec3(0.1, 0.05, 0.1);
@@ -90,7 +93,7 @@ void fragment() {
 	float fresnel = fresnel_effect(14.0, NORMAL, VIEW);
 	
 	vec2 uv = SCREEN_UV;
-	float ripple = snoise(vec3(uv * (50.0 + fresnel * 100.0), TIME)) / (500.0 - fresnel * 500.0);
+	float ripple = snoise(vec3(uv * (50.0 + fresnel * 100.0), clock)) / (500.0 - fresnel * 500.0);
 	uv.x += ripple;
 	uv.y += ripple * 2.0;
 	

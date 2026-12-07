@@ -3,15 +3,19 @@ using System.Collections.Generic;
 using Godot;
 
 /// <summary>
-/// What a skin shows where a note is hit (see <see cref="SkinStyle.HitEffect"/>): a ring that grows and fades
-/// ("splash"), or the note breaking into pieces that fly apart and fall ("break"). Sits with the notes, so it uses
-/// their positions.
+/// What is shown where a note is hit or missed: a ring that grows and fades ("splash"), the note breaking into pieces
+/// that fly apart and fall ("break"), growing and fading ("pop"), or dropping ("fall"). Hits use the skin's effect
+/// (see <see cref="SkinStyle.HitEffect"/>) unless the player picked one. Sits with the notes, so it uses their positions.
 /// </summary>
 public partial class HitEffects : Node3D
 {
+    public static readonly string[] KINDS = ["splash", "break", "pop", "fall"];
+
     private const int max_effects = 128;
     private const double splash_seconds = 0.35;
     private const double break_seconds = 0.6;
+    private const double pop_seconds = 0.25;
+    private const double fall_seconds = 0.5;
 
     private const string ring_shader = """
         shader_type spatial;
@@ -32,8 +36,9 @@ public partial class HitEffects : Node3D
         }
         """;
 
-    private readonly struct Effect(double start, Vector2 position, Color color, float[] angles)
+    private readonly struct Effect(string kind, double start, Vector2 position, Color color, float[] angles)
     {
+        public readonly string Kind = kind;
         public readonly double Start = start;
         public readonly Vector2 Position = position;
         public readonly Color Color = color;
@@ -46,6 +51,8 @@ public partial class HitEffects : Node3D
     private MultiMeshInstance3D pieces;
     private Runner runner;
     private SkinStyle style;
+    private bool skinKind;
+    private string missKind;
     private float noteSize = 0.875f;
 
     public override void _Ready()
@@ -86,12 +93,18 @@ public partial class HitEffects : Node3D
         this.runner = runner;
         style = SkinManager.Instance.Skin.Style;
         noteSize = (float)settings.NoteSize.Value;
+
+        // The player's own choice, also in replays
+        SettingsProfile look = SettingsManager.Instance.Settings;
+        skinKind = look.HitAnimation.Value == "skin";
+        hitKind = knownKind(look.HitAnimation.Value);
+        missKind = knownKind(look.MissAnimation.Value);
         effects.Clear();
         rings.Multimesh.InstanceCount = 0;
         pieces.Multimesh.InstanceCount = 0;
         pieces.Multimesh.Mesh = SkinManager.Instance.Skin.NoteMesh;
 
-        if (style.HitEffect != null && runner != null)
+        if ((hitKind != null || missKind != null) && runner != null)
         {
             runner.HitResultChanged += onHit;
         }
@@ -103,25 +116,34 @@ public partial class HitEffects : Node3D
         runner = null;
     }
 
+    private string hitKind
+    {
+        get => skinKind ? style?.HitEffect : field;
+        set;
+    }
+
+    private static string knownKind(string kind) => Array.IndexOf(KINDS, kind) >= 0 ? kind : null;
+
     private void onHit(int noteIndex, HitResult result)
     {
-        if (result != HitResult.Hit || runner?.Attempt == null)
+        if (result == HitResult.None || runner?.Attempt == null)
         {
             return;
         }
 
         Note note = runner.Attempt.Map.Notes[noteIndex];
-        Color[] colors = SkinManager.Instance.Skin.NoteColors;
-        Spawn(new(note.X, note.Y), colors.Length > 0 ? colors[note.Index % colors.Length] : Colors.White);
+        spawn(result == HitResult.Hit ? hitKind : missKind, new(note.X, note.Y), runner.NoteColor(note));
     }
 
     /// <summary>
     /// Shows the skin's hit effect for a note of <paramref name="noteColor"/> hit at <paramref name="position"/>, in
     /// grid units
     /// </summary>
-    public void Spawn(Vector2 position, Color noteColor)
+    public void Spawn(Vector2 position, Color noteColor) => spawn(hitKind, position, noteColor);
+
+    private void spawn(string kind, Vector2 position, Color noteColor)
     {
-        if (style?.HitEffect == null || effects.Count >= max_effects)
+        if (kind == null || effects.Count >= max_effects)
         {
             return;
         }
@@ -129,7 +151,11 @@ public partial class HitEffects : Node3D
         Color? effectColor = SkinStyle.ParseColor(style.HitEffectColor);
         float[] angles = [];
 
-        if (style.HitEffect == "break")
+        if (kind is "pop" or "fall")
+        {
+            angles = [0];
+        }
+        else if (kind == "break")
         {
             // The pieces take the note's color, tinted by the effect color
             noteColor *= effectColor ?? Colors.White;
@@ -146,33 +172,34 @@ public partial class HitEffects : Node3D
             noteColor = effectColor ?? noteColor;
         }
 
-        effects.Add(new(Time.GetTicksUsec() / 1e6, position, noteColor, angles));
+        effects.Add(new(kind, Time.GetTicksUsec() / 1e6, position, noteColor, angles));
     }
 
     public override void _Process(double delta)
     {
-        if (style?.HitEffect == null)
+        if (hitKind == null && missKind == null)
         {
             return;
         }
 
         double now = Time.GetTicksUsec() / 1e6;
-        bool splash = style.HitEffect == "splash";
-        double length = splash ? splash_seconds : break_seconds / Math.Max(0.1, style.BreakSpeed);
 
-        effects.RemoveAll(effect => now - effect.Start >= length);
+        effects.RemoveAll(effect => now - effect.Start >= lengthOf(effect.Kind));
 
-        if (splash)
-        {
-            drawRings(now);
-        }
-        else
-        {
-            drawPieces(now, length);
-        }
+        drawRings(now, effects.FindAll(effect => effect.Kind == "splash"));
+        drawPieces(now, effects.FindAll(effect => effect.Kind != "splash"));
     }
 
-    private void drawRings(double now)
+    private double lengthOf(string kind) =>
+        kind switch
+        {
+            "splash" => splash_seconds,
+            "pop" => pop_seconds,
+            "fall" => fall_seconds,
+            _ => break_seconds / Math.Max(0.1, style.BreakSpeed),
+        };
+
+    private void drawRings(double now, List<Effect> effects)
     {
         MultiMesh multimesh = rings.Multimesh;
         multimesh.InstanceCount = effects.Count;
@@ -201,7 +228,7 @@ public partial class HitEffects : Node3D
         }
     }
 
-    private void drawPieces(double now, double length)
+    private void drawPieces(double now, List<Effect> effects)
     {
         MultiMesh multimesh = pieces.Multimesh;
         int count = 0;
@@ -221,9 +248,27 @@ public partial class HitEffects : Node3D
         foreach (Effect effect in effects)
         {
             float seconds = (float)(now - effect.Start);
-            float t = (float)(seconds / length);
+            float t = (float)(seconds / lengthOf(effect.Kind));
             float scale = noteSize / 2 / Mathf.Sqrt(effect.Angles.Length);
             Color color = effect.Color;
+
+            if (effect.Kind != "break")
+            {
+                // The whole note, growing or dropping
+                bool pop = effect.Kind == "pop";
+                float size = scale * (pop ? 1 + 0.6f * t : 1 - 0.3f * t);
+                float drop = pop ? 0 : 6 * seconds * seconds;
+                color.A = 1 - t;
+
+                multimesh.SetInstanceTransform(
+                    index,
+                    new Transform3D(Basis.Identity.Scaled(Vector3.One * size), new Vector3(effect.Position.X, effect.Position.Y - drop, 0))
+                );
+                multimesh.SetInstanceColor(index, color);
+                index++;
+                continue;
+            }
+
             color.A = startOpacity * (1 - t);
 
             foreach (float angle in effect.Angles)

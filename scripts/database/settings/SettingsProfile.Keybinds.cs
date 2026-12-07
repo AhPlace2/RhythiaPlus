@@ -29,6 +29,33 @@ public partial class SettingsProfile
     [Order]
     public SettingsItem<string> KeyTogglePushback { get; private set; }
 
+    /// <summary>
+    /// Held while scrolling
+    /// </summary>
+    [Order]
+    public SettingsItem<string> KeyScrollSensitivity { get; private set; }
+
+    /// <summary>
+    /// Held while scrolling
+    /// </summary>
+    [Order]
+    public SettingsItem<string> KeyScrollApproach { get; private set; }
+
+    /// <summary>
+    /// Held while scrolling
+    /// </summary>
+    [Order]
+    public SettingsItem<string> KeyScrollDistance { get; private set; }
+
+    [Order]
+    public SettingsItem<string> KeyBookmark { get; private set; }
+
+    [Order]
+    public SettingsItem<string> KeyClick1 { get; private set; }
+
+    [Order]
+    public SettingsItem<string> KeyClick2 { get; private set; }
+
     [Order]
     public SettingsItem<Variant> ResetKeybinds { get; private set; }
 
@@ -42,6 +69,22 @@ public partial class SettingsProfile
         KeyOrthogonalCamera = keybind("KeyOrthogonalCamera", "Replay Top View", "Toggles the top-down camera in replays", Key.F3);
         KeyToggleFade = keybind("KeyToggleFade", "Toggle Fade", "Toggles note fade-in while playing", Key.F);
         KeyTogglePushback = keybind("KeyTogglePushback", "Toggle Pushback", "Toggles note pushback while playing", Key.P);
+        KeyScrollSensitivity = keybind("KeyScrollSensitivity", "Sensitivity + Scroll", "Hold and scroll in a game to change the sensitivity", Key.S);
+        KeyScrollApproach = keybind(
+            "KeyScrollApproach",
+            "Approach + Scroll",
+            "Hold and scroll in a game to change approach rate and distance together, so notes show for the same time",
+            Key.A
+        );
+        KeyScrollDistance = keybind(
+            "KeyScrollDistance",
+            "Approach Distance + Scroll",
+            "Hold and scroll in a game to change only the approach distance",
+            Key.D
+        );
+        KeyBookmark = keybind("KeyBookmark", "Add Bookmark", "Marks this time of the map, to start from it later", Key.B);
+        KeyClick1 = keybind("KeyClick1", "Click 1", "Hits notes with the Click modifier, like the left mouse button", Key.Z);
+        KeyClick2 = keybind("KeyClick2", "Click 2", "Hits notes with the Click modifier, like the left mouse button", Key.X);
 
         ResetKeybinds = new(default)
         {
@@ -70,6 +113,12 @@ public partial class SettingsProfile
                                 settings.KeyOrthogonalCamera,
                                 settings.KeyToggleFade,
                                 settings.KeyTogglePushback,
+                                settings.KeyScrollSensitivity,
+                                settings.KeyScrollApproach,
+                                settings.KeyScrollDistance,
+                                settings.KeyBookmark,
+                                settings.KeyClick1,
+                                settings.KeyClick2,
                             }
                         )
                         {

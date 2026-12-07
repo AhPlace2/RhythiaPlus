@@ -32,28 +32,14 @@ public partial class ImportPopup : PopupPanel
 
     public override void _Ready()
     {
-        Transient = true;
-        Exclusive = false;
-
-        AddThemeStyleboxOverride("panel", box(new Color(0.07f, 0.07f, 0.09f, 0.98f), new Color(1, 1, 1, 0.12f), 8));
-
-        var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_left", 14);
-        margin.AddThemeConstantOverride("margin_right", 14);
-        margin.AddThemeConstantOverride("margin_top", 12);
-        margin.AddThemeConstantOverride("margin_bottom", 12);
-        AddChild(margin);
-
-        var list = new VBoxContainer();
-        list.AddThemeConstantOverride("separation", 8);
-        margin.AddChild(list);
+        VBoxContainer list = PopupStyle.Setup(this);
 
         var header = new HBoxContainer();
         header.AddThemeConstantOverride("separation", 8);
         list.AddChild(header);
 
         header.AddChild(new Label { Text = "Import Maps", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        header.AddChild(button("Choose Files...", chooseFiles, "Pick .sspm, .phxm, .rhm, .txt or .zip files from your computer"));
+        header.AddChild(PopupStyle.Button("Choose Files...", chooseFiles, "Pick .sspm, .phxm, .rhm, .txt or .zip files from your computer"));
 
         list.AddChild(new Label { Text = "Or paste Discord links to maps or .zip map packs (one or more):" });
 
@@ -80,10 +66,10 @@ public partial class ImportPopup : PopupPanel
         buttons.AddThemeConstantOverride("separation", 6);
         list.AddChild(buttons);
 
-        buttons.AddChild(button("Paste", paste, "Paste links from the clipboard"));
-        installButton = button("Download & Install", install);
+        buttons.AddChild(PopupStyle.Button("Paste", paste, "Paste links from the clipboard"));
+        installButton = PopupStyle.Button("Download & Install", install);
         buttons.AddChild(installButton);
-        buttons.AddChild(button("Close", Hide));
+        buttons.AddChild(PopupStyle.Button("Close", Hide));
 
         updateState();
     }
@@ -200,34 +186,5 @@ public partial class ImportPopup : PopupPanel
         {
             _ = ToastNotification.Notify(error, 2, autoTraslate: false);
         }
-    }
-
-    private static Button button(string text, System.Action pressed, string tooltip = null)
-    {
-        var button = new Button
-        {
-            Text = text,
-            TooltipText = tooltip,
-            FocusMode = Control.FocusModeEnum.None,
-            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
-        };
-        button.Pressed += pressed;
-        button.AddThemeStyleboxOverride("normal", box(new Color(1, 1, 1, 0.06f), new Color(1, 1, 1, 0.1f), 6, 10));
-        button.AddThemeStyleboxOverride("hover", box(new Color(1, 1, 1, 0.12f), new Color(1, 1, 1, 0.25f), 6, 10));
-        button.AddThemeStyleboxOverride("pressed", box(new Color(1, 1, 1, 0.18f), new Color(1, 1, 1, 0.3f), 6, 10));
-        button.AddThemeStyleboxOverride("disabled", box(new Color(1, 1, 1, 0.02f), new Color(1, 1, 1, 0.05f), 6, 10));
-
-        return button;
-    }
-
-    private static StyleBoxFlat box(Color background, Color border, int radius, int padding = 0)
-    {
-        var style = new StyleBoxFlat { BgColor = background, BorderColor = border };
-        style.SetBorderWidthAll(1);
-        style.SetCornerRadiusAll(radius);
-        style.ContentMarginLeft = style.ContentMarginRight = padding;
-        style.ContentMarginTop = style.ContentMarginBottom = padding / 2f;
-
-        return style;
     }
 }

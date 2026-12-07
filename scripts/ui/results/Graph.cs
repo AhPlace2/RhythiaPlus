@@ -17,7 +17,8 @@ public partial class Graph : ColorRect
             float ms = attempt.Map.Notes[i].Millisecond;
             float noteProgress = ms / attempt.Map.Length;
 
-            if (ms > deathTime && deathTime != -1)
+            // A run that went on with No Fail has results after its first death too
+            if (ms > deathTime && deathTime != -1 && (attempt.Deaths.Count == 0 || attempt.IsReplay))
             {
                 break;
             }
@@ -31,6 +32,12 @@ public partial class Graph : ColorRect
             {
                 DrawRect(new(Size.X * noteProgress, Size.Y * (offset / 55), Vector2.One * 2), Scoring.TimingColor(Scoring.Judge(offset)));
             }
+        }
+
+        foreach (double death in attempt.Deaths)
+        {
+            float position = (float)(Size.X * death / attempt.Map.Length);
+            DrawLine(Vector2.Right * position, new(position, Size.Y), deathColor, 1);
         }
 
         if (deathTime >= 0)

@@ -28,7 +28,7 @@ public partial class CircularTunnel : BaseSpace
         if (settings.SpaceEffects)
         {
             // Double math, wrapped before the float cast: a float clock loses precision after long uptimes
-            rings.Position = Vector3.Back * (float)(Time.GetTicksMsec() / 1000.0 * settings.ApproachRate / 2 % ring_loop_end);
+            rings.Position = Vector3.Back * (float)(Clock * settings.ApproachRate / 2 % ring_loop_end);
         }
 
         // Hit FX

@@ -21,14 +21,15 @@ public partial class BrowseMenu
     private const int max_map_name_length = 120;
 
     private static readonly Uri community_url = new($"https://{community_host}/");
-    private static readonly string[] community_sorts = ["createdAt", "difficulty", "length"];
+
+    // In the order of the sort options; the server doesn't count plays or likes
+    private static readonly string[] community_sorts = ["createdAt", null, null, "difficulty", "length"];
 
     /// <summary>
     /// Note hashes of installed maps by objects file, with the time the file was changed
     /// </summary>
     private static readonly ConcurrentDictionary<string, (DateTime Modified, string Hash)> library_hashes = [];
 
-    private OptionButton communitySort;
     private MenuButton communityDifficulty;
     private CheckBox notableOnly;
 
@@ -66,11 +67,6 @@ public partial class BrowseMenu
         updateDifficultyText();
         options.AddChild(communityDifficulty);
 
-        communitySort = optionButton(["Newest", "Difficulty", "Length"]);
-        communitySort.Name = "CommunitySort";
-        communitySort.ItemSelected += _ => refresh();
-        options.AddChild(communitySort);
-
         notableOnly = new CheckBox
         {
             Name = "Notable",
@@ -98,13 +94,13 @@ public partial class BrowseMenu
         communityDifficulty.Text = picked.Length == 0 ? "Any difficulty" : string.Join(", ", picked.Select(i => Constants.DIFFICULTIES[i]));
     }
 
-    private async Task loadCommunityMaps(int version)
+    private async Task loadCommunityMaps(BrowseFeed feed, int version)
     {
         var query = new Dictionary<string, string>
         {
             ["limit"] = community_page_size.ToString(CultureInfo.InvariantCulture),
-            ["offset"] = ((page - 1) * community_page_size).ToString(CultureInfo.InvariantCulture),
-            ["sortBy"] = community_sorts[Math.Max(0, communitySort.Selected)],
+            ["offset"] = (feed.Page * community_page_size).ToString(CultureInfo.InvariantCulture),
+            ["sortBy"] = community_sorts[Math.Max(0, mapSort.Selected)] ?? community_sorts[0],
             ["sortDirection"] = descending ? "desc" : "asc",
         };
 
@@ -156,14 +152,14 @@ public partial class BrowseMenu
             return;
         }
 
-        totalResults = getInt(root, "total");
-        totalPages = Math.Max(1, (int)Math.Ceiling(totalResults / (double)community_page_size));
+        feed.Total = getInt(root, "total");
+        feed.TotalPages = Math.Max(1, (int)Math.Ceiling(feed.Total / (double)community_page_size));
 
         foreach (OnlineMap map in maps)
         {
             // Deleted, or the library reloaded, while the files were read
             map.LibraryMap = map.LibraryMap == null ? null : MapManager.Maps?.FirstOrDefault(other => other.Name == map.LibraryMap.Name);
-            addMap(map);
+            feed.Waiting.Enqueue(map);
         }
     }
 

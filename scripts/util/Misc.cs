@@ -73,6 +73,18 @@ public class Misc
             case "SuddenDeath":
                 tex = skin.ModSuddenDeathImage;
                 break;
+            case "Perfection":
+                tex = skin.ModPerfectionImage;
+                break;
+            case "Reverse":
+                tex = skin.ModReverseImage;
+                break;
+            case "SpinNotes":
+                tex = skin.ModSpinNotesImage;
+                break;
+            case "Click":
+                tex = skin.ModClickImage;
+                break;
             default:
                 tex = new PlaceholderTexture2D() { Size = Vector2.One * 32 };
                 break;

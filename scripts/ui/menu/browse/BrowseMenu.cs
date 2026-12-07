@@ -78,17 +78,12 @@ public partial class BrowseMenu : Panel
     }
 
     private BrowseTab tab = BrowseTab.Maps;
-    private MapSource source = MapSource.Rhythia;
-    private int page = 1;
-    private int totalPages = 1;
-    private int totalResults = -1;
+    private MapSource sources = MapSource.Rhythia;
+    private List<BrowseFeed> feeds = [];
+    private int duplicates = 0;
     private bool descending = true;
     private int requestVersion = 0;
     private bool loadedOnce = false;
-    private bool loadingPage = false;
-    private bool loadFailed = false;
-    private int failedLoads = 0;
-    private ulong retryAt = 0;
     private readonly HashSet<string> installedSkinAssets = [];
     private readonly Dictionary<string, string> downloadStatus = [];
     private readonly Dictionary<string, byte[]> mapFileCache = [];
@@ -113,9 +108,11 @@ public partial class BrowseMenu : Panel
     private Button rhythiaSource;
     private Button communitySource;
     private LineEdit search;
-    private HBoxContainer mapOptions;
+    private HFlowContainer mapOptions;
     private HBoxContainer rhythiaOptions;
     private HBoxContainer communityOptions;
+    private Label rhythiaLabel;
+    private Label communityLabel;
     private HBoxContainer skinOptions;
     private OptionButton mapStatus;
     private OptionButton mapSort;
@@ -173,7 +170,7 @@ public partial class BrowseMenu : Panel
         applySource();
         selectTab(BrowseTab.Maps, false);
 
-        // Also covers switching to a settings profile with the other source
+        // Also covers switching to a settings profile with other sources
         SettingsManager.Instance.Settings.BrowseSource.Updated += _ => applySource();
 
         // Scenes are cached: the menu leaves the tree for every song and comes back, but _Ready runs only once
@@ -214,6 +211,7 @@ public partial class BrowseMenu : Panel
 
         updateScroll(delta);
         updateColumns();
+        listWaitingMaps();
         loadMoreIfNeeded();
         loadVisibleCovers();
         updatePreviewProgress();
@@ -271,29 +269,30 @@ public partial class BrowseMenu : Panel
         searchRow.AddChild(order);
         searchRow.AddChild(button("Search", refresh));
 
-        mapOptions = optionRow();
+        // With both sources on, the options can be wider than a small window
+        mapOptions = new HFlowContainer();
+        mapOptions.AddThemeConstantOverride("h_separation", 6);
+        mapOptions.AddThemeConstantOverride("v_separation", 6);
         header.AddChild(mapOptions);
 
-        rhythiaSource = button("rhythia.com", () => chooseSource(MapSource.Rhythia));
-        rhythiaSource.Name = "RhythiaSource";
-        rhythiaSource.ToggleMode = true;
-        rhythiaSource.TooltipText = "Maps uploaded to rhythia.com, with star ratings and play counts";
-        communitySource = button("Community", () => chooseSource(MapSource.Community));
-        communitySource.Name = "CommunitySource";
-        communitySource.ToggleMode = true;
-        communitySource.TooltipText = $"Maps from the Rhythia community's own server ({community_host})";
+        rhythiaSource = sourceButton(MapSource.Rhythia, "Maps uploaded to rhythia.com, with star ratings and play counts");
+        communitySource = sourceButton(MapSource.Community, $"Maps from the Rhythia community's own server ({community_host})");
         mapOptions.AddChild(rhythiaSource);
         mapOptions.AddChild(communitySource);
+
+        mapSort = optionButton(["Newest", "Most played", "Most liked", "Difficulty", "Length"]);
+        mapSort.Name = "Sort";
+        mapOptions.AddChild(mapSort);
         mapOptions.AddChild(new VSeparator());
 
         rhythiaOptions = optionRow();
+        rhythiaLabel = sourceLabel(MapSource.Rhythia);
+        rhythiaOptions.AddChild(rhythiaLabel);
         mapOptions.AddChild(rhythiaOptions);
 
         mapStatus = optionButton(["All statuses", "Ranked", "Approved", "Qualified", "Unranked"]);
         mapStars = optionButton(["Any difficulty", "Beginner ★0–3", "Intermediate ★3–5", "Hard ★5–7", "Expert ★7+"]);
         mapStars.Name = "Difficulty";
-        mapSort = optionButton(["Newest", "Most played", "Most liked", "Difficulty", "Length"]);
-        mapSort.Name = "Sort";
         showExplicit = new CheckBox
         {
             Text = "Explicit",
@@ -303,10 +302,12 @@ public partial class BrowseMenu : Panel
         showExplicit.Toggled += _ => refresh();
         rhythiaOptions.AddChild(mapStatus);
         rhythiaOptions.AddChild(mapStars);
-        rhythiaOptions.AddChild(mapSort);
         rhythiaOptions.AddChild(showExplicit);
 
         communityOptions = buildCommunityOptions();
+        communityLabel = sourceLabel(MapSource.Community);
+        communityOptions.AddChild(communityLabel);
+        communityOptions.MoveChild(communityLabel, 0);
         mapOptions.AddChild(communityOptions);
 
         skinOptions = optionRow();
@@ -474,35 +475,106 @@ public partial class BrowseMenu : Panel
         }
     }
 
+    private Button sourceButton(MapSource source, string tooltip)
+    {
+        Button toggle = button(MapSources.NameOf(source), () => toggleSource(source));
+        toggle.Name = $"{source}Source";
+        toggle.ToggleMode = true;
+        toggle.TooltipText = $"{tooltip}.\nClick to turn it on or off. With both on, they are searched together.";
+
+        return toggle;
+    }
+
+    private static Label sourceLabel(MapSource source)
+    {
+        Label name = label($"{MapSources.NameOf(source)}:", 14);
+        name.ClipText = false;
+        name.TextOverrunBehavior = TextServer.OverrunBehavior.NoTrimming;
+        name.AddThemeColorOverride("font_color", MapSources.ColorOf(source));
+
+        return name;
+    }
+
     /// <summary>
-    /// Saves the chosen source in the settings, which lists its maps
+    /// Turns a source on or off and saves it in the settings, which lists the maps
     /// </summary>
-    private static void chooseSource(MapSource newSource) => SettingsManager.Instance.Settings.BrowseSource.Value = newSource.ToString();
+    private void toggleSource(MapSource source)
+    {
+        MapSource toggled = sources ^ source;
+
+        if (toggled == MapSource.None)
+        {
+            _ = ToastNotification.Notify("At least one map source has to stay on");
+            applySource();
+
+            return;
+        }
+
+        SettingsManager.Instance.Settings.BrowseSource.Value = toggled.ToString();
+    }
 
     private void applySource()
     {
-        MapSource previous = source;
-        source = Enum.TryParse(SettingsManager.Instance.Settings.BrowseSource.Value, out MapSource saved) ? saved : MapSource.Rhythia;
+        MapSource previous = sources;
+        bool known = Enum.TryParse(SettingsManager.Instance.Settings.BrowseSource.Value, out MapSource saved);
+        sources = known ? saved & (MapSource.Rhythia | MapSource.Community) : MapSource.None;
 
-        rhythiaSource.SetPressedNoSignal(source == MapSource.Rhythia);
-        communitySource.SetPressedNoSignal(source == MapSource.Community);
-        rhythiaSource.Modulate = new(1, 1, 1, source == MapSource.Rhythia ? 1 : 0.5f);
-        communitySource.Modulate = new(1, 1, 1, source == MapSource.Community ? 1 : 0.5f);
-        rhythiaOptions.Visible = source == MapSource.Rhythia;
-        communityOptions.Visible = source == MapSource.Community;
+        if (sources == MapSource.None)
+        {
+            sources = MapSource.Rhythia;
+        }
+
+        bool rhythia = sources.HasFlag(MapSource.Rhythia);
+        bool community = sources.HasFlag(MapSource.Community);
+
+        showSourceState(rhythiaSource, MapSource.Rhythia, rhythia);
+        showSourceState(communitySource, MapSource.Community, community);
+        rhythiaOptions.Visible = rhythia;
+        communityOptions.Visible = community;
+
+        // With one source on, it is clear whose options they are
+        rhythiaLabel.Visible = rhythia && community;
+        communityLabel.Visible = rhythia && community;
+
+        for (int i = 0; i < map_sorts.Length; i++)
+        {
+            bool missing = community && community_sorts[i] == null;
+            mapSort.SetItemDisabled(i, missing);
+            mapSort.SetItemTooltip(i, missing ? "Only rhythia.com can sort by this" : "");
+        }
+
+        if (mapSort.IsItemDisabled(mapSort.Selected))
+        {
+            mapSort.Select(0);
+        }
+
         updateSearchHint();
 
-        if (source != previous && loadedOnce && tab == BrowseTab.Maps)
+        if (sources != previous && loadedOnce && tab == BrowseTab.Maps)
         {
             refresh();
         }
     }
 
-    private void updateSearchHint()
+    /// <summary>
+    /// The theme draws pressed and normal toggle buttons the same, so the ones turned on get their source's color
+    /// </summary>
+    private static void showSourceState(Button toggle, MapSource source, bool on)
     {
-        bool community = tab == BrowseTab.Maps && source == MapSource.Community;
-        search.PlaceholderText = community ? "Search Community maps by title, artist or mapper" : "Search rhythia.com";
+        toggle.SetPressedNoSignal(on);
+        toggle.Modulate = new(1, 1, 1, on ? 1 : 0.5f);
+
+        foreach (string color in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" })
+        {
+            toggle.AddThemeColorOverride(color, on ? MapSources.ColorOf(source) : Colors.White);
+        }
     }
+
+    private void updateSearchHint() =>
+        search.PlaceholderText =
+            tab == BrowseTab.Skins || sources == MapSource.Rhythia ? "Search rhythia.com"
+            : sources == MapSource.Community ? "Search Community maps by title, artist or mapper"
+            : "Search rhythia.com and Community";
 
     /// <summary>
     /// Fits as many columns of cards as the list is wide enough for; skins stay a list
@@ -549,101 +621,169 @@ public partial class BrowseMenu : Panel
     private void refresh()
     {
         requestVersion++;
-        page = 1;
-        totalPages = 1;
-        totalResults = -1;
-        failedLoads = 0;
-
+        duplicates = 0;
         clearResults();
-        loadPage(requestVersion);
+
+        feeds =
+            tab == BrowseTab.Skins
+                ? [new() { Source = MapSource.Rhythia, Load = loadSkins }]
+                :
+                [
+                    .. MapSources
+                        .ALL.Where(source => sources.HasFlag(source))
+                        .Select(source => new BrowseFeed { Source = source, Load = source == MapSource.Community ? loadCommunityMaps : loadMaps }),
+                ];
+
+        foreach (BrowseFeed feed in feeds)
+        {
+            loadPage(feed, requestVersion);
+        }
     }
 
     /// <summary>
-    /// Loads the next page near the end of the list, or the current page again if it failed to load
+    /// Loads the next page of each server that ran out of maps near the end of the list, and failed pages again
     /// </summary>
     private void loadMoreIfNeeded()
     {
-        if (loadingPage || (loadFailed ? Time.GetTicksMsec() < retryAt : page >= totalPages))
-        {
-            return;
-        }
-
         ScrollBar bar = scroll.GetVScrollBar();
+        bool nearEnd = bar.MaxValue - bar.Page - scrollPosition < load_more_distance;
 
-        if (bar.MaxValue - bar.Page - scrollPosition < load_more_distance)
+        foreach (BrowseFeed feed in feeds)
         {
-            if (!loadFailed)
+            if (feed.Loading || !feed.HasMore || feed.Waiting.Count > 0)
             {
-                page++;
+                continue;
             }
 
-            loadPage(requestVersion);
+            if (feed.FailedLoads > 0 ? Time.GetTicksMsec() >= feed.RetryAt : nearEnd)
+            {
+                loadPage(feed, requestVersion);
+            }
         }
     }
 
-    private async void loadPage(int version)
+    private async void loadPage(BrowseFeed feed, int version)
     {
-        loadingPage = true;
-        loadFailed = false;
+        feed.Loading = true;
+        feed.LoadingSince = Time.GetTicksMsec();
         updateInfo();
 
         try
         {
-            if (tab == BrowseTab.Skins)
-            {
-                await loadSkins(version);
-            }
-            else if (source == MapSource.Community)
-            {
-                await loadCommunityMaps(version);
-            }
-            else
-            {
-                await loadMaps(version);
-            }
+            await feed.Load(feed, version);
 
             if (version == requestVersion)
             {
-                failedLoads = 0;
+                feed.Page++;
+                feed.FailedLoads = 0;
             }
         }
         catch (Exception exception)
         {
             if (version == requestVersion)
             {
-                Logger.Log($"Browse request failed: {exception.Message}", true);
-                loadFailed = true;
+                Logger.Log($"Browse request to {MapSources.NameOf(feed.Source)} failed: {exception.Message}", true);
 
                 // A server that says there were too many requests needs more than a few seconds
                 int delay = exception is HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests }
                     ? max_retry_seconds
-                    : Math.Min(max_retry_seconds, retry_seconds << Math.Min(failedLoads, 4));
-                failedLoads++;
-                retryAt = Time.GetTicksMsec() + (ulong)delay * 1000;
+                    : Math.Min(max_retry_seconds, retry_seconds << Math.Min(feed.FailedLoads, 4));
+                feed.FailedLoads++;
+                feed.RetryAt = Time.GetTicksMsec() + (ulong)delay * 1000;
             }
         }
         finally
         {
             if (version == requestVersion)
             {
-                loadingPage = false;
+                feed.Loading = false;
+                listLateMaps(feed);
+                listWaitingMaps();
                 updateInfo();
             }
         }
     }
 
+    /// <summary>
+    /// Adds loaded maps to the end of the list, as far as their order is certain
+    /// </summary>
+    private void listWaitingMaps()
+    {
+        bool added = false;
+        bool byLength = sortsByLength();
+
+        while (BrowseFeed.Next(feeds, listedMaps.LastOrDefault()?.Source, byLength, descending, Time.GetTicksMsec()) is BrowseFeed next)
+        {
+            foreach (BrowseFeed feed in feeds)
+            {
+                feed.Passed |= feed.Waiting.Count == 0 && feed.HasMore;
+            }
+
+            addMap(next.Waiting.Dequeue(), listedMaps.Count);
+            added = true;
+        }
+
+        if (added)
+        {
+            updateInfo();
+        }
+    }
+
+    /// <summary>
+    /// Sorts the maps of a server that answered late into the list, unless it was scrolled and would jump
+    /// </summary>
+    private void listLateMaps(BrowseFeed feed)
+    {
+        if (!feed.Passed || feed.FailedLoads > 0)
+        {
+            return;
+        }
+
+        feed.Passed = false;
+
+        if (scrollPosition >= MapCard.HEIGHT)
+        {
+            return;
+        }
+
+        bool byLength = sortsByLength();
+        int place = 0;
+
+        while ((place = feed.PlaceIn(listedMaps, place, byLength, descending)) >= 0)
+        {
+            addMap(feed.Waiting.Dequeue(), place);
+        }
+    }
+
+    private bool sortsByLength() => map_sorts[Math.Max(0, mapSort.Selected)] == "length";
+
     private void updateInfo()
     {
         int shown = tab == BrowseTab.Maps ? listedMaps.Count : results.GetChildren().OfType<PanelContainer>().Count();
         string what = tab == BrowseTab.Maps ? "maps" : "assets";
-        string server = tab == BrowseTab.Maps && source == MapSource.Community ? "the Community server" : "rhythia.com";
+        BrowseFeed[] failed = [.. feeds.Where(feed => feed.FailedLoads > 0)];
+        BrowseFeed[] counted = [.. feeds.Where(feed => feed.Total >= 0)];
+        string unreachable =
+            $"Could not reach {string.Join(" and ", failed.Select(feed => feed.Source == MapSource.Community ? "the Community server" : "rhythia.com"))}, trying again soon";
 
-        info.Text =
-            loadFailed ? $"Could not reach {server}, trying again soon"
-            : loadingPage ? "Loading..."
+        string text =
+            failed.Length == feeds.Count ? unreachable
+            : feeds.Any(feed => feed.Loading && feed.FailedLoads == 0) ? "Loading..."
             : shown == 0 ? $"No {what} found"
-            : totalResults >= 0 ? string.Format(CultureInfo.InvariantCulture, "{0} of {1} {2}", shown, totalResults, what)
+            : counted.Length > 0
+                ? string.Format(CultureInfo.InvariantCulture, "{0} of {1} {2}", shown, counted.Sum(feed => feed.Total) - duplicates, what)
             : string.Format(CultureInfo.InvariantCulture, "{0} {1}", shown, what);
+
+        if (counted.Length > 1 && shown > 0 && text != "Loading...")
+        {
+            string each = string.Join(
+                ", ",
+                counted.Select(feed => string.Format(CultureInfo.InvariantCulture, "{0} on {1}", feed.Total, MapSources.NameOf(feed.Source)))
+            );
+            text += $" ({each})";
+        }
+
+        info.Text = failed.Length > 0 && failed.Length < feeds.Count ? $"{text}  •  {unreachable}" : text;
     }
 
     private void clearResults()
@@ -694,12 +834,12 @@ public partial class BrowseMenu : Panel
 
     #region Maps
 
-    private async Task loadMaps(int version)
+    private async Task loadMaps(BrowseFeed feed, int version)
     {
         var body = new Dictionary<string, object>
         {
             ["session"] = "",
-            ["page"] = page,
+            ["page"] = feed.Page + 1,
             ["textFilter"] = search.Text.Trim(),
             ["authorFilter"] = "",
             ["tagsFilter"] = "",
@@ -720,8 +860,8 @@ public partial class BrowseMenu : Panel
 
         JsonElement root = document.RootElement;
         int perPage = Math.Max(1, getInt(root, "viewPerPage", 50));
-        totalResults = getInt(root, "total");
-        totalPages = Math.Max(1, (int)Math.Ceiling(totalResults / (double)perPage));
+        feed.Total = getInt(root, "total");
+        feed.TotalPages = Math.Max(1, (int)Math.Ceiling(feed.Total / (double)perPage));
 
         if (!root.TryGetProperty("beatmaps", out JsonElement beatmaps) || beatmaps.ValueKind != JsonValueKind.Array)
         {
@@ -732,15 +872,29 @@ public partial class BrowseMenu : Panel
         {
             OnlineMap map = parseMap(beatmap);
             map.LibraryMap = findLibraryMap(map);
-            addMap(map);
+            feed.Waiting.Enqueue(map);
         }
     }
 
-    private void addMap(OnlineMap map)
+    private void addMap(OnlineMap map, int index)
     {
         // Maps uploaded while scrolling push earlier ones onto the next page
         if (listedMaps.Any(other => other.Id == map.Id))
         {
+            return;
+        }
+
+        if (listedMaps.FirstOrDefault(other => SameUpload(map, other)) is OnlineMap same)
+        {
+            duplicates++;
+
+            // Community can have more than one copy
+            if (same.AlsoOn == MapSource.None)
+            {
+                same.AlsoOn = map.Source;
+                same.Card.AddSource(map.Source);
+            }
+
             return;
         }
 
@@ -749,15 +903,30 @@ public partial class BrowseMenu : Panel
             OnlineCovers.Remember(map.LibraryMap.Name, map.Image);
         }
 
-        map.Card = MapCard.Create(map);
+        map.Card = MapCard.Create(map, feeds.Count > 1);
         map.Card.Selected += () => selectMap(map);
         map.Card.Activated += () => downloadOrOpen(map);
         map.Card.ActionPressed += () => pressCardAction(map);
 
-        listedMaps.Add(map);
+        listedMaps.Insert(index, map);
         results.AddChild(map.Card);
+
+        if (index < listedMaps.Count - 1)
+        {
+            results.MoveChild(map.Card, listedMaps[index + 1].Card.GetIndex());
+        }
+
         updateCardState(map);
     }
+
+    /// <summary>
+    /// Whether two servers list the same map: the names of maps Community copied from rhythia.com end in their id there
+    /// </summary>
+    internal static bool SameUpload(OnlineMap map, OnlineMap other) =>
+        map.Source != other.Source
+        && rhythiaId(map.LibraryName) is string id
+        && id == rhythiaId(other.LibraryName)
+        && Math.Abs(map.Length - other.Length) < same_length_ms;
 
     /// <summary>
     /// Loads the covers of the cards on screen and close to it
@@ -1008,12 +1177,18 @@ public partial class BrowseMenu : Panel
         }
 
         addStat("Uploaded", map.Created is DateTime created ? timeAgo(created) : "-");
+        addStat("Source", MapSources.NameOf(map.Source)).AddThemeColorOverride("font_color", MapSources.ColorOf(map.Source));
+
+        if (map.AlsoOn != MapSource.None)
+        {
+            addStat("Also on", MapSources.NameOf(map.AlsoOn)).AddThemeColorOverride("font_color", MapSources.ColorOf(map.AlsoOn));
+        }
 
         updatePreviewUi();
         updateDownloadUi();
     }
 
-    private void addStat(string name, string value)
+    private Label addStat(string name, string value)
     {
         // Clipped or trimmed labels have no minimum width, which a grid would shrink to nothing
         Label nameLabel = label(name, 13, 0.55f);
@@ -1025,6 +1200,8 @@ public partial class BrowseMenu : Panel
 
         detailsStats.AddChild(nameLabel);
         detailsStats.AddChild(valueLabel);
+
+        return valueLabel;
     }
 
     private void pressDownload()
@@ -1503,12 +1680,12 @@ public partial class BrowseMenu : Panel
 
     #region Skins
 
-    private async Task loadSkins(int version)
+    private async Task loadSkins(BrowseFeed feed, int version)
     {
         var body = new Dictionary<string, object>
         {
             ["assetType"] = skin_types[Math.Max(0, skinType.Selected)],
-            ["page"] = page,
+            ["page"] = feed.Page + 1,
             ["itemsPerPage"] = 24,
             ["search"] = search.Text.Trim(),
             ["sort"] = skin_sorts[Math.Max(0, skinSort.Selected)],
@@ -1523,7 +1700,7 @@ public partial class BrowseMenu : Panel
         }
 
         JsonElement root = document.RootElement;
-        totalPages = Math.Max(1, getInt(root, "totalPages", 1));
+        feed.TotalPages = Math.Max(1, getInt(root, "totalPages", 1));
 
         if (!root.TryGetProperty("assets", out JsonElement assets) || assets.ValueKind != JsonValueKind.Array)
         {

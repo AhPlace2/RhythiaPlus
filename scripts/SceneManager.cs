@@ -43,6 +43,7 @@ public partial class SceneManager : Node
         backgroundViewport = backgroundContainer.GetNode<SubViewport>("SubViewport");
 
         UiScale.Follow(Root);
+        UpdateRenderScale((float)SettingsManager.Instance.Settings.RenderScale.Value / 100);
         Root.SizeChanged += fitBackground;
         fitBackground();
 
@@ -73,6 +74,16 @@ public partial class SceneManager : Node
         backgroundContainer.Position = Vector2.Zero;
         backgroundContainer.Size = Root.Size;
         backgroundContainer.Scale = Vector2.One / UiScale.Factor;
+    }
+
+    /// <summary>
+    /// Draws the 3D picture at a part of the window's resolution, from 0 to 1. Systems decide themselves how large a
+    /// fullscreen window is, so this is what a lower fullscreen resolution does here.
+    /// </summary>
+    public static void UpdateRenderScale(float scale)
+    {
+        Root?.Scaling3DScale = scale;
+        backgroundViewport?.Scaling3DScale = scale;
     }
 
     /// <summary>

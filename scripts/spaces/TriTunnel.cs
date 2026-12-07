@@ -29,7 +29,7 @@ public partial class TriTunnel : BaseSpace
         // Tunnel movement
         if (tunnel.Position.Z < tunnel_loop_end && settings.SpaceEffects)
         {
-            tunnel.Position += Vector3.Back * (float)(settings.ApproachRate * delta / 6);
+            tunnel.Position += Vector3.Back * (float)(settings.ApproachRate * Step / 6);
         }
         else
         {

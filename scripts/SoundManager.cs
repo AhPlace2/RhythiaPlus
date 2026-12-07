@@ -91,7 +91,11 @@ public partial class SoundManager : Node, ISkinnable
         }
 
         float speed = Song.PitchScale;
-        bool enabled = SettingsManager.Instance.Settings.PitchLock && Math.Abs(speed - 1) > 0.001f;
+        var settings = SettingsManager.Instance.Settings;
+
+        // The pitch from the settings, and with the pitch lock what undoes the speed's
+        double pitch = Math.Pow(2, settings.SongPitch / 12) * (settings.PitchLock ? 1 / speed : 1);
+        bool enabled = Math.Abs(pitch - 1) > 0.001;
 
         if (AudioServer.IsBusEffectEnabled(songBusIndex, 0) != enabled)
         {
@@ -100,7 +104,7 @@ public partial class SoundManager : Node, ISkinnable
 
         if (enabled)
         {
-            songPitchShift.PitchScale = Math.Clamp(1 / speed, 0.01f, 16f);
+            songPitchShift.PitchScale = (float)Math.Clamp(pitch, 0.01, 16);
         }
     }
 
@@ -199,13 +203,19 @@ public partial class SoundManager : Node, ISkinnable
         {
             UpdateJukeboxQueue();
 
-            if (SettingsManager.Instance.Settings.AutoplayJukebox)
+            var settings = SettingsManager.Instance.Settings;
+
+            if (!settings.AutoplayJukebox)
             {
-                PlayJukebox(new Random().Next(0, JukeboxQueue.Length));
+                StopScopedSession();
+            }
+            else if (MapManager.Maps.Find(map => map.Name == settings.StartupSong.Value) is Map map)
+            {
+                PlayJukebox(map);
             }
             else
             {
-                StopScopedSession();
+                PlayJukebox(new Random().Next(0, JukeboxQueue.Length));
             }
         }
 
@@ -264,6 +274,14 @@ public partial class SoundManager : Node, ISkinnable
         if (@event is InputEventMouseButton eventMouseButton && eventMouseButton.Pressed)
         {
             if (
+                eventMouseButton.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown
+                && adjustHeldSetting(eventMouseButton.ButtonIndex == MouseButton.WheelUp ? 1 : -1)
+            )
+            {
+                return;
+            }
+
+            if (
                 eventMouseButton.ShiftPressed
                 && eventMouseButton.AltPressed
                 && (eventMouseButton.ButtonIndex == MouseButton.WheelUp || eventMouseButton.ButtonIndex == MouseButton.WheelDown)
@@ -316,14 +334,7 @@ public partial class SoundManager : Node, ISkinnable
                         break;
                 }
 
-                Label label = SceneManager.OffsetPanel.GetNode<Label>("Label");
-                label.Text = I18n.Tr("Local Offset: {0}ms", settings.LocalOffset.Value);
-
-                Tween tween = SceneManager.OffsetPanel.CreateTween().SetTrans(Tween.TransitionType.Quad).SetParallel();
-                tween.TweenProperty(SceneManager.OffsetPanel, "modulate", Color.FromHtml("ffffffff"), 0.25);
-
-                offsetPopupShown = true;
-                lastOffsetChange = Time.GetTicksMsec();
+                ShowValue(I18n.Tr("Local Offset: {0}ms", settings.LocalOffset.Value));
             }
         }
     }
@@ -353,14 +364,97 @@ public partial class SoundManager : Node, ISkinnable
             Game.Attempt.Map.LocalOffset = map.LocalOffset;
         }
 
-        Label label = SceneManager.OffsetPanel.GetNode<Label>("Label");
-        label.Text = I18n.Tr("Map Offset: {0}ms", map.LocalOffset);
+        ShowValue(I18n.Tr("Map Offset: {0}ms", map.LocalOffset));
+    }
+
+    /// <summary>
+    /// Shows a value that was just changed, for a moment
+    /// </summary>
+    public static void ShowValue(string text)
+    {
+        SceneManager.OffsetPanel.GetNode<Label>("Label").Text = text;
 
         Tween tween = SceneManager.OffsetPanel.CreateTween().SetTrans(Tween.TransitionType.Quad).SetParallel();
         tween.TweenProperty(SceneManager.OffsetPanel, "modulate", Color.FromHtml("ffffffff"), 0.25);
 
         offsetPopupShown = true;
         lastOffsetChange = Time.GetTicksMsec();
+    }
+
+    /// <summary>
+    /// Scrolling in a game while holding one of the scroll keys changes the sensitivity or the approach
+    /// </summary>
+    private static bool adjustHeldSetting(int step)
+    {
+        if (SceneManager.Scene is not Game || Game.Attempt == null || Game.Attempt.IsReplay || SettingsManager.Shown)
+        {
+            return false;
+        }
+
+        var settings = SettingsManager.Instance.Settings;
+
+        static bool held(SettingsItem<string> bind, Key fallback) => Input.IsPhysicalKeyPressed(SettingsProfile.ParseKey(bind, fallback));
+
+        static double moved(SettingsItem<double> item, double value) => Math.Clamp(Math.Round(value, 4), item.Slider.MinValue, item.Slider.MaxValue);
+
+        if (held(settings.KeyScrollSensitivity, Key.S))
+        {
+            var sensitivity = settings.AbsoluteInput ? settings.AbsoluteSensitivity : settings.Sensitivity;
+            sensitivity.Value = moved(sensitivity, sensitivity + step * 0.01);
+            ShowValue(I18n.Tr("Sensitivity: {0}", sensitivity.Value.ToString("0.##", CultureInfo.CurrentCulture)));
+            return true;
+        }
+
+        if (held(settings.KeyScrollApproach, Key.A))
+        {
+            double time = settings.ApproachDistance / settings.ApproachRate;
+            double rate = moved(settings.ApproachRate, settings.ApproachRate + step * 0.5);
+
+            // Stops where the distance can't follow any more
+            if (rate * time >= settings.ApproachDistance.Slider.MinValue && rate * time <= settings.ApproachDistance.Slider.MaxValue)
+            {
+                settings.ApproachRate.Value = rate;
+                settings.ApproachDistance.Value = moved(settings.ApproachDistance, rate * time);
+            }
+        }
+        else if (held(settings.KeyScrollDistance, Key.D))
+        {
+            settings.ApproachDistance.Value = moved(settings.ApproachDistance, settings.ApproachDistance + step * 0.5);
+        }
+        else
+        {
+            return false;
+        }
+
+        ShowValue(
+            I18n.Tr(
+                "Approach Rate: {0}  Distance: {1}",
+                settings.ApproachRate.Value.ToString("0.##", CultureInfo.CurrentCulture),
+                settings.ApproachDistance.Value.ToString("0.##", CultureInfo.CurrentCulture)
+            )
+        );
+
+        return true;
+    }
+
+    private static bool focused = true;
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationApplicationFocusOut || what == NotificationApplicationFocusIn)
+        {
+            focused = what == NotificationApplicationFocusIn;
+            UpdateFocus();
+        }
+    }
+
+    /// <summary>
+    /// Mutes everything while another window is used, if the player wants that
+    /// </summary>
+    public static void UpdateFocus()
+    {
+        // macOS sends focus changes before the settings are there
+        AudioServer.SetBusMute(0, !focused && SettingsManager.Instance?.Settings?.MuteUnfocused.Value == true);
     }
 
     public static void PlayJukebox(Map map, bool setRichPresence = true)

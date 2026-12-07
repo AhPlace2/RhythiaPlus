@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -91,6 +93,32 @@ public partial class Map : RefCounted
     /// </summary>
     public bool VideoOff { get; set; } = false;
 
+    /// <summary>
+    /// Beats per minute, or 0 if nobody entered them
+    /// </summary>
+    public double Bpm { get; set; } = 0;
+
+    /// <summary>
+    /// Words to find the map by, separated by commas
+    /// </summary>
+    public string Tags { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Times in milliseconds the player marked to start from, separated by commas
+    /// </summary>
+    public string Bookmarks { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Number of notes, known without reading them
+    /// </summary>
+    public int NoteCount { get; set; } = 0;
+
+    /// <summary>
+    /// Where notes approach faster or slower, in order
+    /// </summary>
+    [Ignore]
+    public MapTiming.ApproachPoint[] ApproachSpeeds { get; set; } = [];
+
     public int Difficulty { get; set; } = 0;
 
     public int Length { get; set; } = 0;
@@ -152,6 +180,34 @@ public partial class Map : RefCounted
         get => notes ?? TryParseNotes();
         set => notes = value;
     }
+
+    public List<int> GetBookmarks() =>
+        [
+            .. (Bookmarks ?? "")
+                .Split(',')
+                .Select(part => int.TryParse(part, CultureInfo.InvariantCulture, out int time) ? time : -1)
+                .Where(time => time >= 0)
+                .Order(),
+        ];
+
+    /// <summary>
+    /// Returns false if there is one within half a second already
+    /// </summary>
+    public bool AddBookmark(int millisecond)
+    {
+        List<int> times = GetBookmarks();
+
+        if (times.Exists(time => Math.Abs(time - millisecond) < 500))
+        {
+            return false;
+        }
+
+        Bookmarks = string.Join(',', times.Append(millisecond).Order());
+
+        return true;
+    }
+
+    public void RemoveBookmark(int millisecond) => Bookmarks = string.Join(',', GetBookmarks().Where(time => time != millisecond));
 
     public Note[] TryParseNotes()
     {
@@ -293,6 +349,7 @@ public partial class Map : RefCounted
         CoverBuffer = coverBuffer;
         VideoBuffer = videoBuffer;
         Notes = data ?? [];
+        NoteCount = Notes.Length;
         Length = length ?? Notes[^1].Millisecond;
         Name = NameFromPath(FolderPath);
         AudioExt = DetectAudioExt(AudioBuffer);
@@ -368,6 +425,11 @@ public partial class Map : RefCounted
                 ["EpilepsyWarning"] = EpilepsyWarning,
                 ["Explicit"] = Explicit,
                 ["Length"] = Length,
+                ["Bpm"] = Bpm,
+                ["Tags"] = Tags ?? "",
+                ["ApproachSpeeds"] = new Godot.Collections.Array(
+                    ApproachSpeeds.Select(point => (Variant)new Godot.Collections.Array { point.Millisecond, point.Speed })
+                ),
                 ["HasAudio"] = AudioBuffer != null && File.Exists($"{path}/audio.{AudioExt}"),
                 ["HasCover"] = CoverBuffer != null && File.Exists($"{path}/cover.png"),
                 ["HasVideo"] = HasVideo && File.Exists($"{path}/video.mp4"),

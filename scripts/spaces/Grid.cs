@@ -50,6 +50,6 @@ public partial class Grid : BaseSpace
         base._Process(delta);
 
         tileMaterial.AlbedoColor = NoteHitColor;
-        tileMaterial.Uv1Offset += Vector3.Up * (float)delta * scrollSpeed;
+        tileMaterial.Uv1Offset += Vector3.Up * (float)Step * scrollSpeed;
     }
 }

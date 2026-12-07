@@ -377,6 +377,7 @@ public static class MapCache
         to.Favorite = from.Favorite;
         to.LocalOffset = from.LocalOffset;
         to.VideoOff = from.VideoOff;
+        to.Bookmarks = from.Bookmarks;
 
         if (string.IsNullOrEmpty(to.Collection))
         {
@@ -413,6 +414,8 @@ public static class MapCache
     {
         var maps = FetchAll();
 
+        countNotes(maps);
+
         // only covers on screen are loaded to prevent excessive VRAM usage
 
         if (maps.Count < 1)
@@ -446,6 +449,35 @@ public static class MapCache
         }
 
         MapManager.Maps = sortedMaps;
+    }
+
+    /// <summary>
+    /// Fills in the note count of entries from before it was saved, from the start of the notes file
+    /// </summary>
+    private static void countNotes(List<Map> maps)
+    {
+        List<Map> counted = [];
+        byte[] header = new byte[8];
+
+        foreach (Map map in maps.Where(map => map.NoteCount == 0))
+        {
+            try
+            {
+                using FileStream file = File.OpenRead($"{MapUtil.ContentFolder(map)}/objects.phxmo");
+                file.ReadExactly(header);
+                map.NoteCount = (int)Math.Min(BitConverter.ToUInt32(header, 4), int.MaxValue);
+                counted.Add(map);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Stays 0 and is tried again the next time
+            }
+        }
+
+        if (counted.Count > 0)
+        {
+            DatabaseService.Connection.UpdateAll(counted);
+        }
     }
 
     private static void copyRow(Map from, Map to)

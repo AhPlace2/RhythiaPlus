@@ -60,6 +60,11 @@ public partial class Waves : BaseSpace
     {
         base._Process(delta);
 
+        // In place of the shaders' own time, which always runs at the same speed
+        double clock = Clock % 3600;
+        skyMaterial.SetShaderParameter("clock", clock);
+        waterMaterial.SetShaderParameter("clock", clock);
+
         if (!Playing)
         {
             Viewport viewport = GetViewport();

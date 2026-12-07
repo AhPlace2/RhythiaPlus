@@ -42,14 +42,18 @@
 ## What's new in Plus
 
 - 🎵 **Song previews in Browse:** hear a map before you download it
-- 🌍 **Two map sources:** switch Browse between rhythia.com and the Community library
+- 🌍 **Two map sources:** search rhythia.com and the Community library in Browse, one of them or both at once
 - 🏆 **New scoring:** a perfect run is 1,000,000 on every map, with grades and hit timings. Your old scores are converted
 - 🎬 **Map videos:** a map's own video plays behind the notes, in time with the song. Dim it or turn it off in **Settings → Spaces**, or per map in Play
 - 🎮 **Live settings preview:** notes, cursor, camera and HUD move as you change settings
 - 💬 **Import from Discord:** copy map links, press **Import**, done. `.zip` map packs work too
 - 🔊 **Easier custom sounds:** pick a file or drag it onto the setting
 - 🖼️ **Now-playing card** with the song cover on Home
-- 📅 **Sort by Date Added** to find your newest maps
+- 📅 **More ways to find maps:** sort by date added or note count, search tags, or show the covers in a wide grid
+- 🗂️ **Right-click a map** to play, favorite, edit, export or delete it
+- 🔖 **Bookmarks:** mark a spot with `B` while playing and start there next time
+- 🧩 **New modifiers:** Perfection, Reverse, Spin Notes and Click
+- ✨ **More looks:** combo numbers on notes, snap colors, hit and miss animations, your own menu font
 - ⌨️ **Quality of life:** settings search, `Ctrl+1…9` menu shortcuts, clickable notifications
 - 📁 **Own user folder** with one-click import from Rhythia
 - 🛠️ **Fixes**, including a crash on exit
@@ -165,9 +169,10 @@ You can also open it from the **User Folder** button in the game, or move it in 
 
 ## Getting Maps
 
-- Open **Browse** in the top bar (`Ctrl+B`), pick **rhythia.com** or **Community**, search for a map, click it to hear a preview and press **Download**.
+- Open **Browse** in the top bar (`Ctrl+B`), turn **rhythia.com** and **Community** on or off (with both on, every map shows where it is from), search for a map, click it to hear a preview and press **Download**.
   The download notification takes you straight to the map in Play.
 - Or drag and drop `.sspm`, `.phxm`, `.rhm` or `.zip` map pack files onto the game window, or use the **Import** button in Play.
+- To change a map's difficulty, BPM, tags or cover, right-click it in Play and choose **Edit**.
 - To give a map a video, put it in the map's folder (`maps` in the [user folder](#user-folder)) as `video.mp4`.
 - Found maps on Discord? Copy the attachment links, then press **Import** in Play: links on the clipboard are filled in for you (or press **Paste**). Press **Import** in the popup and the maps download and install.
 

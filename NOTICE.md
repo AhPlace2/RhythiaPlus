@@ -35,7 +35,11 @@ Modified by AhPlace2, starting 2026-12-04. Changes compared to the upstream `ind
   scores from before are converted, from their replay where there is one
 - Map videos behind the notes, in time with the song, with a dim setting and switches for all maps or one; based on the
   idea and decoder of the upstream `map-browser` branch, with its own player
-- Play menu: map filters and collections popup, Date Added sort, per-map offset
+- Play menu: map filters and collections popup, Date Added and Note Count sort, per-map offset, wide grid, right-click menu,
+  map editing (difficulty, BPM, tags, cover), bookmarks
+- Modifiers: Perfection, Reverse, Spin Notes, Click
+- Note looks (combo numbers, snap colors, next note highlight, hit and miss animations), own menu font, song pitch,
+  countdown after a pause
 - Gameplay: Sudden Death modifier, pitch lock, incompatible-modifier handling,
   rebindable keys, colorset editor, playfield offset, skinnable cursor trail
   (rebuilt to match the Steam version of Rhythia)
