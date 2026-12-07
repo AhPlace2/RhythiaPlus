@@ -605,6 +605,18 @@ public partial class SmokeTestRunner : Node
         check(find(installed("mapper - song", difficulty: 2), "18129") == null, "another difficulty counts as installed");
         check(find(installed("mapper - song", length: 90000), "18129") == null, "a map with another length counts as installed");
 
+        // Community names come from the song, so different maps can share one
+        check(find(installed("mapper_-_song"), "mapper_-_song") != null, "a map downloaded from Community is not found by its name");
+        check(
+            find(installed("mapper_-_song", length: 90000), "mapper_-_song") == null,
+            "another map with the same Community name counts as installed"
+        );
+        check(
+            find(installed("mapper_-_song", difficulty: 2), "mapper_-_song") == null,
+            "another difficulty with the same Community name counts as installed"
+        );
+        check(find(installed("12187", difficulty: 2, length: 90000), "12187") != null, "a rhythia.com map that was updated is not found by its id");
+
         await frame();
     }
 

@@ -1420,8 +1420,12 @@ public partial class BrowseMenu : Panel
         }
 
         string id = rhythiaId(name);
+
+        // Only a rhythia.com id is a map's own name. Community names come from the song, so another map can have the same one.
+        bool sameMap(Map map) => name == id || (map.Difficulty == difficulty && sameLength(map));
+
         Map downloaded =
-            (string.IsNullOrEmpty(name) ? null : library.FirstOrDefault(map => map.Name == name))
+            (string.IsNullOrEmpty(name) ? null : library.FirstOrDefault(map => map.Name == name && sameMap(map)))
             ?? (id == null ? null : library.FirstOrDefault(map => rhythiaId(map.Name) == id && sameLength(map)));
 
         if (downloaded != null || string.IsNullOrWhiteSpace(title))
