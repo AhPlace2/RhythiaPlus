@@ -442,7 +442,7 @@ public partial class MapList : Panel, ISkinnable
         if (changed)
         {
             MapManager.Select(map);
-            SceneManager.Space?.UpdateMap(map);
+            SceneManager.Space?.ShowMap(map);
             SoundManager.StartMapSelectionPlayback(map);
 
             if (selectedMapID != null && mapButtons.TryGetValue(selectedMapID, out var oldButton))

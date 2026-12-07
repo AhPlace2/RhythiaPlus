@@ -145,8 +145,11 @@ public partial class NowPlayingPopup : PanelContainer
     public void ShowFor(Map map)
     {
         Map = map;
+        CoverLoader.Load(map, () => IsInstanceValid(this) && IsInsideTree() && onHome() && Map == map, texture => slideIn(map, texture));
+    }
 
-        Texture2D texture = map.Cover;
+    private void slideIn(Map map, Texture2D texture)
+    {
         bool hasCover = texture != null && texture != Map.DefaultCover;
         cover.Texture = hasCover ? texture : null;
         cover.Visible = hasCover;

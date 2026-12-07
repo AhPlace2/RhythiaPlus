@@ -67,9 +67,18 @@ public partial class SkinManager : Node
         var settings = SettingsManager.Instance.Settings;
         var skin = Instance.Skin;
 
+        string folder = $"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}";
+
+        // The skin's folder can be deleted or renamed while the game runs
+        if (!Directory.Exists(folder))
+        {
+            Logger.Log($"Skipped saving skin {settings.Skin.Value}: its folder is gone");
+            return;
+        }
+
         if (Toml.TryFromModel(skin.Config, out string toml, out _))
         {
-            File.WriteAllText($"{Constants.USER_FOLDER}/skins/{settings.Skin.Value}/config.toml", toml);
+            File.WriteAllText($"{folder}/config.toml", toml);
         }
 
         Logger.Log($"Saved skin {settings.Skin.Value}");

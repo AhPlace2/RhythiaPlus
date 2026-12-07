@@ -43,14 +43,14 @@ public partial class Squircles : BaseSpace
     {
         base.UpdateMap(map);
 
-        // Cover is never null (maps without one get the default texture)
-        hasCover = map.Cover != Map.DefaultCover;
+        // Maps without a cover get the default texture
+        hasCover = Cover != null && Cover != Map.DefaultCover;
 
         Color color = defaultParticleColor;
 
-        if (!Playing && hasCover)
+        if (hasCover)
         {
-            color = AverageColor(Cover.GetImage()) ?? defaultParticleColor;
+            color = map.CoverColor ?? defaultParticleColor;
         }
 
         updateColor(color);

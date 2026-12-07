@@ -9,6 +9,12 @@ public partial class SceneManager : Node
 
     private static string activeScenePath;
 
+    /// <summary>
+    /// The scene change that is still fading out, and the scene it leads to
+    /// </summary>
+    private static Tween pendingLoad;
+    private static BaseScene pendingScene;
+
     public static SceneManager Instance { get; private set; }
 
     public static Window Root;
@@ -51,7 +57,7 @@ public partial class SceneManager : Node
         {
             var skin = SkinManager.Instance?.Skin;
 
-            util.Misc.FreeDetached([.. Scenes.Values, Space, skin?.GameSpace, skin?.MenuSpace]);
+            util.Misc.FreeDetached([.. Scenes.Values, pendingScene, Space, skin?.GameSpace, skin?.MenuSpace]);
             Scenes.Clear();
         }
     }
@@ -73,6 +79,9 @@ public partial class SceneManager : Node
         Load(activeScenePath, true);
     }
 
+    /// <summary>
+    /// Changes to the scene at <paramref name="path"/>. The latest call wins: a change that is still fading out is dropped
+    /// </summary>
     public static void Load(string path, bool skipTransition = false)
     {
         bool isSceneLoaded = Scenes.TryGetValue(path, out BaseScene loadedScene);
@@ -84,7 +93,11 @@ public partial class SceneManager : Node
             Scenes[path] = newScene;
         }
 
+        dropPendingLoad(newScene);
+
         var outTween = Instance.CreateTween().SetTrans(Tween.TransitionType.Quad);
+        pendingLoad = outTween;
+        pendingScene = newScene;
 
         if (Scene != null)
         {
@@ -94,6 +107,9 @@ public partial class SceneManager : Node
         outTween.TweenCallback(
             Callable.From(() =>
             {
+                pendingLoad = null;
+                pendingScene = null;
+
                 removeScene(Scene);
 
                 activeScenePath = path;
@@ -108,6 +124,29 @@ public partial class SceneManager : Node
                     .TweenProperty(newScene.Transition, "self_modulate", Color.FromHtml("ffffff00"), skipTransition ? 0 : 0.25);
             })
         );
+    }
+
+    private static void dropPendingLoad(BaseScene newScene)
+    {
+        pendingLoad?.Kill();
+
+        if (pendingScene != null && pendingScene != newScene)
+        {
+            // Normally reset when the game scene loads, which now won't happen
+            if (pendingScene is Game)
+            {
+                Game.StartQueued = false;
+            }
+
+            // Not kept in Scenes, so nothing else would free it
+            if (!Scenes.ContainsValue(pendingScene))
+            {
+                pendingScene.Free();
+            }
+        }
+
+        pendingLoad = null;
+        pendingScene = null;
     }
 
     private static void addScene(BaseScene scene, bool updateSpace = true)

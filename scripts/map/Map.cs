@@ -102,13 +102,17 @@ public partial class Map : RefCounted
 
     public int PlayCount { get; set; } = 0;
 
-    private Texture2D cover = DefaultCover;
+    /// <summary>
+    /// The cover if it is loaded, else <see cref="DefaultCover"/>; unlike <see cref="Cover"/>, this never reads the file
+    /// </summary>
+    [Ignore]
+    public Texture2D LoadedCover { get; private set; } = DefaultCover;
 
     [Ignore]
     public Texture2D Cover
     {
         get => getCover();
-        set => cover = value;
+        set => LoadedCover = value;
     }
 
     [Ignore]
@@ -164,31 +168,84 @@ public partial class Map : RefCounted
 
     public void UnloadCover()
     {
-        if (cover == DefaultCover)
+        if (LoadedCover == DefaultCover)
         {
             return;
         }
 
-        cover.Dispose();
-        cover = DefaultCover;
+        LoadedCover.Dispose();
+        LoadedCover = DefaultCover;
     }
 
-    private Texture2D getCover()
+    /// <summary>
+    /// Drops everything read from the map's files, after they were replaced
+    /// </summary>
+    public void ForgetContent()
     {
-        string path = $"{MapUtil.MapsFolder}/{Name}";
+        UnloadCover();
+        CoverColor = null;
+        notes = null;
+        dateAdded = null;
+    }
 
-        if (cover == DefaultCover && File.Exists($"{path}/cover.png"))
+    /// <summary>
+    /// A cover picture read from disk and its average colour
+    /// </summary>
+    public readonly record struct LoadedImage(Texture2D Texture, Color? Color);
+
+    [Ignore]
+    public string CoverPath => $"{MapUtil.MapsFolder}/{Name}/cover.png";
+
+    [Ignore]
+    public bool CoverNeedsLoading => LoadedCover == DefaultCover && File.Exists(CoverPath);
+
+    /// <summary>
+    /// Average colour of the cover, known once the cover has been loaded
+    /// </summary>
+    [Ignore]
+    public Color? CoverColor { get; private set; }
+
+    /// <summary>
+    /// Reads a cover file; can run on any thread
+    /// </summary>
+    public static LoadedImage ReadCover(string path)
+    {
+        using Image image = util.Misc.LoadImageFromBuffer(File.ReadAllBytes(path));
+
+        return image == null ? default : new(ImageTexture.CreateFromImage(image), util.Misc.AverageColor(image));
+    }
+
+    /// <summary>
+    /// Takes over a cover from <see cref="ReadCover"/>, unless another one was loaded in the meantime
+    /// </summary>
+    public void KeepCover(LoadedImage image)
+    {
+        if (image.Texture == null)
         {
-            byte[] coverBuffer = File.ReadAllBytes($"{path}/cover.png");
-            var image = util.Misc.LoadImageFromBuffer(coverBuffer);
-
-            if (image != null)
-            {
-                cover = ImageTexture.CreateFromImage(image);
-            }
+            return;
         }
 
-        return cover;
+        if (LoadedCover != DefaultCover)
+        {
+            image.Texture.Dispose();
+            return;
+        }
+
+        LoadedCover = image.Texture;
+        CoverColor = image.Color;
+    }
+
+    /// <summary>
+    /// Loads the cover on the spot, which drops frames: menus use <see cref="CoverLoader"/>
+    /// </summary>
+    private Texture2D getCover()
+    {
+        if (CoverNeedsLoading)
+        {
+            KeepCover(ReadCover(CoverPath));
+        }
+
+        return LoadedCover;
     }
 
     public Map() { }

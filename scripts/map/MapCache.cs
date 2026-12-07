@@ -191,16 +191,16 @@ public static class MapCache
             }
             else
             {
-                if (Directory.Exists($"{MapUtil.MapsFolder}/{map.Name}"))
+                string mapFolder = MapUtil.FolderFor(map.Name);
+
+                // Check if valid map
+                if (
+                    mapFolder != null
+                    && Directory.Exists(mapFolder)
+                    && (!File.Exists($"{mapFolder}/metadata.json") || !File.Exists($"{mapFolder}/objects.phxmo"))
+                )
                 {
-                    // Check if valid map
-                    if (
-                        !File.Exists($"{MapUtil.MapsFolder}/{map.Name}/metadata.json")
-                        || !File.Exists($"{MapUtil.MapsFolder}/{map.Name}/objects.phxmo")
-                    )
-                    {
-                        Directory.Delete($"{MapUtil.MapsFolder}/{map.Name}", true);
-                    }
+                    Directory.Delete(mapFolder, true);
                 }
 
                 DatabaseService.Connection.Delete(map);
@@ -314,7 +314,14 @@ public static class MapCache
                 return -1;
             }
 
-            string newPath = BackSlashToForwardSlash(Path.Combine(MapUtil.MapsFolder, map.Name));
+            string newPath = MapUtil.FolderFor(map.Name);
+
+            if (newPath == null)
+            {
+                return -1;
+            }
+
+            newPath = BackSlashToForwardSlash(newPath);
             string existingPath = BackSlashToForwardSlash(Path.Combine(MapUtil.MapsFolder, existing?.FolderPath ?? updated.FolderPath));
 
             if (existingPath != newPath)
@@ -383,12 +390,46 @@ public static class MapCache
 
         sortedMaps.AddRange(maps.Where(x => !x.Favorite).OrderBy(x => x.PrettyTitle));
 
-        foreach (var map in sortedMaps)
+        // The menus hold on to the maps they show. Keep those objects: a second one for the same row would write its
+        // outdated favorite, offset and play count over the other's
+        var known = new Dictionary<int, Map>();
+
+        foreach (var map in MapManager.Maps ?? [])
         {
-            MapManager.Sanitize(map);
+            known[map.Id] = map;
+        }
+
+        for (int i = 0; i < sortedMaps.Count; i++)
+        {
+            if (known.TryGetValue(sortedMaps[i].Id, out Map map))
+            {
+                copyRow(sortedMaps[i], map);
+                sortedMaps[i] = map;
+            }
+
+            MapManager.Sanitize(sortedMaps[i]);
         }
 
         MapManager.Maps = sortedMaps;
+    }
+
+    private static void copyRow(Map from, Map to)
+    {
+        bool contentChanged =
+            from.Name != to.Name
+            || from.MetadataObjectHash != to.MetadataObjectHash
+            || from.LastModifiedMetadata != to.LastModifiedMetadata
+            || from.LastModifiedNotes != to.LastModifiedNotes;
+
+        foreach (var column in DatabaseService.Connection.GetMapping<Map>().Columns)
+        {
+            column.SetValue(to, column.GetValue(from));
+        }
+
+        if (contentChanged)
+        {
+            to.ForgetContent();
+        }
     }
 
     public static string GetMd5Checksum(string path)

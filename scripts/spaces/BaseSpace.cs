@@ -7,7 +7,7 @@ public partial class BaseSpace : Node3D
 
     public Camera3D Camera;
     public WorldEnvironment WorldEnvironment;
-    public ImageTexture Cover;
+    public Texture2D Cover;
     public Color NoteHitColor = new(0xffffffff);
     public bool CustomColor;
 
@@ -76,58 +76,21 @@ public partial class BaseSpace : Node3D
         }
     }
 
-    public virtual void UpdateMap(Map map)
-    {
-        Cover = ImageTexture.CreateFromImage(map.Cover.GetImage());
-    }
+    private Map nextMap;
 
     /// <summary>
-    /// Average colour of the visible pixels of <paramref name="image"/>, or null if it has none
+    /// Calls <see cref="UpdateMap"/> once the cover of <paramref name="map"/> is loaded, without holding up the menu
     /// </summary>
-    protected static Color? AverageColor(Image image)
+    public void ShowMap(Map map)
     {
-        if (image == null || image.IsEmpty())
-        {
-            return null;
-        }
+        nextMap = map;
+        CoverLoader.Load(map, () => IsInstanceValid(this) && IsInsideTree() && !Playing && nextMap == map, _ => UpdateMap(map));
+    }
 
-        image = (Image)image.Duplicate();
-
-        if (image.IsCompressed() && image.Decompress() != Error.Ok)
-        {
-            return null;
-        }
-
-        // Sample a small copy: reading every pixel of a large cover hitches the main thread
-        const int sample_side = 64;
-
-        if (image.GetWidth() > sample_side || image.GetHeight() > sample_side)
-        {
-            image.Resize(sample_side, sample_side, Image.Interpolation.Nearest);
-        }
-
-        image.Convert(Image.Format.Rgba8);
-
-        byte[] data = image.GetData();
-        long r = 0,
-            g = 0,
-            b = 0;
-        int count = 0;
-
-        for (int i = 0; i + 3 < data.Length; i += 4)
-        {
-            if (data[i + 3] == 0)
-            {
-                continue;
-            }
-
-            r += data[i];
-            g += data[i + 1];
-            b += data[i + 2];
-            count++;
-        }
-
-        return count == 0 ? null : new Color(r / 255f / count, g / 255f / count, b / 255f / count);
+    public virtual void UpdateMap(Map map)
+    {
+        // Only menus show it
+        Cover = Playing ? null : map.Cover;
     }
 
     public virtual void UpdateState(bool playing)

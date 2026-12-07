@@ -258,20 +258,33 @@ public partial class Rhythia : Node
 
         bool playing = (Game.Instance?.Runner?.Playing ?? false) && (!Game.Attempt?.IsReplay ?? false);
 
+        // Quitting only starts once, so a step that fails (a full disk, a missing folder) must not keep the window open
         if (playing)
         {
-            Game.Instance.Runner.Stop(false);
+            attempt(() => Game.Instance.Runner.Stop(false));
         }
 
-        Stats.Instance.TotalPlaytime += (Time.GetTicksUsec() - Constants.STARTED) / 1000000;
+        attempt(() => Stats.Instance.TotalPlaytime += (Time.GetTicksUsec() - Constants.STARTED) / 1000000);
 
         if (loaded)
         {
-            SettingsManager.Save();
-            Stats.Save();
+            attempt(() => SettingsManager.Save());
+            attempt(Stats.Save);
         }
 
-        Discord.Client.Dispose();
+        attempt(Discord.Client.Dispose);
+
+        static void attempt(Action step)
+        {
+            try
+            {
+                step();
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(exception);
+            }
+        }
 
         var quitTween = Instance.CreateTween();
         quitTween

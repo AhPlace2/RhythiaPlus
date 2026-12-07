@@ -138,7 +138,8 @@ public partial class MapButton : Control, ISkinnable
 
         Title.Text = map.PrettyTitle;
         Favorited.Visible = map.Favorite;
-        Cover.Texture = map.Cover;
+        Cover.Texture = map.LoadedCover;
+        CoverLoader.Load(map, () => IsInstanceValid(this) && IsInsideTree() && Map == map, texture => Cover.Texture = texture);
         Favorited.SelfModulate = Constants.DIFFICULTY_COLORS[Math.Clamp(map.Difficulty, 0, Constants.DIFFICULTY_COLORS.Length - 1)];
 
         if (selected)

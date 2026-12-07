@@ -35,14 +35,14 @@ public partial class Solid : BaseSpace
     {
         base.UpdateMap(map);
 
-        // Cover is never null (maps without one get the default texture)
-        hasCover = map.Cover != Map.DefaultCover;
+        // Maps without a cover get the default texture
+        hasCover = Cover != null && Cover != Map.DefaultCover;
 
         var color = defaultEnvironmentColor;
 
-        if (!Playing && hasCover)
+        if (hasCover)
         {
-            color = AverageColor(Cover.GetImage()) ?? defaultEnvironmentColor;
+            color = map.CoverColor ?? defaultEnvironmentColor;
         }
 
         updateColor(color);

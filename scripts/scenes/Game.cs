@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime;
 using Godot;
 
 public partial class Game : BaseScene
@@ -207,6 +208,7 @@ public partial class Game : BaseScene
     public override void Unload()
     {
         resetQuitHold();
+        GCSettings.LatencyMode = GCLatencyMode.Interactive;
         base.Unload();
     }
 
@@ -282,6 +284,10 @@ public partial class Game : BaseScene
 
         Logger.Log($"Replay Mode: {ReplayManager.CurrentMode}");
 
+        // Clean up behind the transition, then put off the collections that would stop the song for several frames
+        GC.Collect();
+        GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
+
         Runner.Play();
         StartQueued = false;
 
@@ -354,6 +360,12 @@ public partial class Game : BaseScene
         StartQueued = true;
 
         Map libraryMap = map.Id != 0 ? MapManager.GetMapById(map.Id) ?? map : null;
+
+        // A replay only knows its map's folder, but plays with the offset set for that map
+        if (replays != null)
+        {
+            libraryMap ??= MapManager.GetMapByFolder(map.FolderPath);
+        }
 
         parsedMap.LocalOffset = libraryMap?.LocalOffset ?? map.LocalOffset;
 

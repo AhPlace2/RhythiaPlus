@@ -473,7 +473,8 @@ public partial class MapInfoContainer : Panel, ISkinnable
         extraLabelLines[1].Text = I18n.TrF(CultureInfo.CurrentCulture, notesFormat, map.Notes.Length);
 
         coverBackground.SelfModulate = difficultyColor;
-        cover.Texture = map.Cover;
+        cover.Texture = map.LoadedCover;
+        CoverLoader.Load(map, () => IsInstanceValid(this) && Map == map, texture => cover.Texture = texture);
         favoriteButton.TooltipText = map.Favorite ? "Unfavorite" : "Favorite";
         favoriteButton.Icon = map.Favorite ? SkinManager.Instance.Skin.UnfavoriteButtonImage : SkinManager.Instance.Skin.FavoriteButtonImage;
         updateVideoButton(map);

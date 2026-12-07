@@ -119,6 +119,55 @@ public class Misc
         reference.QueueFree();
     }
 
+    /// <summary>
+    /// Average colour of the visible pixels of <paramref name="source"/>, or null if it has none
+    /// </summary>
+    public static Color? AverageColor(Image source)
+    {
+        if (source == null || source.IsEmpty())
+        {
+            return null;
+        }
+
+        using Image image = (Image)source.Duplicate();
+
+        if (image.IsCompressed() && image.Decompress() != Error.Ok)
+        {
+            return null;
+        }
+
+        // Sample a small copy: reading every pixel of a large cover is slow
+        const int sample_side = 64;
+
+        if (image.GetWidth() > sample_side || image.GetHeight() > sample_side)
+        {
+            image.Resize(sample_side, sample_side, Image.Interpolation.Nearest);
+        }
+
+        image.Convert(Image.Format.Rgba8);
+
+        byte[] data = image.GetData();
+        long r = 0,
+            g = 0,
+            b = 0;
+        int count = 0;
+
+        for (int i = 0; i + 3 < data.Length; i += 4)
+        {
+            if (data[i + 3] == 0)
+            {
+                continue;
+            }
+
+            r += data[i];
+            g += data[i + 1];
+            b += data[i + 2];
+            count++;
+        }
+
+        return count == 0 ? null : new Color(r / 255f / count, g / 255f / count, b / 255f / count);
+    }
+
     public static Image LoadImageFromBuffer(byte[] buffer)
     {
         if (buffer == null || buffer.Length < 4)

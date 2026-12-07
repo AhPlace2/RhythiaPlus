@@ -96,6 +96,10 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Map filters popup opens and filters the list", mapFilters));
         tests.Add(("Sorting by Date Added lists the newest maps first", sortByDateAdded));
         tests.Add(("Clicking a toast runs its action", clickableToast));
+        tests.Add(("A map without a usable name can't take over the maps folder", mapFolderNames));
+        tests.Add(("A .rhm map imports with and without a cover", rhmCovers));
+        tests.Add(("Reloading the library keeps the maps the menus show", libraryReload));
+        tests.Add(("Restarting right as a song ends stays in the game", restartAtTheEnd));
         tests.Add(("A new song shows its cover on Home, but not on other tabs", nowPlayingPopup));
         tests.Add(("Hovering the song title on Home slides its cover up", jukeboxHoverCover));
         tests.Add(("Modifiers are stacked in columns of three", modifierColumns));
@@ -1972,6 +1976,137 @@ public partial class SmokeTestRunner : Node
         check(list.Sorting.Value == MapList.SortType.Alphabetical && list.Ascending.Value, "Alphabetical did not go back to A to Z");
     }
 
+    private Task mapFolderNames()
+    {
+        // Only asks for the paths: importing such a file would delete the library if this broke
+        foreach (string name in new[] { null, "", " ", ".", "..", "a/..", "a/b", "../maps" })
+        {
+            check(MapUtil.FolderFor(name) == null, $"\"{name}\" gets the folder {MapUtil.FolderFor(name)}");
+        }
+
+        check(MapUtil.FolderFor("feat. someone") == $"{MapUtil.MapsFolder}/feat. someone", "a normal name does not get its own folder");
+
+        foreach (string path in new[] { "", MapUtil.MapsFolder, $"{MapUtil.MapsFolder}/", $"{MapUtil.MapsFolder}/a/..", Constants.USER_FOLDER })
+        {
+            check(!MapUtil.IsInsideLibrary(path), $"\"{path}\" counts as a map folder");
+        }
+
+        check(MapUtil.IsInsideLibrary($"{MapUtil.MapsFolder}/a"), "a map folder does not count as one");
+        check(MapUtil.IsInsideLibrary($"{MapUtil.MapsFolder}/..a"), "a map folder starting with dots does not count as one");
+
+        return Task.CompletedTask;
+    }
+
+    private Task rhmCovers()
+    {
+        string path = $"{Constants.USER_FOLDER}/cache/smoke-cover.rhm";
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+
+        (string ImagePath, string Entry)[] cases =
+        [
+            ("null", null),
+            ("\"\"", null),
+            ("\"art.png\"", null),
+            ("\"art.png\"", "cover"),
+            ("\"art.png\"", "art.png"),
+        ];
+
+        try
+        {
+            foreach ((string imagePath, string entry) in cases)
+            {
+                File.Delete(path);
+
+                using (ZipArchive archive = ZipFile.Open(path, ZipArchiveMode.Create))
+                {
+                    void add(string name, byte[] data)
+                    {
+                        using Stream stream = archive.CreateEntry(name).Open();
+                        stream.Write(data);
+                    }
+
+                    add(
+                        "map",
+                        System.Text.Encoding.UTF8.GetBytes(
+                            $$"""
+                            {"Title": "Artist - Song", "Mappers": ["Mapper"], "Difficulty": 1, "CustomDifficultyName": "Easy",
+                            "AudioFileName": "audio", "ImagePath": {{imagePath}}, "Notes": [{"Time": 1000, "X": 1, "Y": 1}]}
+                            """
+                        )
+                    );
+                    add("audio", [1, 2, 3, 4]);
+
+                    if (entry != null)
+                    {
+                        add(entry, [5, 6, 7]);
+                    }
+                }
+
+                Map map = MapParser.RHM(path);
+
+                check(map.Notes.Length == 1 && map.AudioBuffer.Length == 4, "the map was not read");
+                check((map.CoverBuffer?.Length ?? 0) == (entry != null ? 3 : 0), $"wrong cover with ImagePath {imagePath} and entry {entry}");
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task libraryReload()
+    {
+        Map map = pickMap();
+        bool favorite = map.Favorite;
+        await openMenu("Play");
+        MapList.Instance.Select(map, false);
+        await waitUntil(() => MapInfo.Instance.InfoContainer?.Map == map, 5, "the map was not selected");
+
+        try
+        {
+            // What happens after a download or an import
+            MapCache.Load(false);
+            MapList.Instance.UpdateMaps();
+            await frame();
+
+            check(MapManager.GetMapById(map.Id) == map, "the library has another object for the selected map");
+            check(MapManager.GetMapByFolder($"{Constants.USER_FOLDER}/maps/{map.Name}") == map, "the map is not found by its folder");
+
+            MapInfo.Instance.InfoContainer.Map.Favorite = !favorite;
+            MapManager.Update(MapInfo.Instance.InfoContainer.Map);
+            check(MapManager.GetMapById(map.Id).Favorite != favorite, "the library did not get the new favorite");
+
+            MapManager.Update(MapManager.GetMapById(map.Id));
+            check(DatabaseService.Connection.Find<Map>(map.Id).Favorite != favorite, "the favorite was overwritten");
+        }
+        finally
+        {
+            map.Favorite = favorite;
+            MapManager.Update(map);
+        }
+    }
+
+    private async Task restartAtTheEnd()
+    {
+        try
+        {
+            await play(pickMap(), 1, [new AutoplayModifier()]);
+            Game.Instance.Runner.Stop();
+            await frame();
+            Game.Instance.Restart();
+            await seconds(1);
+
+            check(SceneManager.Scene is Game, $"ended up in {SceneManager.Scene.GetType().Name}");
+            check(Game.Instance.Runner.Playing && !Game.Attempt.Stopped, "the new attempt is not running");
+        }
+        finally
+        {
+            await leaveGame();
+        }
+    }
+
     private async Task nowPlayingPopup()
     {
         Map map =
@@ -1985,7 +2120,8 @@ public partial class SmokeTestRunner : Node
         NowPlayingPopup popup = NowPlayingPopup.Instance;
         check(popup != null && popup.Visible, "no now playing card on Home");
         check(popup.Map == map, "the card shows a different map");
-        check(popup.CoverTexture == map.Cover, "the card does not show the cover");
+        // Not map.Cover: the map list unloads the covers it does not show, and the next read makes a new texture
+        check(popup.CoverTexture != null && popup.CoverTexture != Map.DefaultCover, "the card does not show the cover");
 
         Rect2 screen = popup.GetViewportRect();
         check(screen.Encloses(popup.GetGlobalRect()), "the card is not fully on screen");
@@ -2056,6 +2192,11 @@ public partial class SmokeTestRunner : Node
     private async Task modifierColumns()
     {
         Panel play = await openMenu("Play");
+
+        // The panel is part of the selected map's info
+        MapList.Instance.Select(pickMap(), false);
+        await waitUntil(() => descendants<Modifiers>(play).Any(), 5, "no modifiers panel in Play");
+
         Modifiers modifiers = descendants<Modifiers>(play).FirstOrDefault();
         check(modifiers != null, "no modifiers panel in Play");
 

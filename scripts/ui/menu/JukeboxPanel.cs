@@ -19,6 +19,7 @@ public partial class JukeboxPanel : Panel, ISkinnable
     private ShaderMaterial spectrumMaterial;
     private PanelContainer hoverCover;
     private TextureRect hoverCoverImage;
+    private bool hoverWanted;
     private Tween hoverTween;
 
     private const float hover_cover_size = 200;
@@ -176,7 +177,13 @@ public partial class JukeboxPanel : Panel, ISkinnable
             return;
         }
 
-        Texture2D cover = Map.Cover;
+        Map map = Map;
+        hoverWanted = true;
+        CoverLoader.Load(map, () => IsInstanceValid(this) && hoverWanted && onHome() && Map == map, slideUpHoverCover);
+    }
+
+    private void slideUpHoverCover(Texture2D cover)
+    {
         HoverCoverIsPlaceholder = cover == null || cover == Map.DefaultCover;
 
         // Without a cover, use the same difficulty-tinted tile as the map info panel
@@ -206,6 +213,8 @@ public partial class JukeboxPanel : Panel, ISkinnable
 
     private void hideHoverCover()
     {
+        hoverWanted = false;
+
         if (!hoverCover.Visible)
         {
             return;
@@ -236,6 +245,8 @@ public partial class JukeboxPanel : Panel, ISkinnable
 
     public void UpdateMap(Map map)
     {
+        // This runs every frame while menu music plays
+        bool changed = Map != map;
         Map = map;
 
         if (Map != null)
@@ -244,7 +255,7 @@ public partial class JukeboxPanel : Panel, ISkinnable
             selectButton.Disabled = false;
 
             // A new song while hovering swaps the cover
-            if (hoverCover?.Visible == true && selectButton.IsHovered())
+            if (changed && hoverCover?.Visible == true && selectButton.IsHovered())
             {
                 showHoverCover();
             }

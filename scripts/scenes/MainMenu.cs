@@ -181,7 +181,7 @@ public partial class MainMenu : BaseScene
 
         if (map != null)
         {
-            SceneManager.Space?.UpdateMap(map);
+            SceneManager.Space?.ShowMap(map);
         }
 
         SoundManager.RefreshMenuMusicPlayback();

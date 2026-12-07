@@ -31,7 +31,13 @@ public partial class ToastNotification : Node
         // lists with the main thread, so run them there
         if (OS.GetThreadCallerId() != OS.GetMainThreadId())
         {
-            Callable.From(() => _ = Notify(message, severity, multilineWrap, autoTraslate, onClick)).CallDeferred();
+            // In a block, so that the task is not returned: Godot can't convert one
+            Callable
+                .From(() =>
+                {
+                    _ = Notify(message, severity, multilineWrap, autoTraslate, onClick);
+                })
+                .CallDeferred();
             return;
         }
 

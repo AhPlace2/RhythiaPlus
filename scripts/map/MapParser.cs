@@ -257,7 +257,8 @@ public partial class MapParser : Node
         double start = Time.GetTicksUsec();
 
         string mapDirectory = $"{Constants.USER_FOLDER}/maps";
-        string mapFolderPath = Path.Combine(mapDirectory, $"{map.Name}");
+        string mapFolderPath = MapUtil.FolderFor(map.Name) ?? throw new InvalidDataException($"\"{map.Name}\" can't be used as a map name");
+        map.Name = Path.GetFileName(mapFolderPath);
         // string mapFilePath = Path.Combine(mapDirectory, $"{map.Name}.{Constants.DEFAULT_MAP_EXT}");
 
         if (!Directory.Exists(mapDirectory))
@@ -881,8 +882,13 @@ public partial class MapParser : Node
     {
         string mapDirectory = $"{Constants.USER_FOLDER}/maps";
 
-        string extractedFolderName = Path.GetFileNameWithoutExtension(path);
-        string extractedFolderPath = Path.Combine(mapDirectory, extractedFolderName);
+        string extractedFolderPath = MapUtil.FolderFor(Path.GetFileNameWithoutExtension(path));
+
+        if (extractedFolderPath == null)
+        {
+            _ = ToastNotification.Notify("Invalid map path", 2);
+            throw new InvalidDataException($"{path} has no name to import it under");
+        }
 
         // Extract next to the target first, so a corrupt or truncated .phxm can't destroy an installed
         // copy of the same map. The cache row is kept: re-encoding updates it with the user's
@@ -1016,11 +1022,17 @@ public partial class MapParser : Node
             int difficulty = (int)mapData["Difficulty"];
             string difficultyName = (string)mapData["CustomDifficultyName"];
 
-            string imagePath = (string)mapData["ImagePath"];
             string audioPath = file.GetEntry("audio")?.Name ?? (string)mapData["AudioFileName"];
 
             byte[] audioBuffer = getZipEntryBuffer(file, audioPath);
-            byte[] coverBuffer = getZipEntryBuffer(file, imagePath);
+
+            // The cover is optional, and its entry is not always named after the mapper's image file
+            string imagePath = mapData.TryGetValue("ImagePath", out Variant image) ? (string)image : null;
+            string coverPath =
+                file.GetEntry("cover") != null ? "cover"
+                : !string.IsNullOrEmpty(imagePath) && file.GetEntry(imagePath) != null ? imagePath
+                : null;
+            byte[] coverBuffer = coverPath != null ? getZipEntryBuffer(file, coverPath) : null;
 
             map = new(
                 path,

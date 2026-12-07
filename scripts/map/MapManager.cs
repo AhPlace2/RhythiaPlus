@@ -67,6 +67,16 @@ public partial class MapManager : Node
         return Maps.FirstOrDefault(x => x.Id == id);
     }
 
+    /// <summary>
+    /// The library entry whose map folder is <paramref name="path"/>, or null
+    /// </summary>
+    public static Map GetMapByFolder(string path)
+    {
+        string name = Path.GetFileName((path ?? "").TrimEnd('/', '\\'));
+
+        return name == "" ? null : Maps.FirstOrDefault(x => x.Name == name);
+    }
+
     public static void Update(Map map)
     {
         MapCache.UpdateMap(map);
@@ -117,6 +127,12 @@ public partial class MapManager : Node
     {
         try
         {
+            if (Directory.Exists(map.FolderPath) && !MapUtil.IsInsideLibrary(map.FolderPath))
+            {
+                Logger.Error($"Unable to delete map: {map.FolderPath} is not in the maps folder");
+                return;
+            }
+
             try
             {
                 Directory.Delete(map.FolderPath, true);

@@ -76,7 +76,7 @@ public partial class Waves : BaseSpace
         if (!Playing)
         {
             skyMaterial.SetShaderParameter("image_b", skyMaterial.GetShaderParameter("image_a"));
-            skyMaterial.SetShaderParameter("image_a", Cover != null ? Cover : empty);
+            skyMaterial.SetShaderParameter("image_a", Cover ?? empty);
             skyMaterial.SetShaderParameter("image_lerp", 0.0);
 
             Tween tween = CreateTween();
@@ -107,7 +107,7 @@ public partial class Waves : BaseSpace
         else
         {
             skyMaterial.SetShaderParameter("image_b", skyMaterial.GetShaderParameter("image_a"));
-            skyMaterial.SetShaderParameter("image_a", Cover != null ? Cover : empty);
+            skyMaterial.SetShaderParameter("image_a", Cover ?? empty);
             skyMaterial.SetShaderParameter("image_lerp", 0.0);
         }
     }
