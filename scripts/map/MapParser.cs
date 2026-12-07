@@ -792,7 +792,8 @@ public partial class MapParser : Node
         return map;
     }
 
-    public static Map PHXMFolder(string path)
+    /// <param name="name">What to call the map in messages, if that is not the folder's name</param>
+    public static Map PHXMFolder(string path, string name = null)
     {
         // First check if this is a proper phxm map
         if (!File.Exists($"{path}/metadata.json") || !File.Exists($"{path}/objects.phxmo"))
@@ -870,7 +871,11 @@ public partial class MapParser : Node
         }
         catch (Exception exception)
         {
-            _ = ToastNotification.Notify(I18n.Tr("{0} is not the proper format!", Path.GetFileNameWithoutExtension(path)), 2, autoTraslate: false);
+            _ = ToastNotification.Notify(
+                I18n.Tr("{0} is not the proper format!", name ?? Path.GetFileNameWithoutExtension(path)),
+                2,
+                autoTraslate: false
+            );
             Logger.Error(exception);
             throw;
         }
@@ -894,6 +899,8 @@ public partial class MapParser : Node
         // copy of the same map. The cache row is kept: re-encoding updates it with the user's
         // favorite, offset and play count intact
         string stagingFolderPath = Path.Combine(mapDirectory, $".importing-{Guid.NewGuid():N}");
+        string replacedFolderPath = Path.Combine(mapDirectory, $".replaced-{Guid.NewGuid():N}");
+        Map map;
 
         try
         {
@@ -904,18 +911,47 @@ public partial class MapParser : Node
                 throw new InvalidDataException($"{path} is missing metadata.json or objects.phxmo");
             }
 
+            // Throws if the map can't be read
+            map = PHXMFolder(stagingFolderPath, Path.GetFileName(extractedFolderPath));
+
             if (Directory.Exists(extractedFolderPath))
             {
-                Directory.Delete(extractedFolderPath, true);
+                Directory.Move(extractedFolderPath, replacedFolderPath);
             }
 
-            Directory.Move(stagingFolderPath, extractedFolderPath);
+            try
+            {
+                Directory.Move(stagingFolderPath, extractedFolderPath);
+            }
+            catch when (Directory.Exists(replacedFolderPath))
+            {
+                Directory.Move(replacedFolderPath, extractedFolderPath);
+                throw;
+            }
         }
         finally
         {
-            if (Directory.Exists(stagingFolderPath))
+            deleteFolder(stagingFolderPath);
+        }
+
+        deleteFolder(replacedFolderPath);
+
+        map.FolderPath = extractedFolderPath;
+        map.Name = Map.NameFromPath(extractedFolderPath);
+        map.VideoFile = map.VideoFile != null ? $"{extractedFolderPath}/video.mp4" : null;
+
+        static void deleteFolder(string folder)
+        {
+            try
             {
-                Directory.Delete(stagingFolderPath, true);
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(exception);
             }
         }
 
@@ -927,7 +963,7 @@ public partial class MapParser : Node
             File.Delete(path);
         }
 
-        return PHXMFolder(extractedFolderPath);
+        return map;
     }
 
     public static Note[] DecodePHXMO(string path)

@@ -102,6 +102,9 @@ public class Releases
             return false;
         }
 
+        // Installing closes the game without the usual quit
+        Rhythia.SaveProgress();
+
         if (OS.GetName() == "macOS")
         {
             return installMacUpdate(asset);

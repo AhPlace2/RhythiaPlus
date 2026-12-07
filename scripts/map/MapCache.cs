@@ -97,7 +97,8 @@ public static class MapCache
             // which would lose the map's favorite, collection, offset and play count
             if (!mapsHashSet.Contains(mapPath))
             {
-                string relocatedPath = BackSlashToForwardSlash(Path.Combine(MapUtil.MapsFolder, Path.GetFileName(mapPath)));
+                // FolderFor also finds entries saved with a trailing dot or space, which Windows leaves off the folder
+                string relocatedPath = BackSlashToForwardSlash(MapUtil.FolderFor(Path.GetFileName(mapPath)) ?? mapPath);
 
                 if (mapsHashSet.Contains(relocatedPath))
                 {

@@ -77,6 +77,12 @@ public partial class SettingsMenu : ColorRect
                 return;
             }
 
+            if (File.Exists($"{Constants.USER_FOLDER}/profiles/{profile}.json"))
+            {
+                ToastNotification.Notify("A profile with this name already exists", 2);
+                return;
+            }
+
             profileEdit.Visible = false;
 
             SettingsManager.Save();
@@ -523,6 +529,7 @@ public partial class SettingsMenu : ColorRect
     public void HideMenu()
     {
         ShowMenu(false);
+        Rhythia.SaveProgress();
     }
 
     public void SelectCategory(ScrollContainer category)
@@ -548,7 +555,7 @@ public partial class SettingsMenu : ColorRect
         }
 
         string current = SettingsManager.GetCurrentProfile();
-        string[] profiles = Directory.GetFiles($"{Constants.USER_FOLDER}/profiles");
+        string[] profiles = Directory.GetFiles($"{Constants.USER_FOLDER}/profiles", "*.json");
 
         // add custom profiles to item list
         for (int i = 0; i < profiles.Length; i++)

@@ -111,6 +111,7 @@ public partial class SceneManager : Node
                 pendingScene = null;
 
                 removeScene(Scene);
+                Rhythia.SaveProgress();
 
                 activeScenePath = path;
                 Scene = newScene;

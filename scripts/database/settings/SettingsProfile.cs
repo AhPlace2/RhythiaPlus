@@ -1653,7 +1653,7 @@ public partial class SettingsProfile
                     OnPressed = () =>
                     {
                         importColorsetsFromNightly();
-                        SettingsManager.Load();
+                        SettingsManager.Reload();
                         SettingsMenu.Instance.RefreshList(SettingsManager.Instance.Settings.NoteColors);
                     },
                 },
@@ -2093,8 +2093,9 @@ public partial class SettingsProfile
 
         string profileName = getProfileName("nightly");
         string profileJson = SettingsProfileConverter.Serialize(nightlyProfile);
-        File.WriteAllText($"{Constants.USER_FOLDER}/profiles/{profileName}.json", profileJson);
+        FileOperations.WriteSafely($"{Constants.USER_FOLDER}/profiles/{profileName}.json", profileJson);
 
+        SettingsManager.Save();
         SettingsManager.SetCurrentProfile(profileName);
         SettingsManager.Load();
         SettingsMenu.Instance.UpdateProfileSelection();

@@ -76,7 +76,8 @@ public partial class SkinManager : Node
             return;
         }
 
-        if (Toml.TryFromModel(skin.Config, out string toml, out _))
+        // The game never changes a skin's config, so one that exists stays as its author wrote it, typos and comments included
+        if (!File.Exists($"{folder}/config.toml") && Toml.TryFromModel(skin.Config, out string toml, out _))
         {
             File.WriteAllText($"{folder}/config.toml", toml);
         }

@@ -1,9 +1,42 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
+using System.Threading;
 
 public class FileOperations
 {
+    /// <summary>
+    /// Writes a file so that a crash leaves either the old or the new contents, never half of them
+    /// </summary>
+    public static void WriteSafely(string path, string contents) => WriteSafely(path, new UTF8Encoding(false).GetBytes(contents));
+
+    /// <inheritdoc cref="WriteSafely(string, string)"/>
+    public static void WriteSafely(string path, byte[] contents)
+    {
+        string temporary = $"{path}.tmp";
+
+        using (FileStream stream = File.Create(temporary))
+        {
+            stream.Write(contents);
+            stream.Flush(true);
+        }
+
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(temporary, path, true);
+                return;
+            }
+            catch (Exception exception) when (attempt < 4 && exception is IOException or UnauthorizedAccessException)
+            {
+                // A virus scanner or backup tool can hold the file for a moment
+                Thread.Sleep(25 * attempt);
+            }
+        }
+    }
+
     public static void CopyDir(string source, string destination, bool overwrite = false)
     {
         if (!Directory.Exists(source))

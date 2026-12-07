@@ -158,8 +158,7 @@ public struct Leaderboard
             writer.Flush();
 
             Directory.CreateDirectory(Folder);
-            File.WriteAllBytes($"{Path}.tmp", stream.ToArray());
-            File.Move($"{Path}.tmp", Path, true);
+            FileOperations.WriteSafely(Path, stream.ToArray());
         }
     }
 

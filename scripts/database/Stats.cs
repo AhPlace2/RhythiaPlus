@@ -90,8 +90,15 @@ public class Stats
         ForceUpdate();
     }
 
+    // Playtime is counted up to here
+    private static ulong countedUntil = Constants.STARTED;
+
     public static void Save()
     {
+        ulong seconds = (Time.GetTicksUsec() - countedUntil) / 1000000;
+        countedUntil += seconds * 1000000;
+        Instance.TotalPlaytime += seconds;
+
         SQLiteConnection connection = DatabaseService.Connection;
         connection.InsertOrReplace(Instance);
         Logger.Log("Saved stats");

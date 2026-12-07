@@ -41,13 +41,30 @@ public partial class SettingsManager : Node
         I18n.SyncLocale();
     }
 
+    /// <summary>
+    /// What was last written to which profile, null if unknown
+    /// </summary>
+    private static (string Profile, string Data)? lastSaved;
+
+    /// <summary>
+    /// Saves the current profile unless it is already saved like this
+    /// </summary>
+    public static void SaveIfChanged()
+    {
+        if (lastSaved != (GetCurrentProfile(), SettingsProfileConverter.Serialize(Instance.Settings)))
+        {
+            Save();
+        }
+    }
+
     public static void Save(string profile = null)
     {
         profile ??= GetCurrentProfile();
 
         string data = SettingsProfileConverter.Serialize(Instance.Settings);
 
-        File.WriteAllText($"{Constants.USER_FOLDER}/profiles/{profile}.json", data);
+        FileOperations.WriteSafely($"{Constants.USER_FOLDER}/profiles/{profile}.json", data);
+        lastSaved = (profile, data);
 
         Logger.Log($"Saved settings {profile}");
 
@@ -59,10 +76,13 @@ public partial class SettingsManager : Node
     public static void Load(string profile = null)
     {
         profile ??= GetCurrentProfile();
+        lastSaved = null;
+
+        string path = $"{Constants.USER_FOLDER}/profiles/{profile}.json";
 
         try
         {
-            SettingsProfileConverter.Deserialize($"{Constants.USER_FOLDER}/profiles/{profile}.json", Instance.Settings);
+            SettingsProfileConverter.Deserialize(path, Instance.Settings);
 
             if (!Instance.Settings.HideNotifications.Value)
             {
@@ -73,6 +93,7 @@ public partial class SettingsManager : Node
         {
             ToastNotification.Notify("Settings file corrupted", 2);
             Logger.Error(exception);
+            keepCorrupted(path);
         }
 
         if (!Directory.Exists($"{Constants.USER_FOLDER}/skins/{Instance.Settings.Skin.Value}"))
@@ -104,6 +125,24 @@ public partial class SettingsManager : Node
         SkinManager.Load();
     }
 
+    /// <summary>
+    /// The next save replaces a profile that can't be read, so keep a copy that can still be repaired by hand
+    /// </summary>
+    private static void keepCorrupted(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Copy(path, $"{path}.corrupted", true);
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception);
+        }
+    }
+
     public static void Reload()
     {
         Save();
@@ -114,7 +153,7 @@ public partial class SettingsManager : Node
     {
         profile ??= GetCurrentProfile();
 
-        File.WriteAllText($"{Constants.USER_FOLDER}/current_profile.txt", profile);
+        FileOperations.WriteSafely($"{Constants.USER_FOLDER}/current_profile.txt", profile);
     }
 
     public static string GetCurrentProfile()
@@ -311,6 +350,8 @@ public partial class SettingsManager : Node
 
     public static void RestartGame()
     {
+        Rhythia.SaveProgress();
+
         int pid = OS.GetProcessId();
         string executablePath = OS.GetExecutablePath();
 
@@ -345,6 +386,7 @@ public partial class SettingsManager : Node
             I18n.Tr("Restart And Copy"),
             Callable.From(() =>
             {
+                Rhythia.SaveProgress();
                 FileOperations.CopyDir(Constants.USER_FOLDER, destinationPath, true);
                 if (Path.GetFullPath(destinationPath) != Constants.DEFAULT_USER_FOLDER)
                 {

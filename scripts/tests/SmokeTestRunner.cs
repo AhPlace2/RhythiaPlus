@@ -98,6 +98,11 @@ public partial class SmokeTestRunner : Node
         tests.Add(("Clicking a toast runs its action", clickableToast));
         tests.Add(("A map without a usable name can't take over the maps folder", mapFolderNames));
         tests.Add(("A .rhm map imports with and without a cover", rhmCovers));
+        tests.Add(("A broken .phxm leaves the installed map alone", brokenMapKeepsInstalled));
+        tests.Add(("Importing from Rhythia keeps the files it replaces", importBackup));
+        tests.Add(("A new profile can't take an existing name", profileNameTaken));
+        tests.Add(("Saving leaves a skin's config as its author wrote it", skinConfigKept));
+        tests.Add(("A run ends on the results screen even if its score can't be saved", scoreSaveFails));
         tests.Add(("Reloading the library keeps the maps the menus show", libraryReload));
         tests.Add(("Restarting right as a song ends stays in the game", restartAtTheEnd));
         tests.Add(("A new song shows its cover on Home, but not on other tabs", nowPlayingPopup));
@@ -2054,6 +2059,208 @@ public partial class SmokeTestRunner : Node
         }
 
         return Task.CompletedTask;
+    }
+
+    private Task brokenMapKeepsInstalled()
+    {
+        string work = $"{Constants.USER_FOLDER}/cache/smoke-phxm";
+        // Windows leaves the dot and space off the folder
+        string file = $"{work}/smoke-replace. .phxm";
+        string installed = MapUtil.FolderFor("smoke-replace. ");
+
+        void pack(string artist, bool broken)
+        {
+            File.Delete(file);
+            using ZipArchive archive = ZipFile.Open(file, ZipArchiveMode.Create);
+
+            void add(string name, byte[] data)
+            {
+                using Stream stream = archive.CreateEntry(name).Open();
+                stream.Write(data);
+            }
+
+            string metadata = $$"""
+                {"ID": "x", "Artist": "{{artist}}", "Title": "Song", "Mappers": ["Mapper"], "Difficulty": 1, "DifficultyName": "Easy",
+                "Length": 1000, "HasAudio": false, "HasCover": false, "HasVideo": false, "AudioExt": "mp3"}
+                """;
+
+            add("metadata.json", System.Text.Encoding.UTF8.GetBytes(metadata));
+            // Version, one note, then the note itself: time, whole positions, x and y
+            add("objects.phxmo", broken ? [12, 0, 0, 0, 1, 0, 0, 0] : [12, 0, 0, 0, 1, 0, 0, 0, 232, 3, 0, 0, 0, 1, 1]);
+        }
+
+        Directory.CreateDirectory(work);
+
+        try
+        {
+            pack("First", false);
+            Map map = MapParser.PHXM(file);
+            check(map.Artist == "First" && Directory.Exists(installed), "the map was not installed");
+            check(map.FolderPath == installed && map.Name == Path.GetFileName(installed), $"the map is called {map.Name} in {map.FolderPath}");
+            check(
+                !OperatingSystem.IsWindows() || Directory.GetDirectories(MapUtil.MapsFolder).Any(folder => Path.GetFileName(folder) == map.Name),
+                $"no folder is called {map.Name}"
+            );
+
+            pack("Broken", true);
+            bool refused = false;
+
+            try
+            {
+                MapParser.PHXM(file);
+            }
+            catch (Exception)
+            {
+                refused = true;
+            }
+
+            check(refused, "the broken map was accepted");
+            check(MapParser.PHXMFolder(installed)?.Artist == "First", "the broken map replaced the installed one");
+
+            pack("Second", false);
+            MapParser.PHXM(file);
+            check(MapParser.PHXMFolder(installed)?.Artist == "Second", "a good map did not replace the installed one");
+            check(
+                !Directory
+                    .GetDirectories(MapUtil.MapsFolder, ".importing-*")
+                    .Concat(Directory.GetDirectories(MapUtil.MapsFolder, ".replaced-*"))
+                    .Any(),
+                "temporary folders were left behind"
+            );
+        }
+        finally
+        {
+            Directory.Delete(work, true);
+
+            if (Directory.Exists(installed))
+            {
+                Directory.Delete(installed, true);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task importBackup()
+    {
+        string work = $"{Constants.USER_FOLDER}/cache/smoke-import";
+        string source = $"{work}/source";
+        string destination = $"{work}/destination";
+        string backup = $"{work}/backup";
+
+        static void write(string path, string text)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, text);
+        }
+
+        try
+        {
+            write($"{source}/data.db", "their database");
+            write($"{source}/pbs/song", "their score");
+            write($"{source}/maps/new/metadata.json", "new map");
+            write($"{source}/maps/same/metadata.json", "same map");
+            write($"{source}/logs/log.txt", "log");
+            write($"{destination}/data.db", "my database");
+            write($"{destination}/data.db-wal", "my changes");
+            write($"{destination}/pbs/song", "my score");
+            write($"{destination}/pbs/mine", "only mine");
+            Directory.CreateDirectory($"{destination}/maps/same");
+            File.Copy($"{source}/maps/same/metadata.json", $"{destination}/maps/same/metadata.json");
+
+            RhythiaImport.Copy(source, destination, backup);
+
+            check(File.ReadAllText($"{destination}/data.db") == "their database", "the database was not imported");
+            check(File.ReadAllText($"{destination}/pbs/song") == "their score", "the score was not imported");
+            check(File.ReadAllText($"{destination}/maps/new/metadata.json") == "new map", "the map was not imported");
+            check(File.ReadAllText($"{destination}/pbs/mine") == "only mine", "a file that only this game has changed");
+            check(!File.Exists($"{destination}/data.db-wal"), "changes of the old database would be applied to the new one");
+            check(!Directory.Exists($"{destination}/logs"), "logs were imported");
+
+            check(File.ReadAllText($"{backup}/data.db") == "my database", "the old database was not kept");
+            check(File.ReadAllText($"{backup}/data.db-wal") == "my changes", "the old database's changes were not kept");
+            check(File.ReadAllText($"{backup}/pbs/song") == "my score", "the old score was not kept");
+            check(!Directory.Exists($"{backup}/maps"), "a map that is the same in both was backed up");
+        }
+        finally
+        {
+            Directory.Delete(work, true);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task profileNameTaken()
+    {
+        string name = "smoke-taken";
+        string path = $"{Constants.USER_FOLDER}/profiles/{name}.json";
+        string current = SettingsManager.GetCurrentProfile();
+        LineEdit edit = descendants<LineEdit>(SettingsMenu.Instance).First(edit => edit.Name == "ProfileEdit");
+        bool visible = edit.Visible;
+
+        try
+        {
+            File.WriteAllText(path, "{}");
+            edit.EmitSignal(LineEdit.SignalName.TextSubmitted, name);
+            await frame();
+
+            check(File.ReadAllText(path) == "{}", "the profile was overwritten");
+            check(SettingsManager.GetCurrentProfile() == current, "the current profile changed");
+        }
+        finally
+        {
+            SettingsManager.SetCurrentProfile(current);
+            edit.Visible = visible;
+            File.Delete(path);
+        }
+    }
+
+    private Task skinConfigKept()
+    {
+        string path = $"{Constants.USER_FOLDER}/skins/{SettingsManager.Instance.Settings.Skin.Value}/config.toml";
+        string before = File.ReadAllText(path);
+
+        try
+        {
+            string edited = $"# A comment, then a typo\nnote_colors = = \"x\"\n{before}";
+            File.WriteAllText(path, edited);
+            SkinManager.Save();
+            check(File.ReadAllText(path) == edited, "the config was rewritten");
+        }
+        finally
+        {
+            File.WriteAllText(path, before);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task scoreSaveFails()
+    {
+        Map map = pickMap();
+        // A folder where the file is first written makes every attempt to save fail
+        string blocker = $"{Leaderboard.Folder}/{map.Name}.tmp";
+        Directory.CreateDirectory(blocker);
+
+        try
+        {
+            Game.Play(map, 1, 0, new CameraLock(), [new NoFailModifier()]);
+            await waitUntil(() => SceneManager.Scene is Game && Game.Instance.Runner?.Playing == true, 30, "game did not load");
+            await seconds(0.5);
+            Game.Instance.Runner.GiveUp();
+            await waitUntil(() => SceneManager.Scene is Results, 5, "the results screen did not show");
+        }
+        finally
+        {
+            Directory.Delete(blocker);
+
+            if (Game.Attempt?.ReplayPath is string replay)
+            {
+                File.Delete(replay);
+            }
+
+            await leaveGame();
+        }
     }
 
     private async Task libraryReload()

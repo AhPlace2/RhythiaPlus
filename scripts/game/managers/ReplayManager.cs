@@ -55,6 +55,13 @@ public partial class ReplayManager : Node
 
         file = Godot.FileAccess.Open(ReplayPath, Godot.FileAccess.ModeFlags.Write);
 
+        if (file == null)
+        {
+            Logger.Error($"Could not record a replay to {ReplayPath}: {Godot.FileAccess.GetOpenError()}");
+            _ = ToastNotification.Notify("Could not save the replay", 2);
+            return;
+        }
+
         file.StoreString("phxr"); // sig
         file.Store8(2); // replay file version (2: hit timings scaled by 254f / 55f instead of the integer 4)
 

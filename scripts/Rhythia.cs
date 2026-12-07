@@ -245,6 +245,34 @@ public partial class Rhythia : Node
         ];
     }
 
+    /// <summary>
+    /// Saves settings and stats while the game runs, so a crash loses little. Called between scenes, where a short
+    /// hitch doesn't show.
+    /// </summary>
+    public static void SaveProgress()
+    {
+        // Smoke tests change settings for a moment, and a map test from the editor runs next to the real game
+        if (!loaded || Quitting || TempMode || SmokeTestRunner.Requested())
+        {
+            return;
+        }
+
+        attempt(SettingsManager.SaveIfChanged);
+        attempt(Stats.Save);
+    }
+
+    private static void attempt(Action step)
+    {
+        try
+        {
+            step();
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception);
+        }
+    }
+
     public static void Quit()
     {
         if (Quitting)
@@ -264,8 +292,6 @@ public partial class Rhythia : Node
             attempt(() => Game.Instance.Runner.Stop(false));
         }
 
-        attempt(() => Stats.Instance.TotalPlaytime += (Time.GetTicksUsec() - Constants.STARTED) / 1000000);
-
         if (loaded)
         {
             attempt(() => SettingsManager.Save());
@@ -273,18 +299,6 @@ public partial class Rhythia : Node
         }
 
         attempt(Discord.Client.Dispose);
-
-        static void attempt(Action step)
-        {
-            try
-            {
-                step();
-            }
-            catch (Exception exception)
-            {
-                Logger.Error(exception);
-            }
-        }
 
         var quitTween = Instance.CreateTween();
         quitTween

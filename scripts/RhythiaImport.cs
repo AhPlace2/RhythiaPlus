@@ -13,6 +13,8 @@ public static class RhythiaImport
     // Engine caches and logs are rebuilt on their own; the pointer file belongs to the other install
     private static readonly string[] skipped = ["logs", "cache", "shader_cache", "vulkan", "objectdb_snapshots", "user_folder_path.txt"];
 
+    private const string backup_folder = "before_rhythia_import";
+
     private static string pendingMarker => $"{Constants.DEFAULT_USER_FOLDER}/rhythia_import_pending.txt";
 
     private static string offeredMarker => $"{Constants.DEFAULT_USER_FOLDER}/rhythia_import_offered.txt";
@@ -79,21 +81,91 @@ public static class RhythiaImport
 
         try
         {
-            foreach (string file in Directory.GetFiles(source).Where(file => !skipped.Contains(Path.GetFileName(file))))
-            {
-                File.Copy(file, Path.Combine(Constants.USER_FOLDER, Path.GetFileName(file)), true);
-            }
-
-            foreach (string dir in Directory.GetDirectories(source).Where(dir => !skipped.Contains(Path.GetFileName(dir))))
-            {
-                FileOperations.CopyDir(dir, Path.Combine(Constants.USER_FOLDER, Path.GetFileName(dir)), true);
-            }
-
+            Copy(source, Constants.USER_FOLDER, $"{Constants.USER_FOLDER}/{backup_folder}_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}");
             Logger.Log($"Imported Rhythia data from {source}");
         }
         catch (Exception exception)
         {
             Logger.Error(exception);
+        }
+    }
+
+    /// <summary>
+    /// Copies the data in <paramref name="source"/> over <paramref name="destination"/>. Files that would be overwritten
+    /// are moved to the same place in <paramref name="backup"/>, which is only created if there are any.
+    /// </summary>
+    public static void Copy(string source, string destination, string backup)
+    {
+        // Unfinished changes of the replaced database; SQLite would apply them to the new one
+        foreach (string journal in new[] { "data.db-wal", "data.db-shm", "data.db-journal" })
+        {
+            if (File.Exists(Path.Combine(source, "data.db")) && File.Exists(Path.Combine(destination, journal)))
+            {
+                moveToBackup(journal);
+            }
+        }
+
+        foreach (string file in Directory.GetFiles(source).Where(file => !skipped.Contains(Path.GetFileName(file))))
+        {
+            copyFile(Path.GetFileName(file));
+        }
+
+        foreach (string dir in Directory.GetDirectories(source).Where(dir => !skipped.Contains(Path.GetFileName(dir))))
+        {
+            copyFolder(Path.GetFileName(dir));
+        }
+
+        void copyFolder(string path)
+        {
+            Directory.CreateDirectory(Path.Combine(destination, path));
+
+            foreach (string file in Directory.GetFiles(Path.Combine(source, path)))
+            {
+                copyFile(Path.Combine(path, Path.GetFileName(file)));
+            }
+
+            foreach (string dir in Directory.GetDirectories(Path.Combine(source, path)))
+            {
+                copyFolder(Path.Combine(path, Path.GetFileName(dir)));
+            }
+        }
+
+        void copyFile(string path)
+        {
+            FileInfo from = new(Path.Combine(source, path));
+            FileInfo to = new(Path.Combine(destination, path));
+
+            if (!to.Exists)
+            {
+                from.CopyTo(to.FullName);
+                return;
+            }
+
+            // From an earlier import, most of the maps for example
+            if (from.Length == to.Length && from.LastWriteTimeUtc == to.LastWriteTimeUtc)
+            {
+                return;
+            }
+
+            moveToBackup(path);
+
+            try
+            {
+                from.CopyTo(Path.Combine(destination, path), true);
+            }
+            catch
+            {
+                File.Move(Path.Combine(backup, path), Path.Combine(destination, path), true);
+                throw;
+            }
+        }
+
+        void moveToBackup(string path)
+        {
+            string target = Path.Combine(backup, path);
+
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            File.Move(Path.Combine(destination, path), target);
         }
     }
 
@@ -145,7 +217,9 @@ public static class RhythiaImport
             I18n.Tr(
                 "Found maps, scores, replays, skins and settings from Rhythia in {0}.\n\nCopy them into Rhythia Plus? The game restarts once; your Rhythia folder is left untouched.",
                 source
-            ),
+            )
+                + "\n\n"
+                + I18n.Tr("Files that both games have are replaced. The old ones are kept in {0} in your user folder.", backup_folder),
             true
         );
 

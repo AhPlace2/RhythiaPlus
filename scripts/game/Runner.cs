@@ -714,7 +714,16 @@ public partial class Runner : Node3D
         // dont want an infinite dependency loop so im just going to do this -fog
         if (!autoplayEnabled && !Attempt.IsReplay && Game.Instance.ReplayManager.CurrentMode == ReplayManager.Mode.RECORD)
         {
-            Game.Instance.ReplayManager.SaveReplay(Attempt);
+            try
+            {
+                Game.Instance.ReplayManager.SaveReplay(Attempt);
+            }
+            catch (Exception exception)
+            {
+                // The run still has to end: the attempt already counts as stopped, so nothing would try again
+                Logger.Error(exception);
+                _ = ToastNotification.Notify("Could not save the replay", 2);
+            }
         }
 
         if (!Attempt.IsReplay && !autoplayEnabled && !Rhythia.TempMode)
@@ -731,23 +740,31 @@ public partial class Runner : Node3D
                     mods[mod.Name] = true;
                 }
 
-                Leaderboard.AddScore(
-                    Attempt.Map.Name,
-                    [.. Attempt.Map.Notes.Select(note => note.Millisecond)],
-                    new(
-                        Attempt.ID,
-                        "You",
-                        Attempt.Qualifies,
-                        Attempt.Score,
-                        Attempt.Accuracy,
-                        Time.GetUnixTimeFromSystem(),
-                        Attempt.Progress,
-                        Attempt.Map.Length,
-                        Speed,
-                        mods,
-                        Attempt.FinalGrade
-                    )
-                );
+                try
+                {
+                    Leaderboard.AddScore(
+                        Attempt.Map.Name,
+                        [.. Attempt.Map.Notes.Select(note => note.Millisecond)],
+                        new(
+                            Attempt.ID,
+                            "You",
+                            Attempt.Qualifies,
+                            Attempt.Score,
+                            Attempt.Accuracy,
+                            Time.GetUnixTimeFromSystem(),
+                            Attempt.Progress,
+                            Attempt.Map.Length,
+                            Speed,
+                            mods,
+                            Attempt.FinalGrade
+                        )
+                    );
+                }
+                catch (Exception exception)
+                {
+                    Logger.Error(exception);
+                    _ = ToastNotification.Notify("Could not save the score", 2);
+                }
 
                 if (Attempt.Qualifies)
                 {
